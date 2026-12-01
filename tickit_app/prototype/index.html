@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tickit Prototype — original screens + custom splash</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: '#fbf8ff', background: '#fbf8ff', 'on-surface': '#1a1b22',
+            'on-surface-variant': '#534434', 'surface-variant': '#e3e1ec',
+            secondary: '#5f5e61', 'secondary-container': '#e4e1e6', 'on-secondary-container': '#656467',
+            primary: '#855300', 'primary-container': '#f59e0b', 'on-primary-container': '#613b00',
+            'primary-fixed': '#ffddb8', 'primary-fixed-dim': '#ffb95f', 'on-primary-fixed': '#2a1700',
+            'on-primary-fixed-variant': '#653e00', tertiary: '#006c49', 'tertiary-container': '#30c88f',
+            'tertiary-fixed': '#6ffbbe', 'tertiary-fixed-dim': '#4edea3', 'on-tertiary': '#ffffff',
+            'on-tertiary-fixed': '#002113', 'on-tertiary-fixed-variant': '#005236',
+            'surface-container-lowest': '#ffffff', 'surface-container-low': '#f4f2fd',
+            'surface-container': '#eeedf7', 'surface-container-high': '#e8e7f1',
+            'surface-container-highest': '#e3e1ec', 'inverse-surface': '#23242c',
+            'inverse-on-surface': '#f1effa', outline: '#867461', 'outline-variant': '#d8c3ad',
+            error: '#ba1a1a', 'error-container': '#ffdad6', 'on-error-container': '#93000a'
+          },
+          borderRadius: { DEFAULT: '1rem', lg: '2rem', xl: '2.5rem', full: '9999px' },
+          fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-[#efeef6] text-on-surface font-sans antialiased">
+  <div class="prototype-layout">
+    <aside id="prototype-toolbar" class="prototype-toolbar">
+      <div class="toolbar-head">
+        <div>
+          <div class="toolbar-title">Tickit Prototype</div>
+          <div class="toolbar-sub">Original screens • click through</div>
+        </div>
+        <button id="toolbar-toggle" class="toolbar-btn" title="Hide toolbar">Hide</button>
+      </div>
+
+      <div class="toolbar-group">
+        <div class="toolbar-label">Main screens</div>
+        <button class="screen-link active" data-screen="splash">01 Splash</button>
+        <button class="screen-link" data-screen="signin">02 Sign in</button>
+        <button class="screen-link" data-screen="workspace-setup">03 Workspace setup</button>
+        <button class="screen-link" data-screen="today">04 Today</button>
+        <button class="screen-link" data-screen="timeline">05 Timeline</button>
+        <button class="screen-link" data-screen="tray">06 Tray</button>
+        <button class="screen-link" data-screen="boards">07 Boards</button>
+        <button class="screen-link" data-screen="task-focus">08 Task Focus</button>
+        <button class="screen-link" data-screen="me">09 Me</button>
+      </div>
+
+      <div class="toolbar-group">
+        <div class="toolbar-label">Sheets / secondary</div>
+        <button class="screen-link" data-screen="quick-add">10 Quick add</button>
+        <button class="screen-link" data-screen="workspace-switcher">11 Workspace switcher</button>
+        <button class="screen-link" data-screen="notifications">12 Notifications TopSheet</button>
+        <button class="screen-link" data-screen="note-editor">13 Note editor</button>
+        <button class="screen-link" data-screen="chat">14 Channels &amp; Threads</button>
+        <button class="screen-link" data-screen="rules">15 Rules &amp; automations</button>
+        <button class="screen-link" data-screen="rule-setup">16 Rule setup</button>
+        <button class="screen-link" data-screen="settings">17 Settings &amp; Privacy</button>
+        <button class="screen-link" data-screen="conflict">18 Conflict review</button>
+        <button class="screen-link" data-screen="search">19 Search</button>
+      </div>
+
+      <div class="toolbar-group">
+        <div class="toolbar-label">System states</div>
+        <button id="state-offline" class="toolbar-btn">Toggle offline / sync</button>
+        <button id="state-conflict" class="toolbar-btn">Show conflict badge</button>
+      </div>
+
+      <div class="toolbar-note">
+        19 screens: one redesigned splash, eight original <strong>code.html</strong> layouts,
+        and ten added flows. <strong>Snooze</strong> is replaced with <strong>Edit</strong> in Tray.
+      </div>
+    </aside>
+
+    <main class="prototype-stage">
+      <button id="toolbar-show" class="toolbar-show hidden">Show screens</button>
+
+      <div class="device-frame" id="device-frame">
+        <div id="sync-badge" class="sync-badge hidden">
+          <span class="material-symbols-outlined text-[14px]">cloud_off</span>
+          Saved on device • Pending sync
+        </div>
+
+        <div id="frame-screen" class="frame-screen" aria-hidden="true">
+          <iframe id="screen-frame" title="Tickit original screen"></iframe>
+          <div id="frame-veil" class="frame-veil">
+            <div class="frame-veil-logo">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings:'FILL' 1">timer</span>
+            </div>
+            <div class="frame-veil-line"><span></span></div>
+            <div class="frame-veil-label">Opening your workspace</div>
+          </div>
+        </div>
+
+        <!-- 01 SPLASH — intentionally redesigned, everything else uses the original layout -->
+        <section class="screen screen-splash active" data-screen="splash">
+          <div class="splash-shell">
+            <div class="splash-orb splash-orb-a"></div>
+            <div class="splash-orb splash-orb-b"></div>
+            <div class="splash-orb splash-orb-c"></div>
+            <div class="splash-grain"></div>
+
+            <header class="splash-top">
+              <div class="splash-brand">
+                <div class="splash-logo">
+                  <span class="material-symbols-outlined text-[24px] text-[#2a1700]" style="font-variation-settings:'FILL' 1">timer</span>
+                  <span class="splash-logo-check material-symbols-outlined">check</span>
+                </div>
+                <div>
+                  <div class="splash-wordmark">Tickit</div>
+                  <div class="splash-byline">A calmer way to work</div>
+                </div>
+              </div>
+              <button class="splash-skip" data-nav="signin">Skip <span class="material-symbols-outlined text-[16px]">arrow_forward</span></button>
+            </header>
+
+            <div class="splash-hero">
+              <div class="splash-eyebrow"><span class="splash-pulse"></span>YOUR DAY, ALREADY SHAPED</div>
+              <h1 class="splash-title">Your day,<br><span>already shaped.</span></h1>
+              <p class="splash-subtitle">Personal tasks and team work, arranged into one calm plan — even when you’re offline.</p>
+            </div>
+
+            <div class="splash-preview-wrap">
+              <div class="splash-preview" id="splash-preview">
+                <div class="splash-preview-head">
+                  <div class="splash-day-pill"><span class="splash-day-dot"></span>TODAY · TUE 24</div>
+                  <div class="splash-aligned"><strong>82</strong><span>% aligned</span></div>
+                </div>
+
+                <div class="splash-plan">
+                  <div class="splash-row">
+                    <span class="splash-row-time">09:30</span>
+                    <span class="splash-row-dot green"></span>
+                    <span class="splash-row-title">Product Design Sync</span>
+                    <span class="splash-row-check material-symbols-outlined">check</span>
+                  </div>
+
+                  <div class="splash-focus-card">
+                    <div class="splash-focus-top">
+                      <span class="splash-focus-label">URGENT FOCUS</span>
+                      <span class="splash-focus-time">24:18</span>
+                    </div>
+                    <div class="splash-focus-title">Draft high-fidelity shells</div>
+                    <div class="splash-focus-meta">11:00 AM · 1h 30m · Deep work</div>
+                    <div class="splash-focus-bottom">
+                      <div class="splash-avatars">
+                        <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=32&h=32&fit=crop&crop=face" alt="">
+                        <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=32&h=32&fit=crop&crop=face" alt="">
+                        <span>+2</span>
+                      </div>
+                      <div class="splash-focus-progress"><span></span></div>
+                      <span class="splash-focus-play material-symbols-outlined">play_arrow</span>
+                    </div>
+                  </div>
+
+                  <div class="splash-row soft">
+                    <span class="splash-row-time">14:00</span>
+                    <span class="splash-row-dot amber"></span>
+                    <span class="splash-row-title">Client A signoff</span>
+                    <span class="splash-row-check material-symbols-outlined">chevron_right</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="splash-float splash-float-left"><span class="material-symbols-outlined">bolt</span>2 urgent</div>
+              <div class="splash-float splash-float-right"><span class="material-symbols-outlined">verified_user</span>Offline safe</div>
+            </div>
+
+            <div class="splash-trust">
+              <span><i></i>Private by default</span>
+              <span><i></i>Team-aware</span>
+              <span><i></i>Offline-first</span>
+            </div>
+
+            <div class="splash-actions">
+              <button class="splash-cta" data-nav="signin">
+                <span class="splash-cta-badge"><span class="material-symbols-outlined">arrow_forward</span></span>
+                <span>Start with a sample day</span>
+                <span class="splash-cta-tail material-symbols-outlined">subdirectory_arrow_left</span>
+              </button>
+              <button class="splash-secondary" data-nav="signin">I already have an account <span class="material-symbols-outlined">arrow_forward</span></button>
+            </div>
+
+            <div class="splash-foot">Built for focus. Designed for real life.</div>
+          </div>
+        </section>
+
+        <!-- 10 QUICK ADD -->
+        <section class="screen sheet-layer" data-screen="quick-add">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div>
+                <div class="sheet-kicker">Capture it before it disappears</div>
+                <h2>Quick add</h2>
+              </div>
+              <button class="icon-btn" data-close-sheet aria-label="Close quick add"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <label class="quick-input">
+              <span class="material-symbols-outlined">edit_note</span>
+              <input id="quick-title" value="Review cross-workspace recipe trigger" aria-label="Task title">
+            </label>
+            <div class="chip-row">
+              <button class="chip active" data-chip>Today</button>
+              <button class="chip" data-chip>30m</button>
+              <button class="chip" data-chip>Important</button>
+              <button class="chip" data-chip>Design Core</button>
+            </div>
+            <div class="quick-meta">
+              <div><span>Due</span><strong>Today, 4:00 PM</strong></div>
+              <div><span>Focus</span><strong>30 min</strong></div>
+              <div><span>Space</span><strong>Design Core</strong></div>
+            </div>
+            <button class="sheet-primary" data-toast="Task added • saved offline first • synced" data-close-sheet>
+              Add task <span class="material-symbols-outlined">arrow_forward</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 11 WORKSPACE SWITCHER -->
+        <section class="screen sheet-layer" data-screen="workspace-switcher">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div>
+                <div class="sheet-kicker">One account, many contexts</div>
+                <h2>Your spaces</h2>
+              </div>
+              <button class="icon-btn" data-close-sheet aria-label="Close spaces"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <div class="space-list">
+              <button class="space-row" data-workspace="Personal">
+                <span class="space-icon personal"><span class="material-symbols-outlined">lock</span></span>
+                <span class="space-copy"><strong>Personal</strong><small>Private planning • 14-day streak</small></span>
+                <span class="material-symbols-outlined space-check">radio_button_unchecked</span>
+              </button>
+              <button class="space-row active" data-workspace="Design Core">
+                <span class="space-icon core">DC</span>
+                <span class="space-copy"><strong>Design Core</strong><small>Team workspace • Admin</small></span>
+                <span class="material-symbols-outlined space-check">check_circle</span>
+              </button>
+              <button class="space-row" data-workspace="Ops B">
+                <span class="space-icon ops">OB</span>
+                <span class="space-copy"><strong>Ops B</strong><small>Connected workspace • Member</small></span>
+                <span class="material-symbols-outlined space-check">radio_button_unchecked</span>
+              </button>
+            </div>
+            <div class="sheet-split">
+              <button class="sheet-secondary" data-toast="Invite link copied">Join workspace</button>
+              <button class="sheet-primary" data-toast="Create workspace flow opened">Create space</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 12 NOTIFICATIONS TOPSHEET -->
+        <section class="screen sheet-layer sheet-top" data-screen="notifications">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card top-sheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div>
+                <div class="sheet-kicker">Only what needs you</div>
+                <h2>Notifications</h2>
+              </div>
+              <button class="mini-btn" data-toast="All notifications marked read">Mark all read</button>
+            </div>
+            <div class="notif-list">
+              <div class="notif-card">
+                <span class="notif-icon amber"><span class="material-symbols-outlined">assignment</span></span>
+                <div class="notif-copy"><strong>Marcus assigned you a task</strong><span>Resolve mobile conflict resolution edge-case • due today</span></div>
+                <div class="notif-actions"><button class="mini-btn" data-nav="tray">Open</button><button class="mini-btn ghost" data-nav="task-focus">Edit</button></div>
+              </div>
+              <div class="notif-card">
+                <span class="notif-icon green"><span class="material-symbols-outlined">verified</span></span>
+                <div class="notif-copy"><strong>Approval requested</strong><span>Q4 Deliverables Note • Client A → Ops B</span></div>
+                <div class="notif-actions"><button class="mini-btn" data-toast="Approved • published to Ops B">Approve</button><button class="mini-btn ghost" data-nav="note-editor">Edit</button></div>
+              </div>
+              <div class="notif-card">
+                <span class="notif-icon dark"><span class="material-symbols-outlined">forum</span></span>
+                <div class="notif-copy"><strong>Maya replied in #design-sync</strong><span>“Keep tray actions as Accept / Edit / Ask?”</span></div>
+                <div class="notif-actions"><button class="mini-btn" data-nav="chat">Open</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 19 SEARCH -->
+        <section class="screen sheet-layer" data-screen="search">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card sheet-tall search-sheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div>
+                <div class="sheet-kicker">Works offline too</div>
+                <h2>Search</h2>
+              </div>
+              <button class="icon-btn" data-close-sheet aria-label="Close search"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <label class="search-input">
+              <span class="material-symbols-outlined">search</span>
+              <input id="search-field" placeholder="Tasks, notes, people, messages" aria-label="Search everything" autocomplete="off">
+              <kbd>Esc</kbd>
+            </label>
+            <div class="chip-row search-filters">
+              <button class="chip active" data-search-filter="all">All</button>
+              <button class="chip" data-search-filter="task">Tasks</button>
+              <button class="chip" data-search-filter="note">Notes</button>
+              <button class="chip" data-search-filter="person">People</button>
+              <button class="chip" data-search-filter="message">Messages</button>
+            </div>
+            <div class="search-group" id="search-results">
+              <div class="search-label">Best matches <span>From this device and the workspace</span></div>
+              <button class="search-result" data-search-kind="task" data-nav="task-focus" data-search-text="draft high fidelity mobile shells tickit focus">
+                <span class="search-icon amber"><span class="material-symbols-outlined">task_alt</span></span>
+                <span class="search-copy"><strong>Draft high-fidelity mobile shells</strong><small>Task • Today 11:00 AM • 1h 30m focus</small></span>
+                <span class="material-symbols-outlined search-go">arrow_forward</span>
+              </button>
+              <button class="search-result" data-search-kind="note" data-nav="note-editor" data-search-text="q4 deliverables summary client a ops b approval">
+                <span class="search-icon green"><span class="material-symbols-outlined">sticky_note_2</span></span>
+                <span class="search-copy"><strong>Q4 Deliverables Summary</strong><small>Note • Client A → Ops B • waiting for approval</small></span>
+                <span class="material-symbols-outlined search-go">arrow_forward</span>
+              </button>
+              <button class="search-result" data-search-kind="message" data-nav="chat" data-search-text="maya design sync tray actions accept edit ask">
+                <span class="search-icon dark"><span class="material-symbols-outlined">forum</span></span>
+                <span class="search-copy"><strong>Maya in #design-sync</strong><small>Message • “Keep tray actions as Accept / Edit / Ask?”</small></span>
+                <span class="material-symbols-outlined search-go">arrow_forward</span>
+              </button>
+              <button class="search-result" data-search-kind="person" data-nav="me" data-search-text="marcus chen ops b core sync logic">
+                <span class="search-icon gray"><img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop&crop=face" alt=""></span>
+                <span class="search-copy"><strong>Marcus Chen</strong><small>Person • Ops B • Core Sync Logic</small></span>
+                <span class="material-symbols-outlined search-go">arrow_forward</span>
+              </button>
+              <button class="search-result" data-search-kind="task" data-nav="tray" data-search-text="resolve mobile conflict resolution edge case notes sync marcus">
+                <span class="search-icon amber"><span class="material-symbols-outlined">inbox</span></span>
+                <span class="search-copy"><strong>Resolve mobile conflict resolution edge-case</strong><small>Task • In Tray • urgent, due today</small></span>
+                <span class="material-symbols-outlined search-go">arrow_forward</span>
+              </button>
+              <div class="search-empty hidden" id="search-empty">
+                <span class="material-symbols-outlined">search_off</span>
+                <strong>No matches on this device</strong>
+                <p>Try a different word, or search the workspace when you are back online.</p>
+              </div>
+            </div>
+            <div class="search-offline"><span class="material-symbols-outlined">offline_bolt</span>Offline index is ready. Last updated 2 minutes ago.</div>
+          </div>
+        </section>
+
+        <!-- 13 NOTE EDITOR -->
+        <section class="screen custom-screen" data-screen="note-editor">
+          <div class="custom-shell">
+            <header class="custom-header">
+              <button class="icon-btn" data-nav="boards" aria-label="Back to boards"><span class="material-symbols-outlined">arrow_back</span></button>
+              <div class="custom-title">Note editor</div>
+              <button class="icon-btn" data-toast="Note saved on this device" aria-label="Save note"><span class="material-symbols-outlined">check</span></button>
+            </header>
+            <div class="custom-body">
+              <div class="pill-row">
+                <span class="pill gray">Workspace note</span>
+                <span class="pill green">Draft</span>
+                <span class="pill gray"><span class="material-symbols-outlined text-[13px]">cloud_off</span> Saved on device</span>
+              </div>
+              <input class="note-title" value="Q4 Deliverables Summary" aria-label="Note title">
+              <div class="note-meta">Client A → Ops B • edited 2m ago • 4.2 KB</div>
+              <div class="card note-card">
+                <div class="note-toolbar">
+                  <span>Markdown-lite</span>
+                  <span class="material-symbols-outlined">more_horiz</span>
+                </div>
+                <div class="md-line"># Q4 deliverables</div>
+                <div class="md-line muted">A short handoff note for the Ops B team.</div>
+                <div class="check-line"><span class="fake-check"><span class="material-symbols-outlined">check</span></span> @Priya send the final deck by Friday <button class="inline-action" data-toast="Checklist item converted to task">Convert to task</button></div>
+                <div class="check-line"><span class="fake-check"></span> Publish the summary when Client A approves</div>
+                <div class="md-block"><strong>## Cross-workspace handoff</strong><br>When approved in Client A, create a follow-up task in Ops B. Keep the source link attached.</div>
+              </div>
+              <div class="card approval-card">
+                <div class="section-head"><h2>Approval</h2><span class="pill green">Ready to send</span></div>
+                <div class="approval-steps">
+                  <span class="done">Draft</span><span class="material-symbols-outlined">arrow_forward</span>
+                  <span>In review</span><span class="material-symbols-outlined">arrow_forward</span>
+                  <span>Approved</span>
+                </div>
+                <div class="sheet-split">
+                  <button class="action-secondary" data-toast="Sent for review">Send for review</button>
+                  <button class="action-primary" data-toast="Approved • rule will create the Ops B follow-up">Approve note</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 14 CHANNELS & THREADS -->
+        <section class="screen custom-screen" data-screen="chat">
+          <div class="custom-shell">
+            <header class="custom-header">
+              <button class="icon-btn" data-nav="today" aria-label="Back to today"><span class="material-symbols-outlined">arrow_back</span></button>
+              <div class="custom-title">Channels &amp; threads</div>
+              <button class="icon-btn" data-nav="notifications" aria-label="Notifications"><span class="material-symbols-outlined">notifications</span></button>
+            </header>
+            <div class="custom-body">
+              <div class="chat-switcher">
+                <button class="active" data-chat-tab="design-sync"># design-sync</button>
+                <button data-chat-tab="ops-handoff"># ops-handoff</button>
+                <button data-chat-tab="threads">Threads</button>
+              </div>
+              <div class="card chat-card" data-chat-panel="design-sync">
+                <div class="section-head"><h2>#design-sync</h2><span class="pill gray">3 unread</span></div>
+                <div class="message-row">
+                  <img class="msg-avatar" src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=64&h=64&fit=crop&crop=face" alt="Maya">
+                  <div><div class="msg-name">Maya <span>10:24 AM</span></div><p>Can we keep tray actions as Accept / Edit / Ask?</p><button class="thread-link" data-open-thread>3 replies • last reply 2m ago</button></div>
+                </div>
+                <div class="message-row">
+                  <img class="msg-avatar" src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop&crop=face" alt="You">
+                  <div><div class="msg-name">You <span>10:28 AM</span></div><p>Yes — swipe left should open Edit everywhere. Snooze is gone.</p></div>
+                </div>
+              </div>
+              <div class="card chat-card hidden" data-chat-panel="ops-handoff">
+                <div class="section-head"><h2>#ops-handoff</h2><span class="pill gray">1 unread</span></div>
+                <div class="message-row">
+                  <img class="msg-avatar" src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=64&h=64&fit=crop&crop=face" alt="Elena">
+                  <div><div class="msg-name">Elena <span>9:58 AM</span></div><p>Q4 deliverables are ready for the Ops B handoff.</p><button class="thread-link" data-open-thread>2 replies • last reply 12m ago</button></div>
+                </div>
+                <div class="message-row">
+                  <img class="msg-avatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop&crop=face" alt="Marcus">
+                  <div><div class="msg-name">Marcus <span>10:02 AM</span></div><p>I attached the source link to the approval so the rule can map it.</p></div>
+                </div>
+              </div>
+              <div id="thread-sheet" class="card thread-card">
+                <div class="section-head"><h2>Thread</h2><span class="text-xs text-secondary">Focused replies</span></div>
+                <div class="thread-replies">
+                  <div><strong>Marcus</strong> Also sync the edit state to Timeline and Boards.</div>
+                  <div><strong>Elena</strong> The cross-workspace rule run should appear in the activity log.</div>
+                  <div class="mine"><strong>You</strong> Agreed. Keep it visible and calm.</div>
+                </div>
+                <div class="thread-compose">
+                  <input placeholder="Reply in thread..." aria-label="Reply in thread">
+                  <button class="send-btn" data-toast="Reply sent"><span class="material-symbols-outlined">send</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 15 RULES & AUTOMATIONS -->
+        <section class="screen custom-screen" data-screen="rules">
+          <div class="custom-shell">
+            <header class="custom-header">
+              <button class="icon-btn" data-nav="me" aria-label="Back to me"><span class="material-symbols-outlined">arrow_back</span></button>
+              <div class="custom-title">Rules &amp; automations</div>
+              <button class="icon-btn" data-nav="rule-setup" aria-label="Add rule"><span class="material-symbols-outlined">add</span></button>
+            </header>
+            <div class="custom-body">
+              <div class="rule-hero">
+                <span class="material-symbols-outlined">auto_awesome</span>
+                <div><strong>Quiet automation</strong><span>Rules do the boring parts. Everything stays visible and audited.</span></div>
+              </div>
+              <div class="card rule-card">
+                <div class="rule-top"><span class="pill gray">Cross-workspace</span><span class="pill green">Enabled</span></div>
+                <h2>Client A approval → create Ops B follow-up</h2>
+                <p>Maps title, due date, priority, and source link. Audited in both workspaces.</p>
+                <div class="rule-flow"><span>Approval</span><span class="material-symbols-outlined">arrow_forward</span><span>New Ops B task</span><span class="material-symbols-outlined">arrow_forward</span><span>Run log</span></div>
+                <button class="inline-action" data-nav="rule-setup">Edit rule</button>
+              </div>
+              <div class="card rule-card">
+                <div class="rule-top"><span class="pill gray">Workspace</span><span class="pill green">Enabled</span></div>
+                <h2>Urgent due-today → place in Today</h2>
+                <p>Clearly labeled, never silent. You can always undo a rule action.</p>
+                <button class="inline-action" data-rule-toggle>Pause rule</button>
+              </div>
+              <div class="card">
+                <div class="section-head"><h2>Run history</h2><span class="text-xs text-secondary">Audit log</span></div>
+                <div class="run-row"><span class="run-time">10:42 AM</span><span>Created Ops B follow-up from Client A approval.</span><span class="pill green">Success</span></div>
+                <div class="run-row"><span class="run-time">09:15 AM</span><span>Placed urgent task into Today.</span><span class="pill green">Success</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 16 RULE SETUP -->
+        <section class="screen sheet-layer" data-screen="rule-setup">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card sheet-tall">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div><div class="sheet-kicker">Cross-workspace recipe</div><h2>Rule setup</h2></div>
+              <button class="icon-btn" data-close-sheet aria-label="Close rule setup"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <div class="form-stack">
+              <label><span>When this happens</span><input value="Client A note is approved"></label>
+              <label><span>Do this in Ops B</span><input value="Create a follow-up task"></label>
+              <label><span>Field mapping</span><input value="Title, due date, priority, source link"></label>
+              <div class="guardrail"><span class="material-symbols-outlined">shield</span><div><strong>Guardrails on</strong><p>Admin in both workspaces. Audited in both. No rule loops. No personal data leaves the space.</p></div></div>
+              <button class="sheet-primary" data-toast="Rule saved • enabled" data-close-sheet>Save rule <span class="material-symbols-outlined">arrow_forward</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 17 SETTINGS & PRIVACY -->
+        <section class="screen custom-screen" data-screen="settings">
+          <div class="custom-shell">
+            <header class="custom-header">
+              <button class="icon-btn" data-nav="me" aria-label="Back to me"><span class="material-symbols-outlined">arrow_back</span></button>
+              <div class="custom-title">Settings &amp; privacy</div>
+              <div class="w-9"></div>
+            </header>
+            <div class="custom-body">
+              <div class="profile-strip">
+                <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=96&h=96&fit=crop&crop=face" alt="Sarah Jenkins">
+                <div><strong>Sarah Jenkins</strong><span>courtney@studio.com</span></div>
+                <span class="pill amber">14-day streak</span>
+              </div>
+              <div class="card settings-card">
+                <div class="section-head"><h2>Privacy &amp; consent</h2><span class="pill gray">You are in control</span></div>
+                <div class="toggle-row"><span><strong>Push notifications</strong><small>Assignments, approvals, mentions</small></span><button class="toggle on" data-toggle aria-label="Toggle push notifications"></button></div>
+                <div class="toggle-row"><span><strong>Analytics</strong><small>Anonymous product improvement</small></span><button class="toggle" data-toggle aria-label="Toggle analytics"></button></div>
+                <div class="toggle-row"><span><strong>Offline sync</strong><small>Keep a local encrypted copy</small></span><button class="toggle on" data-toggle aria-label="Toggle offline sync"></button></div>
+              </div>
+              <div class="card settings-card">
+                <div class="section-head"><h2>Data controls</h2></div>
+                <button class="settings-row" data-toast="Export started • you will get a download link"><span><span class="material-symbols-outlined">download</span><span><strong>Export my data</strong><small>Markdown, JSON, or CSV</small></span></span><span class="material-symbols-outlined">chevron_right</span></button>
+                <button class="settings-row" data-nav="conflict"><span><span class="material-symbols-outlined">sync_problem</span><span><strong>Review a sync conflict</strong><small>One note needs your decision</small></span></span><span class="material-symbols-outlined">chevron_right</span></button>
+                <button class="settings-row" data-toast="Deletion flow opened • confirmation required"><span><span class="material-symbols-outlined">delete</span><span><strong>Delete account</strong><small>Permanent. 30-day recovery window.</small></span></span><span class="material-symbols-outlined">chevron_right</span></button>
+              </div>
+              <div class="card settings-card">
+                <div class="section-head"><h2>Workspace &amp; session</h2></div>
+                <button class="settings-row" data-nav="workspace-switcher"><span><span class="material-symbols-outlined">swap_horiz</span><span><strong>Switch workspace</strong><small>Design Core is active</small></span></span><span class="material-symbols-outlined">chevron_right</span></button>
+                <button class="settings-row" data-nav="splash"><span><span class="material-symbols-outlined">logout</span><span><strong>Log out</strong><small>Your local copy stays encrypted</small></span></span><span class="material-symbols-outlined">chevron_right</span></button>
+              </div>
+              <div class="legal-note">Privacy Policy • Terms • Data deletion • Grievance contact. Consent lives here, not in a blocking onboarding screen.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 18 CONFLICT REVIEW -->
+        <section class="screen sheet-layer" data-screen="conflict">
+          <div class="sheet-backdrop" data-close-sheet></div>
+          <div class="sheet-card sheet-tall">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <div><div class="sheet-kicker">We protected both copies</div><h2>Sync conflict</h2></div>
+              <button class="icon-btn" data-close-sheet aria-label="Close conflict review"><span class="material-symbols-outlined">close</span></button>
+            </div>
+            <p class="sheet-copy">The same note changed on this device and in the workspace. Field changes merged automatically. This sentence needs your choice.</p>
+            <div class="conflict-grid">
+              <div class="conflict-box">
+                <div class="conflict-label"><span class="material-symbols-outlined">smartphone</span>On this device</div>
+                <p>“Ship mobile shells by <mark>Friday</mark> and include the thread review notes.”</p>
+                <button class="action-secondary" data-toast="Kept the version from this device" data-close-sheet>Keep mine</button>
+              </div>
+              <div class="conflict-box">
+                <div class="conflict-label"><span class="material-symbols-outlined">cloud</span>From workspace</div>
+                <p>“Ship mobile shells by <mark>Thursday</mark> and include the approval checklist.”</p>
+                <button class="action-secondary" data-toast="Kept the workspace version" data-close-sheet>Keep theirs</button>
+              </div>
+            </div>
+            <button class="sheet-primary" data-toast="Both versions kept • conflict resolved" data-close-sheet>Keep both as separate notes <span class="material-symbols-outlined">arrow_forward</span></button>
+          </div>
+        </section>
+
+        <div id="toast" class="toast hidden"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="frames-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

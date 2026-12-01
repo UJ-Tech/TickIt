@@ -1,0 +1,452 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<meta content="mobile_tab" name="shell-type">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#fbf8ff",
+            "background": "#fbf8ff",
+            "on-surface": "#1a1b22",
+            "secondary": "#5f5e61",
+            "primary": "#855300",
+            "primary-container": "#f59e0b",
+            "on-primary-container": "#613b00",
+            "primary-fixed": "#ffddb8",
+            "on-primary-fixed": "#2a1700",
+            "tertiary": "#006c49",
+            "tertiary-container": "#30c88f",
+            "tertiary-fixed": "#6ffbbe",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f4f2fd",
+            "surface-container": "#eeedf7",
+            "surface-container-high": "#e8e7f1",
+            "surface-container-highest": "#e3e1ec",
+            "secondary-container": "#e4e1e6",
+            "on-secondary-container": "#656467",
+            "inverse-surface": "#23242c",
+            "inverse-on-surface": "#f1effa",
+            "outline": "#867461",
+            "outline-variant": "#d8c3ad"
+          },
+          borderRadius: {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "2.5rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            sans: ["Plus Jakarta Sans", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    @layer base {
+      html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #fbf8ff;
+      }
+      body {
+        overscroll-behavior: none;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 16px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 20px);
+      }
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col antialiased relative selection:bg-primary-container/20">
+<!-- Top Fixed App Header -->
+<header class="fixed top-0 inset-x-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-surface-container-high/60 pt-safe">
+<div class="h-16 px-5 flex items-center justify-between">
+<!-- Profile & Workspace selector -->
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full ring-2 ring-primary-container/40 p-0.5 shadow-sm">
+<img alt="Sarah Profile" class="w-full h-full rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBQ6iF_lAfXNy4xnQESF82WYKu590xtIFPFNlPWuBZ0caInj1VyWx9ZGcPdeS4DTyqSKktCYoVXrG2Pu-2st9gZlf9KZ8r_sbhuWCx7n51f_7aaHBlZUA2AJb_DUCSnla3rY43DHSzBftu7efpvJMBlCfvpyX9VGAxYErcgIcQVh3SqzgALIvK36XA3NbMCocgDtj2N2Szwy_nO-P6FoW-7Yntga6PAGFY4c59Kr8">
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface"></span>
+</div>
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/30 shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform text-left">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="text-xs font-bold tracking-tight text-on-surface">Design Core</span>
+<span class="material-symbols-outlined text-[16px] text-secondary">expand_more</span>
+</button>
+</div>
+<!-- Action Icons -->
+<div class="flex items-center gap-2">
+<button aria-label="Notifications" class="w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center text-on-surface shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform relative">
+<span class="material-symbols-outlined text-[20px] text-secondary">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary-container ring-2 ring-surface"></span>
+</button>
+<button aria-label="Search or Quick Command" class="w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center text-secondary shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[20px]">search</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Scrollable Screen Content with Safe 20px / px-5 gutters & generous bottom padding for docks -->
+<main class="flex-1 w-full max-w-[430px] mx-auto px-5 pt-[88px] pb-36">
+<!-- 1. CENTERED HERO DATE & METRICS -->
+<section class="flex flex-col items-center text-center mt-2 mb-6">
+<!-- Date Hero Grouping -->
+<div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-secondary-container/70 text-secondary mb-2.5">
+<span class="material-symbols-outlined text-[15px] text-primary">calendar_month</span>
+<span class="text-[11px] font-bold tracking-wide uppercase">October 2024</span>
+</div>
+<div class="flex flex-col items-center text-center gap-1"><h1 class="text-4xl font-extrabold tracking-tight text-on-surface leading-none">24</h1><div class="flex flex-col items-center leading-tight mt-0.5"><p class="text-lg font-bold text-on-surface tracking-tight">Tuesday</p><span class="text-xs text-secondary font-medium">Sprint Week 4</span></div><div class="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-primary-container/30 text-amber-800 text-[11px] font-bold shadow-[0_2px_6px_rgba(245,158,11,0.12)]"><span>🔥</span><span>14-day streak</span></div></div>
+<!-- Centered Summary Metric Pill -->
+<div class="mt-3.5 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface-container-lowest shadow-[0_4px_14px_rgba(120,113,108,0.06)] border border-outline-variant/20">
+<span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span class="text-xs font-semibold text-on-surface">8 tasks aligned</span>
+<span class="text-secondary/40">•</span>
+<span class="text-xs font-medium text-secondary">3 completed</span>
+</div>
+<!-- Mini Week Day-Selector Strip (Centered Pills) -->
+<div class="flex items-center justify-center gap-2 mt-5 w-full">
+<!-- Sun 22 -->
+<button class="flex-1 py-2 px-1 rounded-2xl bg-surface-container-lowest/80 border border-outline-variant/20 flex flex-col items-center active:scale-95 transition-transform">
+<span class="text-[10px] uppercase font-bold text-secondary">Sun</span>
+<span class="text-sm font-semibold text-secondary mt-0.5">22</span>
+</button>
+<!-- Mon 23 -->
+<button class="flex-1 py-2 px-1 rounded-2xl bg-surface-container-lowest/80 border border-outline-variant/20 flex flex-col items-center active:scale-95 transition-transform">
+<span class="text-[10px] uppercase font-bold text-secondary">Mon</span>
+<span class="text-sm font-semibold text-secondary mt-0.5">23</span>
+</button>
+<!-- Tue 24 (Active Amber Pill) -->
+<button class="flex-1 py-2.5 px-1 rounded-2xl bg-primary-container text-on-primary-fixed shadow-[0_6px_18px_rgba(245,158,11,0.28)] flex flex-col items-center ring-2 ring-primary-container/30 active:scale-95 transition-transform scale-105">
+<span class="text-[10px] uppercase font-extrabold tracking-wider">Tue</span>
+<span class="text-base font-extrabold mt-0.5 leading-tight">24</span>
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary-fixed mt-1"></span>
+</button>
+<!-- Wed 25 -->
+<button class="flex-1 py-2 px-1 rounded-2xl bg-surface-container-lowest/80 border border-outline-variant/20 flex flex-col items-center active:scale-95 transition-transform">
+<span class="text-[10px] uppercase font-bold text-secondary">Wed</span>
+<span class="text-sm font-semibold text-secondary mt-0.5">25</span>
+</button>
+<!-- Thu 26 -->
+<button class="flex-1 py-2 px-1 rounded-2xl bg-surface-container-lowest/80 border border-outline-variant/20 flex flex-col items-center active:scale-95 transition-transform">
+<span class="text-[10px] uppercase font-bold text-secondary">Thu</span>
+<span class="text-sm font-semibold text-secondary mt-0.5">26</span>
+</button>
+</div>
+</section>
+<!-- 2. QUICK STATS / VALUES ROW -->
+<section class="grid grid-cols-3 gap-2.5 mb-6">
+<div class="bg-surface-container-lowest p-3 rounded-2xl border border-outline-variant/25 shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col">
+<div class="flex items-center justify-between mb-1">
+<span class="text-[10px] font-bold text-secondary uppercase tracking-wider">Priority</span>
+<span class="w-2 h-2 rounded-full bg-amber-500"></span>
+</div>
+<span class="text-base font-extrabold text-on-surface">2 Urgent</span>
+
+</div>
+<div class="bg-surface-container-lowest p-3 rounded-2xl border border-outline-variant/25 shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col">
+<div class="flex items-center justify-between mb-1">
+<span class="text-[10px] font-bold text-secondary uppercase tracking-wider">Deep Work</span>
+<span class="material-symbols-outlined text-[14px] text-primary-container">timer</span>
+</div>
+<span class="text-base font-extrabold text-on-surface">3h 45m</span>
+
+</div>
+<div class="bg-surface-container-lowest p-3 rounded-2xl border border-outline-variant/25 shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col">
+<div class="flex items-center justify-between mb-1">
+
+<span class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.2 rounded-full">On Track</span>
+</div>
+<span class="text-base font-extrabold text-on-surface">62% Done</span>
+<div class="w-full bg-surface-container rounded-full h-1.5 mt-1.5 overflow-hidden">
+<div class="bg-emerald-600 h-full rounded-full" style="width: 62%"></div>
+</div>
+</div>
+</section>
+<!-- 3. SLIDE-LIKE HOURLY TIMELINE STREAM -->
+<section class="mb-6">
+<div class="flex items-center justify-between mb-3 px-1">
+<div class="flex items-center gap-2">
+<h2 class="text-lg font-bold text-on-surface">Today's Timeline</h2>
+
+</div>
+<!-- Gesture guide hint -->
+
+</div>
+<!-- Slide Hint Helper Banner -->
+
+<!-- Hourly Cards Stack -->
+<div class="flex flex-col gap-3.5">
+<!-- Task 1: 09:30 AM (Product Design Sync) -->
+<div class="relative overflow-hidden rounded-[26px] bg-tertiary text-on-tertiary p-5 shadow-[0_10px_26px_rgba(0,108,73,0.18)] active:scale-[0.99] transition-transform">
+<!-- Background Swipe Action Anchors -->
+<div class="absolute inset-y-0 left-3 flex items-center pointer-events-none opacity-25">
+<span class="material-symbols-outlined text-white text-[24px]">check_circle</span>
+</div>
+<div class="absolute inset-y-0 right-3 flex items-center pointer-events-none opacity-25">
+<span class="material-symbols-outlined text-white text-[22px]">edit</span>
+</div>
+<div class="relative z-10 flex flex-col justify-between h-full">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded-full bg-white/20 text-white font-bold text-[10px] tracking-wide uppercase">09:30 AM</span>
+<span class="text-xs text-white/80 font-medium">Google Meet • 45m</span>
+</div>
+<span class="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-white text-[16px]">videocam</span>
+</span>
+</div>
+<div>
+<h3 class="text-lg font-bold text-white tracking-tight leading-snug">Product Design Sync</h3>
+<p class="text-xs text-white/80 mt-1">Reviewing design tokens, core layout alignment, and sprint commitments.</p>
+</div>
+<div class="flex items-center justify-between mt-4 pt-3 border-t border-white/15">
+<div class="flex items-center -space-x-2">
+<img alt="Lead" class="w-6 h-6 rounded-full object-cover ring-2 ring-tertiary" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC7WRylMYsMtxdS3igALclnCoM_DsmIIhqDrjEvdc7jRSqFFLjLZFJcxB36r8Vq4-nnmogyMhbPQ0S9pjClt5-XC-92SZzDOuHvHAY-2miX-iG4qHzhxO5K5XOpkev2qesaz0-eu2IoKdQbmqaZlNKbV6Fi1AT--7AH9y0g2Abl2KUPpcZycx96yMinVBgKXSzFmtvYb_0C4m4GkrjjrSXhpjp5U10fzeGC536Zn_gw">
+<img alt="PM" class="w-6 h-6 rounded-full object-cover ring-2 ring-tertiary" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDl7gPHA5-m_OOaENnctuHeChCy_KFXwfCv6lylpQyB9TmRiRLE5kXUpoVrPQq6QfZ1tYCHF0peIvaTzwlwfLtbSM6Wdm7Cvbvqa0t7thuu99MQXMgUrhmahnM88VsEDG7ZG5bb4pfoSrffh69WTIsDQAHDua14w1ClUm7S96g7MtScgWe4xvvsiHmtm-254RdwFIkk6ujrqvoo3mnWPF8JtbjDpNwjp32AnaY56sR_">
+<div class="w-6 h-6 rounded-full bg-white/30 text-white flex items-center justify-center text-[10px] font-bold ring-2 ring-tertiary">+3</div>
+</div>
+<div class="flex items-center gap-1.5 text-[11px] font-bold text-tertiary-fixed">
+<span>Joined</span>
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed shadow-[0_0_6px_#6ffbbe]"></span>
+</div>
+</div>
+</div>
+</div>
+<!-- Task 2: 11:00 AM (Draft high-fidelity mobile shells) - Featured Amber Card -->
+<div class="relative overflow-hidden rounded-[26px] bg-primary-container text-on-primary-fixed p-5 shadow-[0_12px_28px_rgba(245,158,11,0.24)] active:scale-[0.99] transition-transform">
+<!-- Ambient decorative wave circle -->
+<svg class="absolute -right-6 -bottom-6 w-36 h-36 opacity-20 pointer-events-none text-on-primary-fixed" fill="none" viewBox="0 0 100 100">
+<circle cx="50" cy="50" r="46" stroke="currentColor" stroke-dasharray="3 3" stroke-width="2"></circle>
+<path d="M10 80 Q 50 20 90 80" stroke="currentColor" stroke-width="2.5"></path>
+</svg>
+<div class="relative z-10 flex flex-col justify-between h-full">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded-full bg-on-primary-fixed/20 text-on-primary-fixed font-extrabold text-[10px] tracking-wide uppercase">11:00 AM</span>
+<span class="px-2 py-0.5 rounded-full bg-on-primary-fixed text-primary-container font-extrabold text-[10px] uppercase">Urgent Focus</span>
+</div>
+<span class="w-7 h-7 rounded-full bg-on-primary-fixed/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-on-primary-fixed text-[18px]">bolt</span>
+</span>
+</div>
+<div>
+<h3 class="text-lg font-extrabold text-on-primary-fixed tracking-tight leading-snug">Draft high-fidelity mobile shells for Tickit</h3>
+<p class="text-xs text-on-primary-fixed/85 mt-1 font-medium">Deep Work Engine • 1h 30m allocated block</p>
+</div>
+<div class="flex items-center justify-between mt-4 pt-3 border-t border-on-primary-fixed/15">
+<div class="flex items-center -space-x-2">
+<img alt="Sarah" class="w-6 h-6 rounded-full object-cover ring-2 ring-primary-container" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBQ6iF_lAfXNy4xnQESF82WYKu590xtIFPFNlPWuBZ0caInj1VyWx9ZGcPdeS4DTyqSKktCYoVXrG2Pu-2st9gZlf9KZ8r_sbhuWCx7n51f_7aaHBlZUA2AJb_DUCSnla3rY43DHSzBftu7efpvJMBlCfvpyX9VGAxYErcgIcQVh3SqzgALIvK36XA3NbMCocgDtj2N2Szwy_nO-P6FoW-7Yntga6PAGFY4c59Kr8">
+<img alt="Dev" class="w-6 h-6 rounded-full object-cover ring-2 ring-primary-container" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBo6ygz_T1L9oaJCb_brPMrij5R-RpmsbA6AvP1lnZkU1NmnIoTtzVchhyf95aVS890LpjodFdEKM1JgLc3i2m4RrXk-08ylNQ-JMQZpP0T4xayfZC_vQr_7-2DeXhsHEXPVdJFjBxZxm_3db4dFgZE2a0mVpMbUXT9HStMocbkBzEOn5WtM3XT-6NUIfSThJzVf_jyFvDJnhoeHPtmp-8EB5Ov0_cK6gA4XiF9tf9U">
+</div>
+<!-- Slide swipe pill cues -->
+<div class="flex items-center gap-2">
+<button class="px-2.5 py-1 rounded-full bg-on-primary-fixed/20 hover:bg-on-primary-fixed/30 text-[11px] font-bold text-on-primary-fixed flex items-center gap-1 active:scale-95 transition-transform">
+<span>Mark Done</span>
+<span class="material-symbols-outlined text-[14px]">done_all</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Task 3: 02:00 PM (Client A Sprint Signoff) - Light Surface Card -->
+<div class="relative overflow-hidden rounded-[26px] bg-surface-container-lowest p-5 border border-outline-variant/30 shadow-[0_8px_24px_rgba(120,113,108,0.05)] active:scale-[0.99] transition-transform">
+<div class="flex items-center justify-between mb-2.5">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container font-bold text-[10px] uppercase">02:00 PM</span>
+<span class="text-xs text-secondary font-medium">Design Review • 45m</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">Ready</span>
+</div>
+<h3 class="text-base font-bold text-on-surface tracking-tight">Client A Sprint Signoff</h3>
+<p class="text-xs text-secondary mt-1">Presenting completed navigation architecture and live interactive prototypes.</p>
+<div class="flex items-center justify-between mt-3.5 pt-3 border-t border-surface-container">
+<span class="text-xs font-semibold text-primary flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+              Deck Prepared
+            </span>
+<div class="flex items-center gap-1.5 text-secondary text-xs">
+<span class="material-symbols-outlined text-[16px]">swipe_left</span>
+<span class="font-medium text-[11px]">Options</span>
+</div>
+</div>
+</div>
+<!-- Task 4: 03:30 PM (Review Cross-Workspace Recipe trigger) -->
+<div class="relative overflow-hidden rounded-[26px] bg-surface-container-lowest p-5 border border-outline-variant/30 shadow-[0_8px_24px_rgba(120,113,108,0.05)] active:scale-[0.99] transition-transform">
+<div class="flex items-center justify-between mb-2.5">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container font-bold text-[10px] uppercase">03:30 PM</span>
+<span class="text-xs text-secondary font-medium">Client A → Ops B • 30m</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px]">Draft</span>
+</div>
+<h3 class="text-base font-bold text-on-surface tracking-tight">Review Cross-Workspace Recipe trigger</h3>
+<p class="text-xs text-secondary mt-1">Verify webhook automations between workspace dispatch and developer boards.</p>
+<div class="flex items-center justify-between mt-3.5 pt-3 border-t border-surface-container">
+<span class="text-xs font-medium text-secondary">Tickit System Guidelines</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">arrow_forward</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. WON'T FIT TODAY TRAY (CALM OVERFLOW CARD) -->
+<section class="mt-6 mb-2">
+<div class="w-full bg-surface-container-low rounded-[26px] p-5 border border-outline-variant/30 shadow-sm" id="wont-fit-accordion">
+<div class="flex items-center justify-between cursor-pointer" id="accordion-toggle">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-2xl bg-surface-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[20px]">bedtime</span>
+</div>
+<div>
+<h4 class="text-sm font-bold text-on-surface leading-tight">Won't Fit Today</h4>
+<p class="text-xs text-secondary mt-0.5">2 items gently moved to tomorrow</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-[10px] font-bold tracking-wide">Protected</span>
+<span class="material-symbols-outlined text-secondary text-[20px] transition-transform duration-200" id="accordion-icon">expand_more</span>
+</div>
+</div>
+<!-- Deferred List Body -->
+<div class="mt-4 pt-3 border-t border-surface-container flex flex-col gap-2.5" id="accordion-content">
+<div class="flex items-center justify-between p-3 rounded-2xl bg-surface-container-lowest shadow-[0_2px_6px_rgba(0,0,0,0.02)]">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="text-xs font-semibold text-on-surface">Archive Q3 retrospective notes</span>
+</div>
+<span class="text-[11px] font-bold text-secondary">Tomorrow</span>
+</div>
+<div class="flex items-center justify-between p-3 rounded-2xl bg-surface-container-lowest shadow-[0_2px_6px_rgba(0,0,0,0.02)]">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="text-xs font-semibold text-on-surface">Update Figma community token repo</span>
+</div>
+<span class="text-[11px] font-bold text-secondary">Tomorrow</span>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- 5. FLOATING ELEMENTS: DUAL DOCK (FOCUS TIMER + BOTTOM NAVIGATION BAR) -->
+<div class="fixed bottom-0 inset-x-0 z-50 pointer-events-none pb-safe px-5 pb-3">
+<div class="w-full max-w-[400px] mx-auto flex flex-col items-center gap-2.5">
+<!-- FLOATING POMODORO / FOCUS CAPSULE -->
+<div class="w-full pointer-events-auto rounded-full bg-inverse-surface text-inverse-on-surface py-2.5 px-4 shadow-[0_16px_36px_rgba(24,24,27,0.32)] border border-white/10 flex items-center justify-between active:scale-[0.99] transition-transform backdrop-blur-md">
+<div class="flex items-center gap-3">
+<!-- Circular Ring Timer Icon -->
+<div class="relative w-8 h-8 flex items-center justify-center">
+<svg class="w-8 h-8 transform -rotate-90" viewBox="0 0 36 36">
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3"></path>
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#f59e0b" stroke-dasharray="75, 100" stroke-linecap="round" stroke-width="3"></path>
+</svg>
+<span class="material-symbols-outlined text-[15px] text-primary-container absolute">timer</span>
+</div>
+<div class="flex flex-col text-left">
+<div class="flex items-center gap-1.5">
+<span class="text-xs font-extrabold text-white tracking-wide">24:18</span>
+<span class="text-[10px] font-bold uppercase tracking-wider text-primary-container">Deep Focus</span>
+</div>
+<span class="text-[11px] text-white/70 truncate max-w-[170px]">Draft mobile shells</span>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button aria-label="Pause or play timer" class="w-8 h-8 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shadow-md active:scale-90 transition-transform" id="timer-toggle-btn">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &quot;FILL&quot; 1;">pause</span>
+</button>
+</div>
+</div>
+<!-- FLOATING DARK PILL NAVIGATION DOCK -->
+<nav aria-label="Bottom Navigation" class="w-full pointer-events-auto rounded-full bg-inverse-surface shadow-[0_20px_40px_rgba(24,24,27,0.36)] border border-white/10 px-3 py-2 flex items-center justify-around backdrop-blur-lg">
+<!-- Today Tab (Active with Amber Pill Highlight) -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-primary-container relative group transition-colors" data-path="today" href="#">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &quot;FILL&quot; 1;">calendar_today</span>
+<span class="text-[10px] font-extrabold mt-0.5 tracking-tight">Today</span>
+<span class="absolute -bottom-1 w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_8px_#f59e0b]"></span>
+</a>
+<!-- Timeline Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors" data-path="timeline" href="#">
+<span class="material-symbols-outlined text-[22px]">view_timeline</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Timeline</span>
+</a>
+<!-- Center Add Action Button (Warm Amber Accent) -->
+<button aria-label="Create new task or session" class="w-11 h-11 -my-1 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shadow-[0_6px_20px_rgba(245,158,11,0.45)] active:scale-90 transition-transform hover:opacity-95">
+<span class="material-symbols-outlined text-[26px] font-bold">add</span>
+</button>
+<!-- Tray Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors relative" data-path="tray" href="#">
+<span class="material-symbols-outlined text-[22px]">inbox</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Tray</span>
+<span class="absolute top-1.5 right-3.5 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</a>
+<!-- Me Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors" data-path="me" href="#">
+<span class="material-symbols-outlined text-[22px]">self_improvement</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Me</span>
+</a>
+</nav>
+</div>
+</div>
+<!-- Interactive Accordion & Controls JS -->
+<script>
+    (function() {
+      // Toggle for Won't Fit Today accordion
+      const toggle = document.getElementById('accordion-toggle');
+      const content = document.getElementById('accordion-content');
+      const icon = document.getElementById('accordion-icon');
+      let isOpen = true;
+
+      if (toggle && content && icon) {
+        toggle.addEventListener('click', () => {
+          isOpen = !isOpen;
+          if (isOpen) {
+            content.classList.remove('hidden');
+            icon.style.transform = 'rotate(0deg)';
+          } else {
+            content.classList.add('hidden');
+            icon.style.transform = 'rotate(-90deg)';
+          }
+        });
+      }
+
+      // Timer toggle action
+      const timerBtn = document.getElementById('timer-toggle-btn');
+      if (timerBtn) {
+        let isPlaying = true;
+        timerBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          isPlaying = !isPlaying;
+          const iconSpan = timerBtn.querySelector('.material-symbols-outlined');
+          if (iconSpan) {
+            iconSpan.textContent = isPlaying ? 'pause' : 'play_arrow';
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

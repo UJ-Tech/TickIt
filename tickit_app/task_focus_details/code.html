@@ -1,0 +1,275 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "secondary": "#5f5e61", "on-surface-variant": "#534434", "on-secondary-fixed": "#1b1b1e", "on-primary-fixed-variant": "#653e00", "surface-container-lowest": "#ffffff", "surface-bright": "#fbf8ff", "tertiary-fixed": "#6ffbbe", "surface": "#fbf8ff", "surface-tint": "#855300", "primary-container": "#f59e0b", "primary-fixed": "#ffddb8", "on-tertiary-container": "#004e34", "on-background": "#1a1b22", "on-secondary-fixed-variant": "#47464a", "on-primary-container": "#613b00", "on-tertiary": "#ffffff", "outline": "#867461", "outline-variant": "#d8c3ad", "error": "#ba1a1a", "on-primary-fixed": "#2a1700", "on-surface": "#1a1b22", "on-secondary-container": "#656467", "surface-container-highest": "#e3e1ec", "on-error": "#ffffff", "surface-variant": "#e3e1ec", "surface-container-low": "#f4f2fd", "inverse-surface": "#2f3038", "on-error-container": "#93000a", "on-secondary": "#ffffff", "tertiary-container": "#30c88f", "inverse-primary": "#ffb95f", "surface-container-high": "#e8e7f1", "surface-dim": "#dad9e3", "primary": "#855300", "primary-fixed-dim": "#ffb95f", "on-primary": "#ffffff", "surface-container": "#eeedf7", "on-tertiary-fixed-variant": "#005236", "on-tertiary-fixed": "#002113", "secondary-fixed-dim": "#c8c5ca", "secondary-container": "#e4e1e6", "tertiary-fixed-dim": "#4edea3", "inverse-on-surface": "#f1effa", "tertiary": "#006c49", "background": "#fbf8ff", "secondary-fixed": "#e4e1e6", "error-container": "#ffdad6" }, borderRadius: { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, spacing: { "gutter-sm": "0.75rem", "space-2xl": "2.5rem", "gutter": "1rem", "space-md": "1rem", "space-lg": "1.5rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "margin": "1.25rem", "margin-mobile": "1rem", "space-xl": "2rem" }, fontFamily: { "display-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"] }, fontSize: { "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.03em", "fontWeight": "800" }], "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.02em", "fontWeight": "700" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-sm": ["18px", { "lineHeight": "26px", "letterSpacing": "0", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0", "fontWeight": "400" }] } } } };</script><style>@layer base{html,body{width:100vw;margin:0;padding:0;min-height:100vh;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style></head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin-mobile flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button aria-label="Dismiss" class="w-11 h-11 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-high active:scale-95 transition-all" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">close</span></button><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate max-w-[130px]">Task Focus &amp; Details</span></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-28 px-margin-mobile bg-surface"><div class="flex flex-col w-full pb-32">
+<!-- Top Progress Indicator Strip -->
+
+<!-- Hero Task Card -->
+<div class="px-5 mb-6">
+<div class="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#fffaea] via-[#fff4d6] to-[#ffe8ad] p-6 shadow-[0_12px_36px_rgba(245,158,11,0.12)]">
+<!-- Decorative Organic Backdrop SVG -->
+<svg class="absolute -right-8 -top-8 w-48 h-48 opacity-25 pointer-events-none text-primary-container" fill="currentColor" viewBox="0 0 200 200">
+<path d="M42.7,-62.9C53.9,-54.6,60.6,-40.8,65.3,-26.6C70,-12.4,72.6,2.2,69.5,16.1C66.4,30,57.5,43.2,45.8,53.4C34,63.6,19.4,70.8,3.9,65.5C-11.6,60.1,-27.9,42.2,-41.2,28.7C-54.5,15.2,-64.8,6,-66.2,-4.3C-67.6,-14.7,-60,-26.2,-49.9,-35.1C-39.7,-44,-27,-50.2,-14.3,-53.4C-1.6,-56.6,11.1,-56.8,42.7,-62.9Z" transform="translate(100 100)"></path>
+</svg>
+<!-- Category & Priority Tags -->
+<div class="relative z-10 flex flex-wrap items-center gap-2 mb-4">
+
+<span class="px-3.5 py-1.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface font-label-sm text-label-sm uppercase tracking-wider flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[14px] text-error">notification_important</span>
+<span>Urgent • 12:30 PM</span>
+</span>
+<span class="px-3 py-1.5 rounded-full bg-[#faecd0] text-[#7c4300] font-label-sm text-label-sm uppercase tracking-wider">
+          Design Core
+        </span>
+</div>
+<!-- Task Title -->
+<div class="relative z-10 mb-5">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-[#2b1700] leading-snug">
+          Draft high-fidelity mobile shells for Tickit
+        </h1>
+<p class="font-body-md text-body-md text-[#786145] mt-1.5">
+          1h 30m total allocated • 25m Pomodoro rhythm
+        </p>
+</div>
+<!-- Collaborators & Meta Row -->
+<div class="relative z-10 pt-4 border-t border-[#f0debe]/60 flex items-center justify-between">
+<div class="flex items-center -space-x-2">
+<img class="w-8 h-8 rounded-full object-cover ring-2 ring-white shadow-sm" data-alt="Close-up portrait of Sarah Jenkins, a smiling female UX designer with short curly brown hair wearing a warm ochre crewneck against a soft studio backdrop" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCpbo_lrtnC8FEEyPueL1_q2sLyYR8rRotSaX9_I8IuJRMHBTTkjw9z3qZV0hRazwygGe110QdACf2EJIj48JJ3nyuLELGUcpbfKfMcfh-rt8s7s5LFCyNXNgFGTmo0-bVI3ZJhqRR0tNaYTwwO4M7xTgVgTzOXbw6CiILOVtEdiarYd-jVwsEpb9DRMPlW2LYXqzkgQjLGS97SJ6eAz0HImM5zogHfPGtqBv51w0v3">
+<img class="w-8 h-8 rounded-full object-cover ring-2 ring-white shadow-sm" data-alt="Portrait of Marcus Chen, product architect with round glasses and relaxed black turtleneck smiling gently in an airy wooden workspace" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9jTEy6NhPxAkBQuTKssZ1pZc1KJWS7JY3Rfz4ZgqHTtW8MRZK30q_KM4z9p3fI6ZR0HV1TePQlvx58zLyPscK0USRhwQGGb8SSmtemfLxMXLFYPCnG7GjQg1EHfUVS0zp7zaTYjnIYSpw81VOeaoqmzjoK9YeR0yeEt8T_BWzMuRDZf4YGhzbu6Y25Ikm8jTOrYMkpvvg6nIMXmTS6nz9uXO2kyHrKtg9WOMLdZ0z">
+<img class="w-8 h-8 rounded-full object-cover ring-2 ring-white shadow-sm" data-alt="Portrait of Elena Vance, design system engineer with straight dark hair and subtle silver earrings smiling warmly against an ambient peach backdrop" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAMN4lEc14eh4iHySavO9UwEhO1f6asyvhD86S0L07S7YjOz585xBg8WHHGXR-bk1Yya7DQnsreRav6khwK0Fut2dhrMjkvficmxY__WWKOXQLL-h_Dws-YjqO_LS39gIlMH0TjTAcaicel7Ogoq9Bm1fBUqvcM0Pb_cM3vccwKT4vnKOvmHS17PBAQYg4NCO25EyDO0ywaZKwSZAO3_ifYedOcaUogl4sAAru-8iIy">
+<div class="w-8 h-8 rounded-full bg-[#18181b] text-white font-label-sm text-label-sm flex items-center justify-center ring-2 ring-white shadow-sm">
+            +2
+          </div>
+</div>
+<div class="flex items-center gap-1 text-[#786145] font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px]">group</span>
+<span>5 contributors</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Integrated Focus & Pomodoro Controller -->
+<div class="px-5 mb-6">
+<div class="bg-surface-container-lowest rounded-[2rem] p-6 shadow-[0_8px_24px_rgba(120,113,108,0.06)] flex flex-col items-center">
+<!-- Ambient Sound Mode Bar -->
+<div class="w-full flex items-center justify-between mb-5">
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center gap-2 active:scale-95 transition-all" id="soundToggle">
+<span class="material-symbols-outlined text-[16px] text-primary">headphones</span>
+<span id="soundLabel">Binaural Flow (10Hz)</span>
+</button>
+<span class="px-3 py-1 rounded-full bg-tertiary-container/30 text-on-tertiary-container font-label-sm text-label-sm uppercase tracking-wider flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          Rest 5m next
+        </span>
+</div>
+<!-- Center Radial/Pill Timer Representation -->
+<div class="relative w-44 h-44 my-2 flex items-center justify-center">
+<!-- SVG Progress Ring -->
+<svg class="w-full h-full -rotate-90" viewBox="0 0 160 160">
+<circle class="text-surface-container" cx="80" cy="80" fill="transparent" r="70" stroke="currentColor" stroke-width="10"></circle>
+<circle class="text-primary-container transition-all duration-1000" cx="80" cy="80" fill="transparent" id="timerProgress" r="70" stroke="currentColor" stroke-dasharray="440" stroke-dashoffset="65" stroke-linecap="round" stroke-width="10" style="stroke-dashoffset: 85.36;"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+<span class="font-display-lg text-display-lg text-on-surface font-bold tracking-tight" id="timerText">20:09</span>
+<span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest -mt-1">Interval 1 of 3</span>
+</div>
+</div>
+<!-- Interval Progress Dot Trail -->
+<div class="flex items-center gap-2 mt-3 mb-6">
+<span class="h-2 w-8 rounded-full bg-primary-container"></span>
+<span class="h-2 w-8 rounded-full bg-surface-container"></span>
+<span class="h-2 w-8 rounded-full bg-surface-container"></span>
+</div>
+<!-- Micro Controls -->
+<div class="grid grid-cols-3 gap-2.5 w-full">
+<button class="h-12 rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center gap-1.5 active:scale-95 transition-transform hover:bg-surface-container-high" id="snoozeBtn">
+<span class="material-symbols-outlined text-[18px]">more_time</span>
+<span>+5 Min</span>
+</button>
+<button class="h-12 rounded-full bg-[#18181b] text-white font-label-md text-label-md flex items-center justify-center gap-1.5 active:scale-95 transition-transform shadow-md" id="mainTimerAction">
+<span class="material-symbols-outlined text-[20px] text-amber-400" id="playIcon">pause</span>
+<span id="playLabel">Pause</span>
+</button>
+<button class="h-12 rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center gap-1.5 active:scale-95 transition-transform hover:bg-surface-container-high" id="skipBtn">
+<span class="material-symbols-outlined text-[18px]">skip_next</span>
+<span>Skip</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Subtasks / Milestones Section -->
+<div class="px-5 mb-6">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-baseline gap-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Milestones &amp; Subtasks</h2>
+<span class="font-label-md text-label-md text-secondary">(2 of 4 done)</span>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high active:scale-95 transition-colors">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</button>
+</div>
+<!-- Checklist Item Stack -->
+<div class="space-y-2.5">
+<!-- Item 1: Completed -->
+<div class="p-4 rounded-2xl bg-surface-container-lowest flex items-start gap-3.5 transition-all">
+<div class="w-6 h-6 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0">
+<span class="material-symbols-outlined text-[16px] font-bold">check</span>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-body-md text-body-md text-secondary line-through truncate">
+            Audit existing layout grids &amp; typography tokens
+          </p>
+<span class="font-label-sm text-label-sm text-outline-variant mt-0.5 block">Finished at 10:14 AM</span>
+</div>
+</div>
+<!-- Item 2: Completed -->
+<div class="p-4 rounded-2xl bg-surface-container-lowest flex items-start gap-3.5 transition-all">
+<div class="w-6 h-6 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0">
+<span class="material-symbols-outlined text-[16px] font-bold">check</span>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-body-md text-body-md text-secondary line-through truncate">
+            Define 20px viewport gutters and bottom dock buffer
+          </p>
+<span class="font-label-sm text-label-sm text-outline-variant mt-0.5 block">Finished at 10:48 AM</span>
+</div>
+</div>
+<!-- Item 3: Active / In Progress -->
+<div class="p-4 rounded-2xl bg-surface-container-lowest shadow-[0_4px_16px_rgba(245,158,11,0.08)] flex items-start gap-3.5 relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-primary-container"></div>
+<button class="w-6 h-6 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center mt-0.5 shrink-0 hover:scale-105 active:scale-95 transition-all">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+</button>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-2">
+<p class="font-body-md text-body-md text-on-surface font-semibold truncate">
+              Design Task Focus &amp; Details interactive timer sheet
+            </p>
+</div>
+<div class="flex items-center gap-2 mt-1">
+<span class="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">Current Focus</span>
+<span class="font-label-sm text-label-sm text-secondary">• 15 min left</span>
+</div>
+</div>
+</div>
+<!-- Item 4: Pending -->
+<div class="p-4 rounded-2xl bg-surface-container-lowest flex items-start gap-3.5 opacity-80 transition-all">
+<div class="w-6 h-6 rounded-full bg-surface-container text-outline flex items-center justify-center mt-0.5 shrink-0">
+<span class="w-2 h-2 rounded-full bg-outline-variant"></span>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-body-md text-body-md text-on-surface truncate">
+            Review edge cases with Ops B sync
+          </p>
+<span class="font-label-sm text-label-sm text-secondary mt-0.5 block">Scheduled for 12:15 PM</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Attached Context & Energy Level -->
+<div class="px-5 mb-6"><div class="bg-surface-container-lowest rounded-[2rem] p-6 shadow-[0_8px_24px_rgba(120,113,108,0.06)] flex flex-col gap-4"><div class="flex items-center justify-between"><div class="flex items-baseline gap-2"><h2 class="font-headline-sm text-headline-sm text-on-surface">Collaborator Activity</h2><span class="px-2 py-0.5 rounded-full bg-tertiary-container/30 text-on-tertiary-container font-label-sm text-label-sm font-semibold">3 Active Now</span></div><button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high active:scale-95 transition-colors"><span class="material-symbols-outlined text-[18px]">group_add</span></button></div><div class="p-3.5 rounded-2xl bg-[#fffaea] border border-[#f0debe]/60 flex flex-col gap-2"><div class="flex items-center justify-between font-label-md text-label-md"><span class="text-[#786145] font-semibold flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px] text-primary-container">speed</span>Team Velocity</span><span class="text-[#2b1700] font-bold">68% Overall</span></div><div class="w-full h-2 rounded-full bg-surface-container overflow-hidden"><div class="h-full rounded-full bg-primary-container" style="width: 68%;"></div></div></div><div class="space-y-3"><!-- Marcus Chen Card (Expanded by Default) --><div class="rounded-2xl bg-surface border border-outline-variant/30 overflow-hidden transition-all duration-300 shadow-sm" id="collab-marcus"><div class="p-3 flex items-center justify-between gap-3 cursor-pointer select-none" onclick="toggleCollaborator('marcus')"><div class="flex items-center gap-3 min-w-0"><div class="relative shrink-0"><img class="w-9 h-9 rounded-full object-cover ring-2 ring-white shadow-sm" alt="Marcus Chen" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9jTEy6NhPxAkBQuTKssZ1pZc1KJWS7JY3Rfz4ZgqHTtW8MRZK30q_KM4z9p3fI6ZR0HV1TePQlvx58zLyPscK0USRhwQGGb8SSmtemfLxMXLFYPCnG7GjQg1EHfUVS0zp7zaTYjnIYSpw81VOeaoqmzjoK9YeR0yeEt8T_BWzMuRDZf4YGhzbu6Y25Ikm8jTOrYMkpvvg6nIMXmTS6nz9uXO2kyHrKtg9WOMLdZ0z"><span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-white"></span></div><div class="min-w-0"><span class="font-label-md text-label-md text-on-surface font-semibold block truncate">Marcus Chen</span><span class="font-body-sm text-body-sm text-secondary truncate block">Sync Engine PR</span></div></div><div class="flex items-center gap-2 shrink-0"><span class="px-2.5 py-1 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">85% done</span><button aria-label="Toggle Marcus Details" class="w-7 h-7 rounded-full flex items-center justify-center text-secondary hover:bg-surface-container transition-transform"><span class="material-symbols-outlined text-[20px] transition-transform duration-300 rotate-180" id="chevron-marcus">expand_more</span></button></div></div><div class="px-3 pb-3.5 pt-1 space-y-2.5 border-t border-outline-variant/20 block" id="details-marcus"><div class="p-2.5 rounded-xl bg-surface-container-lowest/90 flex flex-col gap-1.5"><div class="flex items-center justify-between font-label-sm text-label-sm"><span class="text-secondary">Subtask Progress</span><span class="text-[#7c4300] font-semibold">Est. finish ~12:45 PM</span></div><div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden"><div class="h-full rounded-full bg-primary-container" style="width: 85%;"></div></div></div><div class="space-y-1.5"><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">WebSocket reconnect logic &amp; backoff</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Completed</span></div></div><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">Local SQLite state reconciliation test</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Completed</span></div></div><div class="p-2 rounded-xl bg-[#fffaea] border border-[#f0debe]/70 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center mt-0.5 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-[#2b1700] font-semibold truncate">Benchmarking under 3G throttling</p><span class="font-label-sm text-[10px] text-primary-container font-semibold">In Progress • 15m remaining</span></div></div></div></div></div><!-- Elena Vance Card (Collapsed by Default) --><div class="rounded-2xl bg-surface border border-outline-variant/30 overflow-hidden transition-all duration-300 shadow-sm" id="collab-elena"><div class="p-3 flex items-center justify-between gap-3 cursor-pointer select-none" onclick="toggleCollaborator('elena')"><div class="flex items-center gap-3 min-w-0"><div class="relative shrink-0"><img class="w-9 h-9 rounded-full object-cover ring-2 ring-white shadow-sm" alt="Elena Vance" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAMN4lEc14eh4iHySavO9UwEhO1f6asyvhD86S0L07S7YjOz585xBg8WHHGXR-bk1Yya7DQnsreRav6khwK0Fut2dhrMjkvficmxY__WWKOXQLL-h_Dws-YjqO_LS39gIlMH0TjTAcaicel7Ogoq9Bm1fBUqvcM0Pb_cM3vccwKT4vnKOvmHS17PBAQYg4NCO25EyDO0ywaZKwSZAO3_ifYedOcaUogl4sAAru-8iIy"><span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-white"></span></div><div class="min-w-0"><span class="font-label-md text-label-md text-on-surface font-semibold block truncate">Elena Vance</span><span class="font-body-sm text-body-sm text-secondary truncate block">Asset Export</span></div></div><div class="flex items-center gap-2 shrink-0"><span class="px-2.5 py-1 rounded-full bg-[#faecd0] text-[#7c4300] font-label-sm text-label-sm font-semibold">In Review</span><button aria-label="Toggle Elena Details" class="w-7 h-7 rounded-full flex items-center justify-center text-secondary hover:bg-surface-container transition-transform"><span class="material-symbols-outlined text-[20px] transition-transform duration-300" id="chevron-elena">expand_more</span></button></div></div><div class="px-3 pb-3.5 pt-1 space-y-2.5 border-t border-outline-variant/20 hidden" id="details-elena"><div class="p-2.5 rounded-xl bg-surface-container-lowest/90 flex flex-col gap-1.5"><div class="flex items-center justify-between font-label-sm text-label-sm"><span class="text-secondary">Subtask Progress</span><span class="text-[#7c4300] font-semibold">Est. finish ~1:15 PM</span></div><div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden"><div class="h-full rounded-full bg-primary-container" style="width: 66%;"></div></div></div><div class="space-y-1.5"><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">Export 2x and 3x iOS icon assets</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Completed</span></div></div><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">Generate SVG sprite sheet for web</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Completed</span></div></div><div class="p-2 rounded-xl bg-[#faecd0]/50 border border-[#f0debe]/70 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-surface-container text-[#7c4300] flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px]">hourglass_top</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-on-surface font-semibold truncate">Peer review and QA token sign-off</p><span class="font-label-sm text-[10px] text-[#7c4300] font-semibold">Waiting on design lead</span></div></div></div></div></div><!-- Rubel Hossain Card (Collapsed by Default) --><div class="rounded-2xl bg-surface border border-outline-variant/30 overflow-hidden transition-all duration-300 shadow-sm" id="collab-rubel"><div class="p-3 flex items-center justify-between gap-3 cursor-pointer select-none" onclick="toggleCollaborator('rubel')"><div class="flex items-center gap-3 min-w-0"><div class="relative shrink-0"><div class="w-9 h-9 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm flex items-center justify-center font-bold ring-2 ring-white shadow-sm">RH</div><span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-white"></span></div><div class="min-w-0"><span class="font-label-md text-label-md text-on-surface font-semibold block truncate">Rubel Hossain</span><span class="font-body-sm text-body-sm text-secondary truncate block">QA Testing</span></div></div><div class="flex items-center gap-2 shrink-0"><span class="px-2.5 py-1 rounded-full bg-tertiary-container/30 text-on-tertiary-container font-label-sm text-label-sm font-semibold">2/3 passed</span><button aria-label="Toggle Rubel Details" class="w-7 h-7 rounded-full flex items-center justify-center text-secondary hover:bg-surface-container transition-transform"><span class="material-symbols-outlined text-[20px] transition-transform duration-300" id="chevron-rubel">expand_more</span></button></div></div><div class="px-3 pb-3.5 pt-1 space-y-2.5 border-t border-outline-variant/20 hidden" id="details-rubel"><div class="p-2.5 rounded-xl bg-surface-container-lowest/90 flex flex-col gap-1.5"><div class="flex items-center justify-between font-label-sm text-label-sm"><span class="text-secondary">Subtask Progress</span><span class="text-tertiary font-semibold">2 of 3 Verified</span></div><div class="w-full h-1.5 rounded-full bg-surface-container overflow-hidden"><div class="h-full rounded-full bg-tertiary" style="width: 67%;"></div></div></div><div class="space-y-1.5"><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">Smoke test push notifications across OS versions</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Passed</span></div></div><div class="p-2 rounded-xl bg-surface-container-lowest/60 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-tertiary-container/30 text-tertiary flex items-center justify-center mt-0.5 shrink-0"><span class="material-symbols-outlined text-[12px] font-bold">check</span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-secondary line-through truncate">Offline mode task sync latency audit</p><span class="font-label-sm text-[10px] text-tertiary font-semibold">Passed</span></div></div><div class="p-2 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/50 flex items-start gap-2.5"><span class="w-4 h-4 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center mt-0.5 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span></span><div class="flex-1 min-w-0"><p class="font-body-sm text-body-sm text-on-surface font-semibold truncate">Regression test pomodoro soundscapes on lock</p><span class="font-label-sm text-[10px] text-primary-container font-semibold">Active Test</span></div></div></div></div></div></div></div></div><div class="px-5 space-y-4">
+<!-- Cognitive & Energy Meter -->
+<div class="p-4 rounded-2xl bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[20px]">electric_bolt</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider block">Energy &amp; Friction Profile</span>
+<span class="font-label-md text-label-md text-on-surface">High Energy • Low Friction</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary text-[18px]">info</span>
+</div>
+<!-- Attached Resources Header & List -->
+<div class="space-y-2">
+<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider block px-1">Attached Resources</span>
+<div class="grid grid-cols-1 gap-2.5">
+<div class="p-3.5 rounded-2xl bg-surface-container-lowest flex items-center justify-between active:scale-[0.99] transition-transform">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+<span class="material-symbols-outlined text-[20px]">description</span>
+</div>
+<div class="min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate block">Design_Tokens_v2.md</span>
+<span class="font-body-sm text-body-sm text-secondary">4.2 KB • Updated 2h ago</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary text-[20px]">download</span>
+</div>
+<div class="p-3.5 rounded-2xl bg-surface-container-lowest flex items-center justify-between active:scale-[0.99] transition-transform">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-xl bg-[#faecd0] flex items-center justify-center text-[#7c4300] shrink-0">
+<span class="material-symbols-outlined text-[20px]">link</span>
+</div>
+<div class="min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate block">Figma / Mobile-Shells-Spec</span>
+<span class="font-body-sm text-body-sm text-secondary">Live Workspace • 3 active</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary text-[20px]">arrow_outward</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    let isRunning = true;
+    let secondsLeft = 1458; // 24:18
+    const totalSeconds = 1500; // 25:00
+    const timerText = document.getElementById('timerText');
+    const timerProgress = document.getElementById('timerProgress');
+    const mainAction = document.getElementById('mainTimerAction');
+    const playIcon = document.getElementById('playIcon');
+    const playLabel = document.getElementById('playLabel');
+    const snoozeBtn = document.getElementById('snoozeBtn');
+    const soundToggle = document.getElementById('soundToggle');
+    const soundLabel = document.getElementById('soundLabel');
+
+    function updateDisplay() {
+      const mins = Math.floor(secondsLeft / 60);
+      const secs = secondsLeft % 60;
+      if (timerText) {
+        timerText.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+      }
+      if (timerProgress) {
+        const offset = 440 - (440 * (secondsLeft / totalSeconds));
+        timerProgress.style.strokeDashoffset = offset;
+      }
+    }
+
+    const timerInterval = setInterval(() => {
+      if (isRunning && secondsLeft > 0) {
+        secondsLeft--;
+        updateDisplay();
+      }
+    }, 1000);
+
+    if (mainAction) {
+      mainAction.addEventListener('click', () => {
+        isRunning = !isRunning;
+        if (playIcon && playLabel) {
+          playIcon.textContent = isRunning ? 'pause' : 'play_arrow';
+          playLabel.textContent = isRunning ? 'Pause' : 'Resume';
+        }
+      });
+    }
+
+    if (snoozeBtn) {
+      snoozeBtn.addEventListener('click', () => {
+        secondsLeft = Math.min(secondsLeft + 300, totalSeconds + 300);
+        updateDisplay();
+      });
+    }
+
+    let isMuted = false;
+    if (soundToggle && soundLabel) {
+      soundToggle.addEventListener('click', () => {
+        isMuted = !isMuted;
+        soundLabel.textContent = isMuted ? 'Muted' : 'Binaural Flow (10Hz)';
+        soundToggle.classList.toggle('opacity-60', isMuted);
+      });
+    }
+  })();
+</script></main><aside class="fixed bottom-0 w-full z-50 pb-safe pointer-events-none flex justify-center"><div class="pointer-events-auto mb-4 mx-auto w-[calc(100%-2rem)] max-w-md p-space-xs bg-surface-container-lowest/90 backdrop-blur-xl rounded-full shadow-[0_12px_32px_rgba(24,24,27,0.12),0_4px_8px_rgba(24,24,27,0.06)] flex items-center gap-space-sm"><button class="w-12 h-12 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center hover:bg-surface-container-highest active:scale-95 transition-all"><span class="material-symbols-outlined text-[22px]">timer</span></button><button class="flex-1 h-12 rounded-full bg-primary-container text-on-primary-container font-label-lg text-label-lg flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all shadow-sm"><span class="material-symbols-outlined text-[20px]">play_arrow</span><span>Start Focus Session</span></button></div></aside>
+
+<script>window.toggleCollaborator = function(name) { const details = document.getElementById('details-' + name); const chevron = document.getElementById('chevron-' + name); if (!details || !chevron) return; const isHidden = details.classList.contains('hidden'); if (isHidden) { details.classList.remove('hidden'); details.classList.add('block'); chevron.classList.add('rotate-180'); } else { details.classList.add('hidden'); details.classList.remove('block'); chevron.classList.remove('rotate-180'); } };</script></body></html>

@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+
+<html lang="en" style="width: 390px; height: 1382px; overflow: hidden; position: relative;"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "primary-fixed-dim": "#ffb95f", "primary": "#855300", "primary-fixed": "#ffddb8", "inverse-surface": "#18181b", "on-primary-fixed-variant": "#653e00", "surface-variant": "#e3e1ec", "secondary-fixed-dim": "#c8c5ca", "surface-container-low": "#f4f2fd", "surface": "#fbf8ff", "surface-container-lowest": "#ffffff", "error": "#ba1a1a", "on-primary": "#ffffff", "on-surface-variant": "#534434", "tertiary-fixed-dim": "#4edea3", "surface-tint": "#855300", "on-error-container": "#93000a", "tertiary-container": "#30c88f", "tertiary-fixed": "#6ffbbe", "inverse-primary": "#ffb95f", "on-surface": "#1a1b22", "on-primary-container": "#613b00", "background": "#fbf8ff", "surface-container": "#eeedf7", "on-tertiary-container": "#004e34", "on-primary-fixed": "#2a1700", "on-secondary": "#ffffff", "tertiary": "#006c49", "on-secondary-fixed": "#1b1b1e", "outline-variant": "#d8c3ad", "outline": "#867461", "surface-bright": "#fbf8ff", "on-tertiary-fixed": "#002113", "secondary-container": "#e4e1e6", "on-background": "#1a1b22", "primary-container": "#f59e0b", "on-secondary-container": "#656467", "surface-container-high": "#e8e7f1", "on-tertiary-fixed-variant": "#005236", "surface-container-highest": "#e3e1ec", "secondary": "#5f5e61", "on-tertiary": "#ffffff", "secondary-fixed": "#e4e1e6", "on-error": "#ffffff", "surface-dim": "#dad9e3", "on-secondary-fixed-variant": "#47464a", "inverse-on-surface": "#ffffff", "error-container": "#ffdad6" }, borderRadius: { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, spacing: { "gutter-sm": "0.75rem", "space-md": "1rem", "margin-mobile": "1rem", "margin": "1.25rem", "space-2xl": "2.5rem", "space-lg": "1.5rem", "space-xl": "2rem", "gutter": "1rem", "space-sm": "0.5rem", "space-xs": "0.25rem" }, fontFamily: { "headline-md": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "display-lg": ["Plus Jakarta Sans"] }, fontSize: { "headline-md": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0", "fontWeight": "400" }], "headline-lg-mobile": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-sm": ["18px", { "lineHeight": "26px", "letterSpacing": "0", "fontWeight": "600" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.03em", "fontWeight": "800" }] } } } }</script><style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; min-height: 100vh; } body { overscroll-behavior-y: none; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style></head><body class="bg-surface text-on-surface font-body-md text-body-md antialiased flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.03)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><div class="w-9 h-9 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shadow-[0_2px_8px_rgba(245,158,11,0.25)] flex-shrink-0"><span class="material-symbols-outlined text-[20px]">check_circle</span></div><h1 class="font-headline-sm text-headline-sm text-on-surface truncate">Boards</h1></div><div class="flex items-center gap-space-sm flex-shrink-0"><button class="h-11 px-space-md rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center gap-space-xs transition-colors shadow-[0_2px_6px_rgba(120,113,108,0.03)] min-w-[44px]"><span class="material-symbols-outlined text-[18px] text-primary-container">tune</span><span class="font-label-md text-label-md hidden sm:inline">Filter</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-36 px-margin bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Search & Filter Capsule Bar -->
+<div class="flex items-center gap-space-xs bg-surface-container-lowest p-1.5 rounded-full shadow-[0_4px_16px_rgba(120,113,108,0.05)] border border-stone-200/60 mt-space-sm mb-space-md">
+<div class="w-8 h-8 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant flex-shrink-0">
+<span class="material-symbols-outlined text-[18px]">search</span>
+</div>
+<input class="bg-transparent font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant/60 flex-1 outline-none min-w-0 px-space-xs" placeholder="Search cards, tags, or notes..." type="text"/>
+<button class="inline-flex items-center gap-1 bg-surface-container-low hover:bg-surface-container px-space-md py-1.5 rounded-full text-on-surface-variant font-label-md text-label-md transition-colors flex-shrink-0 active:scale-95">
+<span class="material-symbols-outlined text-[15px] text-primary">filter_list</span>
+<span>Filter</span>
+</button>
+</div>
+<!-- Perfect Interactive Segmented Pill Switcher -->
+<div class="bg-stone-200/50 p-1.5 rounded-full flex items-center justify-between mb-space-lg shadow-inner border border-stone-200/70">
+<button class="tab-btn flex-1 py-2 px-1 rounded-full font-label-lg text-label-lg transition-all duration-200 text-center flex items-center justify-center gap-1.5 text-stone-600 hover:text-stone-900 active:scale-[0.98]" data-target="view-kanban" id="tab-btn-kanban" type="button">
+<span class="material-symbols-outlined text-[18px]">view_kanban</span>
+<span>Kanban</span>
+</button>
+<button class="tab-btn flex-1 py-2 px-1 rounded-full font-label-lg text-label-lg transition-all duration-200 text-center flex items-center justify-center gap-1.5 text-stone-600 hover:text-stone-900 active:scale-[0.98]" data-target="view-eisenhower" id="tab-btn-eisenhower" type="button">
+<span class="material-symbols-outlined text-[18px]">grid_view</span>
+<span>Eisenhower</span>
+</button>
+<button class="tab-btn flex-1 py-2 px-1 rounded-full font-label-lg text-label-lg transition-all duration-200 text-center flex items-center justify-center gap-1.5 bg-[#18181b] text-white shadow-md active:scale-[0.98]" data-target="view-notes" id="tab-btn-notes" type="button">
+<span class="material-symbols-outlined text-[18px]">sticky_note_2</span>
+<span>List &amp; Notes</span>
+</button>
+</div>
+<!-- ========================================== -->
+<!-- VIEW 1: KANBAN BOARD                       -->
+<!-- ========================================== -->
+<div class="flex-col gap-space-lg transition-opacity duration-200" id="view-kanban" style="display: none;">
+<!-- Workspace Banner Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-lowest shadow-[0_8px_24px_rgba(120,113,108,0.06)] border border-amber-100/60 p-space-md">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="w-7 h-7 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-[16px]">folder_special</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface">Design System Boards</span>
+</div>
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed px-space-sm py-0.5 rounded-full font-bold">Synced Live</span>
+</div>
+<div class="relative h-28 w-full rounded-xl overflow-hidden shadow-inner">
+<img alt="Workspace Overview" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuChihvw0_ZDmQ06GhXZy8HUXnncd3CawT7bPpEZaYHezhmt_gXkZpBKlLElhAbjvSbn6PU8zkXqRchHIRGWdYsZ1ykYLDO3APwThsUh3mdMhoxgr-imZaoVz9Rpu_29K8esg8Gc1OQ_uZazcCfTHGyFL-qMe0hKMHqZAfk0mHXuhsk1aBINu0L5ra3nwbvYSS2dzlwYmuXO4bwHut3JlkpO_-_nlnOX6lIzXwx0SAoa8YLyTvu-t58Img"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-space-sm">
+<p class="text-white font-label-md text-label-md drop-shadow">Q3 Mobile Architecture Pipeline • 3 columns in motion</p>
+</div>
+</div>
+</div>
+<!-- Column 1: To Do -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">To Do</h3>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-bold">3</span>
+</div>
+<button class="inline-flex items-center gap-1 font-label-md text-label-md text-primary bg-primary-fixed/50 hover:bg-primary-fixed px-3 py-1 rounded-full transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>Add</span>
+</button>
+</div>
+<!-- Card 1: SQLite Sync -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(120,113,108,0.04)] border border-stone-200/50 flex flex-col gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-start justify-between gap-space-sm">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-extrabold tracking-wide uppercase">Urgent</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">flag</span>
+P1
+</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-[16px] text-on-surface font-bold">Re-architect Local SQLite Sync</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">Ensure background workers resolve peer-to-peer divergence gracefully before the upcoming test flight release.</p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-stone-100">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">#sync</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">#database</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[15px] text-primary">check_box</span>
+2/5
+</span>
+<div class="flex -space-x-1.5 overflow-hidden">
+<div class="w-6 h-6 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center font-label-sm text-[9px] font-bold">AL</div>
+<div class="w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary-container flex items-center justify-center font-label-sm text-[9px] font-bold">MN</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 2: Audio Mixing -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(120,113,108,0.04)] border border-stone-200/50 flex flex-col gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-start justify-between gap-space-sm">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Normal</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">timer</span>
+25m Pomodoro
+</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-[16px] text-on-surface font-bold">Soundscape Audio Mixing</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Layer ambient café and lo-fi rainfall tracks for the deep session mode.</p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-stone-100">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">#audio</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center font-label-sm text-[9px] font-bold">SK</div>
+</div>
+</div>
+</div>
+<!-- Column 2: In Progress -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container animate-pulse"></span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">In Progress</h3>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">2</span>
+</div>
+<button class="inline-flex items-center gap-1 font-label-md text-label-md text-primary bg-primary-fixed/50 hover:bg-primary-fixed px-3 py-1 rounded-full transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>Add</span>
+</button>
+</div>
+<!-- Card 3: Mobile Shells -->
+<div class="relative bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_6px_20px_rgba(245,158,11,0.08)] border border-amber-200/70 flex flex-col gap-space-sm overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-primary-container rounded-r-full"></div>
+<div class="flex items-start justify-between pl-1">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-[#18181b] text-white font-semibold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+Active Sprint
+</span>
+<span class="font-label-sm text-label-sm text-amber-600 font-bold">85% Complete</span>
+</div>
+<div class="pl-1">
+<h4 class="font-headline-sm text-[16px] text-on-surface font-bold">Draft High-Fidelity Mobile Shells</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Finalize pill tab geometries, warm paper aesthetics, and gesture responses.</p>
+</div>
+<div class="pl-1 flex flex-col gap-1.5 pt-1">
+<div class="w-full bg-surface-container-high rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 85%"></div>
+</div>
+<div class="flex items-center justify-between mt-1">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">#ux-craft</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Marcus &amp; Elena</span>
+<div class="flex -space-x-1.5 overflow-hidden">
+<div class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center font-label-sm text-[9px] font-bold">MC</div>
+<div class="w-6 h-6 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center font-label-sm text-[9px] font-bold">EL</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 4: Heuristics -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(120,113,108,0.04)] border border-stone-200/50 flex flex-col gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-start justify-between gap-space-sm">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">High</span>
+<span class="font-label-sm text-label-sm text-primary font-bold flex items-center gap-1 bg-primary-fixed/30 px-2 py-0.5 rounded-full">
+<span class="material-symbols-outlined text-[13px]">alarm</span>
+Today 4:00 PM
+</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-[16px] text-on-surface font-bold">Eisenhower Matrix Heuristics</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Automate sorting urgency flags based on calendar density &amp; commit triggers.</p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-stone-100">
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary">attachment</span>
+3 attachments
+</span>
+<div class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-label-sm text-[9px] font-bold">DK</div>
+</div>
+</div>
+</div>
+<!-- Column 3: Completed -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Completed</h3>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">4</span>
+</div>
+<button class="inline-flex items-center gap-1 font-label-md text-label-md text-tertiary hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined text-[16px]">done_all</span>
+<span>Clear</span>
+</button>
+</div>
+<!-- Card 5: Biometric Consent -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(120,113,108,0.04)] border border-emerald-100 flex flex-col gap-space-sm opacity-90 hover:opacity-100 transition-opacity">
+<div class="flex items-start justify-between gap-space-sm">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+Approved
+</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">100% Passed</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-[16px] text-on-surface font-bold line-through text-on-surface-variant/70">Biometric Consent Flow</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">GDPR opt-in modal and localized system dialog strings completed.</p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-stone-100">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant">#security</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Yesterday</span>
+</div>
+</div>
+</div>
+</div>
+<!-- ========================================== -->
+<!-- VIEW 2: EISENHOWER MATRIX (QUADRANT VIEW) -->
+<!-- ========================================== -->
+<div class="flex-col gap-space-md transition-opacity duration-200" id="view-eisenhower" style="display: none;">
+<div class="flex items-center justify-between px-space-xs mb-1">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Eisenhower 4-Box</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Prioritize tasks by urgency &amp; strategic impact</p>
+</div>
+<span class="font-label-sm text-label-sm px-3 py-1 rounded-full bg-surface-container-high text-on-surface font-semibold">Active Filter: All</span>
+</div>
+<!-- Matrix 2x2 Layout -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+<!-- Quadrant 1: Urgent & Important (Do First) -->
+<div class="bg-amber-50/80 rounded-2xl p-space-md flex flex-col gap-space-sm shadow-[0_4px_16px_rgba(245,158,11,0.06)] border border-amber-200/70">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-3 h-3 rounded-full bg-amber-500"></span>
+<span class="font-label-lg text-label-lg text-amber-950 font-bold">DO FIRST</span>
+</div>
+<span class="font-label-sm text-label-sm bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full font-bold">Urgent &amp; Vital</span>
+</div>
+<div class="space-y-2 mt-1">
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-amber-100 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-error font-bold">Critical Due Today</span>
+<span class="material-symbols-outlined text-[16px] text-error">priority_high</span>
+</div>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Fix Production Sync Race Condition</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Socket reconnects dropping uncommitted notes</span>
+</div>
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-amber-100 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary font-bold">Due 5:00 PM</span>
+<span class="material-symbols-outlined text-[16px] text-primary">schedule</span>
+</div>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Client Milestone Sign-off</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Review design handover notes with Elena</span>
+</div>
+</div>
+</div>
+<!-- Quadrant 2: Not Urgent & Important (Schedule) -->
+<div class="bg-emerald-50/60 rounded-2xl p-space-md flex flex-col gap-space-sm shadow-[0_4px_16px_rgba(0,0,0,0.03)] border border-emerald-200/60">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+<span class="font-label-lg text-label-lg text-emerald-950 font-bold">SCHEDULE</span>
+</div>
+<span class="font-label-sm text-label-sm bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Strategy &amp; Growth</span>
+</div>
+<div class="space-y-2 mt-1">
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-emerald-100/70 flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-tertiary font-bold">Next Week • 2h Block</span>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Draft Q3 Architecture Spec</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Map out event bus telemetry &amp; caching</span>
+</div>
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-emerald-100/70 flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-secondary font-bold">Daily Habit</span>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Deep Work Pomodoro Block</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">90-minute uninterrupted interface craft</span>
+</div>
+</div>
+</div>
+<!-- Quadrant 3: Urgent & Not Important (Delegate) -->
+<div class="bg-stone-100/80 rounded-2xl p-space-md flex flex-col gap-space-sm shadow-[0_4px_16px_rgba(0,0,0,0.02)] border border-stone-200">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-3 h-3 rounded-full bg-secondary"></span>
+<span class="font-label-lg text-label-lg text-stone-800 font-bold">DELEGATE</span>
+</div>
+<span class="font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed px-2 py-0.5 rounded-full font-bold">Hand Off</span>
+</div>
+<div class="space-y-2 mt-1">
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-stone-200/70 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary font-bold">Assigned to Marcus</span>
+<div class="w-5 h-5 rounded-full bg-primary text-on-primary font-label-sm text-[8px] flex items-center justify-center font-bold">M</div>
+</div>
+<p class="font-label-lg text-label-lg text-on-surface font-semibold">Triage Incoming Integrations Log</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Review webhook retries on staging</span>
+</div>
+</div>
+</div>
+<!-- Quadrant 4: Not Urgent & Not Important (Eliminate) -->
+<div class="bg-stone-50 rounded-2xl p-space-md flex flex-col gap-space-sm shadow-[0_4px_16px_rgba(0,0,0,0.02)] border border-stone-200/60">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-3 h-3 rounded-full bg-stone-400"></span>
+<span class="font-label-lg text-label-lg text-stone-600 font-bold">ELIMINATE</span>
+</div>
+<span class="font-label-sm text-label-sm bg-surface-container text-on-surface-variant px-2 py-0.5 rounded-full font-bold">Backlog &amp; Purge</span>
+</div>
+<div class="space-y-2 mt-1">
+<div class="bg-surface-container-lowest p-3 rounded-xl shadow-sm border border-stone-200/60 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Review Later</span>
+<button class="text-error hover:opacity-80 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[16px]">archive</span>
+</button>
+</div>
+<p class="font-label-lg text-label-lg text-on-surface line-through text-on-surface-variant/70">Audit Obsolete 2023 Figma Plugins</p>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Low priority cleanup</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- ========================================== -->
+<!-- VIEW 3: LIST & NOTES VIEW (ACTIVE DEFAULT) -->
+<!-- ========================================== -->
+<div class="flex-col gap-space-lg transition-opacity duration-200" id="view-notes" style="display: flex;">
+<!-- Visual Sticky Board Reference Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-lowest shadow-[0_8px_24px_rgba(120,113,108,0.06)] border border-amber-100/60 p-space-md">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[16px]">note_add</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">Structured Thought Canvas</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Updated 12m ago</span>
+</div>
+<div class="relative h-28 w-full rounded-xl overflow-hidden shadow-inner">
+<img alt="Notes and Task Overview" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfhY0cLnGErYW-k8WqDsOsr2istpaAU66lAVHZQ400ohtEmjvh4dc_JFNGQmgmG_-82PZHMLTwAdimbZhT5gQyxXi-T2z9_kKmeWCsW8-1B31jXvEdlMA86jPlMxYNBG6vdZzl_-7JwVeWHeWb5zgqmu0JGd4lHONOj9CrArVvafXLcDwpi27D5rR-8Rkya4m9_1m4auQbSQMsW1yFkMVj7BszB8_dWbZ_81Cy9fOPkpReLMsB6Xq9HQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent flex items-end p-space-sm">
+<p class="text-white font-label-md text-label-md drop-shadow">Sprint 14 Retrospective &amp; High Priority Checklist</p>
+</div>
+</div>
+</div>
+<!-- Pinned Notepad Card -->
+<div class="bg-amber-100/40 rounded-2xl p-space-lg shadow-[0_6px_20px_rgba(245,158,11,0.08)] border border-amber-200/60 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[18px] text-primary">push_pin</span>
+<span class="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider">PINNED MEMO</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-primary-fixed-variant">12m ago</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-headline-sm text-on-primary-fixed font-extrabold">Sprint 14 Retrospective Notes</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Core takeaways from the cross-functional mobile UX audit and touch target reviews:</p>
+</div>
+<!-- Checklist in Note -->
+<div class="space-y-2 mt-2 bg-surface-container-lowest/90 p-space-md rounded-xl backdrop-blur-sm border border-amber-100/50">
+<label class="flex items-center gap-2.5 cursor-pointer">
+<input checked="" class="w-4 h-4 rounded text-primary focus:ring-0 accent-amber-600 cursor-pointer" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface line-through text-on-surface-variant/70">Replace all sharp modals with generous 32px pill sheets</span>
+</label>
+<label class="flex items-center gap-2.5 cursor-pointer">
+<input checked="" class="w-4 h-4 rounded text-primary focus:ring-0 accent-amber-600 cursor-pointer" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface line-through text-on-surface-variant/70">Verify bottom floating dock safe margin (pb-36)</span>
+</label>
+<label class="flex items-center gap-2.5 cursor-pointer">
+<input class="w-4 h-4 rounded text-primary focus:ring-0 accent-amber-600 cursor-pointer" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface font-semibold">Integrate tactile haptic click on Kanban column card drop</span>
+</label>
+</div>
+<div class="flex items-center justify-between pt-1">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-surface-container-lowest text-primary font-semibold border border-amber-200/50">#sprint</span>
+<span class="font-label-sm text-label-sm px-2.5 py-0.5 rounded-full bg-surface-container-lowest text-primary font-semibold border border-amber-200/50">#retro</span>
+</div>
+<button class="font-label-md text-label-md text-primary font-bold flex items-center gap-0.5 hover:underline" type="button">
+<span>Expand Note</span>
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Structured Priority List -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Prioritized Tasks</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sorted by Urgency</span>
+</div>
+<!-- High Priority Section -->
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(0,0,0,0.03)] border border-stone-200/50 flex items-center justify-between gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-center gap-3 min-w-0">
+<button class="w-6 h-6 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 flex-shrink-0 active:scale-95 transition-colors" onclick="this.classList.toggle('bg-primary'); this.classList.toggle('text-white');" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</button>
+<div class="min-w-0">
+<h5 class="font-label-lg text-label-lg text-on-surface truncate">Telemetry Pipeline Crash Analysis</h5>
+<p class="font-body-sm text-body-sm text-error flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">alarm</span>
+Due in 2 hours • Critical
+</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-2.5 py-1 rounded-full bg-red-100 text-red-700 font-bold flex-shrink-0">P0</span>
+</div>
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(0,0,0,0.03)] border border-stone-200/50 flex items-center justify-between gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-center gap-3 min-w-0">
+<button class="w-6 h-6 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 flex-shrink-0 active:scale-95 transition-colors" onclick="this.classList.toggle('bg-primary'); this.classList.toggle('text-white');" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</button>
+<div class="min-w-0">
+<h5 class="font-label-lg text-label-lg text-on-surface truncate">Update Open Graph Card Metadata</h5>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">calendar_today</span>
+Tomorrow, 10:00 AM
+</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold flex-shrink-0">P1</span>
+</div>
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-[0_4px_16px_rgba(0,0,0,0.03)] border border-stone-200/50 flex items-center justify-between gap-space-sm hover:shadow-md transition-shadow">
+<div class="flex items-center gap-3 min-w-0">
+<button class="w-6 h-6 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 flex-shrink-0 active:scale-95 transition-colors" onclick="this.classList.toggle('bg-primary'); this.classList.toggle('text-white');" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</button>
+<div class="min-w-0">
+<h5 class="font-label-lg text-label-lg text-on-surface truncate">Draft Onboarding Copy in English &amp; Japanese</h5>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">person</span>
+Assigned to Elena
+</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 font-bold flex-shrink-0">P2</span>
+</div>
+</div>
+</div>
+<!-- Bottom Floating Action Pill Shortcut -->
+<div class="fixed bottom-24 right-4 z-40">
+<button class="inline-flex items-center gap-2 bg-primary-container hover:bg-amber-500 text-on-primary-container font-label-lg text-label-lg px-space-lg py-3 rounded-full shadow-[0_8px_20px_rgba(245,158,11,0.35)] active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>New Card</span>
+</button>
+</div>
+</div>
+<script>
+  function switchBoardView(targetKey) {
+    const tabs = [
+      { id: 'view-kanban', btn: 'tab-btn-kanban' },
+      { id: 'view-eisenhower', btn: 'tab-btn-eisenhower' },
+      { id: 'view-notes', btn: 'tab-btn-notes' }
+    ];
+
+    tabs.forEach(tab => {
+      const viewEl = document.getElementById(tab.id);
+      const btnEl = document.getElementById(tab.btn);
+      const isTarget = tab.id === targetKey || tab.btn === targetKey;
+
+      if (viewEl) {
+        if (isTarget) {
+          viewEl.style.display = 'flex';
+          viewEl.classList.remove('hidden');
+        } else {
+          viewEl.style.display = 'none';
+          viewEl.classList.add('hidden');
+        }
+      }
+
+      if (btnEl) {
+        if (isTarget) {
+          btnEl.className = 'tab-btn flex-1 py-2 px-1 rounded-full font-label-lg text-label-lg transition-all duration-200 text-center flex items-center justify-center gap-1.5 bg-[#18181b] text-white shadow-md active:scale-[0.98]';
+        } else {
+          btnEl.className = 'tab-btn flex-1 py-2 px-1 rounded-full font-label-lg text-label-lg transition-all duration-200 text-center flex items-center justify-center gap-1.5 text-stone-600 hover:text-stone-900 active:scale-[0.98]';
+        }
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    tabButtons.forEach(btn => {
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        const targetView = this.getAttribute('data-target');
+        if (targetView) {
+          switchBoardView(targetView);
+        }
+      });
+    });
+  });
+</script>
+</main><div class="fixed bottom-0 w-full z-50 pointer-events-none pb-safe"><nav class="mx-auto max-w-[420px] px-margin-mobile pb-space-sm pointer-events-auto" data-active-classes="bg-inverse-surface text-primary-fixed-dim"><div class="h-16 px-space-xs bg-[#18181b]/95 backdrop-blur-2xl rounded-full flex items-center justify-around shadow-[0_12px_32px_rgba(24,24,27,0.2),0_4px_8px_rgba(24,24,27,0.08)]"><a class="flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-space-xs py-1 rounded-full text-white/60 hover:text-white transition-all gap-0.5" data-path="today" href="#"><span class="material-symbols-outlined text-[20px]">calendar_today</span><span class="font-label-sm text-label-sm tracking-tight">Today</span></a><a class="flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-space-xs py-1 rounded-full text-white/60 hover:text-white transition-all gap-0.5" data-path="timeline" href="#"><span class="material-symbols-outlined text-[20px]">schedule</span><span class="font-label-sm text-label-sm tracking-tight">Timeline</span></a><a class="flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-space-xs py-1 rounded-full text-white/60 hover:text-white transition-all gap-0.5" data-path="incoming" href="#"><span class="material-symbols-outlined text-[20px]">inbox</span><span class="font-label-sm text-label-sm tracking-tight">Incoming</span></a><a aria-current="page" class="flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-space-xs py-1 rounded-full transition-all gap-0.5 bg-inverse-surface text-primary-fixed-dim" data-path="boards" href="#"><span class="material-symbols-outlined text-[20px]">dashboard_customize</span><span class="font-label-sm text-label-sm tracking-tight">Boards</span></a><a class="flex flex-col items-center justify-center min-w-[54px] min-h-[44px] px-space-xs py-1 rounded-full text-white/60 hover:text-white transition-all gap-0.5" data-path="me" href="#"><span class="material-symbols-outlined text-[20px]">account_circle</span><span class="font-label-sm text-label-sm tracking-tight">Me</span></a></div></nav></div>
+</body></html>
