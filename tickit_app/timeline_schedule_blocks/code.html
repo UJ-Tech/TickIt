@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<meta content="mobile_tab" name="shell-type"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#fbf8ff",
+            "background": "#fbf8ff",
+            "on-surface": "#1a1b22",
+            "secondary": "#5f5e61",
+            "primary": "#855300",
+            "primary-container": "#f59e0b",
+            "on-primary-container": "#613b00",
+            "primary-fixed": "#ffddb8",
+            "on-primary-fixed": "#2a1700",
+            "tertiary": "#006c49",
+            "tertiary-container": "#30c88f",
+            "tertiary-fixed": "#6ffbbe",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f4f2fd",
+            "surface-container": "#eeedf7",
+            "surface-container-high": "#e8e7f1",
+            "surface-container-highest": "#e3e1ec",
+            "secondary-container": "#e4e1e6",
+            "on-secondary-container": "#656467",
+            "inverse-surface": "#23242c",
+            "inverse-on-surface": "#f1effa",
+            "outline": "#867461",
+            "outline-variant": "#d8c3ad"
+          },
+          borderRadius: {
+            "DEFAULT": "1rem",
+            "lg": "2rem",
+            "xl": "2.5rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            sans: ["Plus Jakarta Sans", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    @layer base {
+      html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #fbf8ff;
+      }
+      body {
+        overscroll-behavior: none;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 16px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 20px);
+      }
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col antialiased relative selection:bg-primary-container/20">
+<!-- Top Fixed App Header -->
+<header class="fixed top-0 inset-x-0 z-40 bg-surface/90 backdrop-blur-xl border-b border-surface-container-high/60 pt-safe">
+<div class="h-16 px-5 flex items-center justify-between">
+<!-- Profile & Workspace selector -->
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full ring-2 ring-primary-container/40 p-0.5 shadow-sm">
+<img alt="Sarah Profile" class="w-full h-full rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBQ6iF_lAfXNy4xnQESF82WYKu590xtIFPFNlPWuBZ0caInj1VyWx9ZGcPdeS4DTyqSKktCYoVXrG2Pu-2st9gZlf9KZ8r_sbhuWCx7n51f_7aaHBlZUA2AJb_DUCSnla3rY43DHSzBftu7efpvJMBlCfvpyX9VGAxYErcgIcQVh3SqzgALIvK36XA3NbMCocgDtj2N2Szwy_nO-P6FoW-7Yntga6PAGFY4c59Kr8"/>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface"></span>
+</div>
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/30 shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform text-left">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="text-xs font-bold tracking-tight text-on-surface">Design Core</span>
+<span class="material-symbols-outlined text-[16px] text-secondary">expand_more</span>
+</button>
+</div>
+<!-- Action Icons -->
+<div class="flex items-center gap-2">
+<button aria-label="Notifications" class="w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center text-on-surface shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform relative">
+<span class="material-symbols-outlined text-[20px] text-secondary">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary-container ring-2 ring-surface"></span>
+</button>
+<button aria-label="Search or Quick Command" class="w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center text-secondary shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[20px]">search</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Scrollable Screen Content with Safe 20px / px-5 gutters & generous bottom padding for docks -->
+<main class="flex-1 w-full max-w-[430px] mx-auto px-5 pt-[88px] pb-36"><div class="flex flex-col w-full gap-5">
+<!-- 1. Header & Date Context -->
+<section class="flex flex-col gap-4">
+<!-- Title + Segmented Pill Toggle -->
+<div class="flex items-center justify-between gap-3">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight">Timeline</h1>
+<div aria-label="Timeline view" class="bg-surface-container p-1 rounded-full flex items-center gap-0.5 shadow-sm" role="tablist">
+<button aria-selected="true" class="view-tab px-3.5 py-1.5 rounded-full bg-inverse-surface text-inverse-on-surface font-label-md text-label-md shadow-sm transition-all active:scale-95" data-view="day" role="tab" type="button">Day</button>
+<button aria-selected="false" class="view-tab px-3.5 py-1.5 rounded-full text-secondary font-label-md text-label-md transition-all active:scale-95" data-view="week" role="tab" type="button">Week</button>
+<button aria-selected="false" class="view-tab px-3.5 py-1.5 rounded-full text-secondary font-label-md text-label-md transition-all active:scale-95" data-view="month" role="tab" type="button">Month</button>
+</div>
+</div>
+<!-- Horizontal Date Strip -->
+<div class="grid grid-cols-5 gap-2">
+<button class="date-pill flex flex-col items-center justify-center py-2.5 rounded-DEFAULT bg-surface-container-low text-on-surface shadow-sm transition-all active:scale-95" type="button">
+<span class="font-label-sm text-label-sm text-secondary uppercase">Sun</span>
+<span class="font-headline-sm text-headline-sm mt-0.5">22</span>
+</button>
+<button class="date-pill flex flex-col items-center justify-center py-2.5 rounded-DEFAULT bg-surface-container-low text-on-surface shadow-sm transition-all active:scale-95" type="button">
+<span class="font-label-sm text-label-sm text-secondary uppercase">Mon</span>
+<span class="font-headline-sm text-headline-sm mt-0.5">23</span>
+</button>
+<button class="date-pill flex flex-col items-center justify-center py-2.5 rounded-DEFAULT bg-primary-container text-on-primary-fixed shadow-md transition-all active:scale-95" type="button">
+<span class="font-label-sm text-label-sm uppercase opacity-80">Tue</span>
+<span class="font-headline-sm text-headline-sm mt-0.5">24</span>
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary-fixed mt-1"></span>
+</button>
+<button class="date-pill flex flex-col items-center justify-center py-2.5 rounded-DEFAULT bg-surface-container-low text-on-surface shadow-sm transition-all active:scale-95" type="button">
+<span class="font-label-sm text-label-sm text-secondary uppercase">Wed</span>
+<span class="font-headline-sm text-headline-sm mt-0.5">25</span>
+</button>
+<button class="date-pill flex flex-col items-center justify-center py-2.5 rounded-DEFAULT bg-surface-container-low text-on-surface shadow-sm transition-all active:scale-95" type="button">
+<span class="font-label-sm text-label-sm text-secondary uppercase">Thu</span>
+<span class="font-headline-sm text-headline-sm mt-0.5">26</span>
+</button>
+</div>
+<!-- Subtle Status Pill -->
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant shadow-sm">
+<span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-label-md text-label-md">GMT-04 • Focus Mode On</span>
+</div>
+<span class="font-body-sm text-body-sm text-secondary">5 blocks today</span>
+</div>
+</section>
+<!-- 2. Hourly Time-Blocked Schedule -->
+<section class="relative flex flex-col gap-3">
+<!-- 09:00 AM - 09:30 AM: Product Design Sync -->
+<div class="flex items-start gap-3">
+<div class="w-14 shrink-0 pt-1 text-right">
+<span class="font-label-sm text-label-sm text-secondary">09:00 AM</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="rounded-lg bg-tertiary-fixed text-on-tertiary-fixed p-5 shadow-md flex flex-col gap-3 transition-transform active:scale-[0.99]">
+<div class="flex items-center justify-between gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-lowest/80 text-on-tertiary-fixed font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">videocam</span>
+              Google Meet • 45m
+            </span>
+<span class="px-2.5 py-1 rounded-full bg-tertiary text-on-tertiary font-label-sm text-label-sm">Joined</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm leading-snug">Product Design Sync</h2>
+<p class="font-body-sm text-body-sm opacity-80 mt-0.5">09:30 AM – 10:15 AM</p>
+</div>
+<div class="flex items-center justify-between pt-1">
+<div class="flex items-center -space-x-2">
+<img alt="Collaborator Maya" class="w-7 h-7 rounded-full object-cover shadow-sm" data-alt="Warm natural light portrait of a young female product designer smiling softly, wearing a cream knit sweater, minimal studio background, warm contemporary aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCyHjJc4ngFAlm3a_JiSSdUWzhTaTCfhKEZLdKFbx0lVKlMaovb-FNQ2PbOiPxcGcG0FwQavggi8zFjC1guwRqFakRv5Oeyfk3teY587Wu23BJDeYyauNLUSd1gBsIcaL8YR1sVw7-k1TXA18dPou3iDXIplIMjXj22SUkCZZ7KerUFr6o2nvEqDcQUwTw4wm7vLGnNFBIawvtcrM3lgeewWeotpn37zoJmDik1l-c0"/>
+<img alt="Collaborator Liam" class="w-7 h-7 rounded-full object-cover shadow-sm" data-alt="Friendly portrait of a male UX engineer with glasses in a sunlit modern office, warm amber and soft cream tones, approachable candid expression" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0HepOAejcUtsbSVDMhTND58cL81AEWHOzm4kuKRCJ_9R-k5imhQv5_kAkqrNvQhAdGA3mXV-LvHDbevoklL7IOszIz-2GDyAnqsRjbC4nR6DywCg8-tvKFstO_bxugbUUag_qW2Nm6weDLiT_l35vv-jWGw8fthWV9uzoI16oHauq2Myj0luCsD4oaxMLki43RA-KrqCqzqjtYq9h7xrdYHzv6xR8Vbkw9V2r8OJX"/>
+<img alt="Collaborator Chloe" class="w-7 h-7 rounded-full object-cover shadow-sm" data-alt="Editorial portrait of a creative director with curly hair, warm golden hour lighting, soft pastel background, modern minimalist style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCbl7-9HLKV0-Z4e94Jl_hzXvXbE9mAdSpKhhtz7qhlyrfdqZFG0ubaUXNGKBtbm1IX2_1WLKSXQ1y944m6nwx007F6nALhsf9HMB-VFPQWdJSUykdo-SFxXovbr1-gAf_zKfcz_gSOBGjSpFaG2Ni-vzoibluvpy6Hrrm3JqechLl1W_yChlQLFBwJss2kbPVQMKhw9pu3S-F9FXVmMwxHQE7qIBKHoNPnVUDSE296"/>
+<span class="w-7 h-7 rounded-full bg-surface-container-lowest/90 text-on-tertiary-fixed font-label-sm text-label-sm flex items-center justify-center shadow-sm">+2</span>
+</div>
+<span class="material-symbols-outlined text-[20px] opacity-70">arrow_forward</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 10:00 AM Axis Marker -->
+<div class="flex items-center gap-3">
+<div class="w-14 shrink-0 text-right">
+<span class="font-label-sm text-label-sm text-secondary">10:00 AM</span>
+</div>
+<div class="flex-1 h-px bg-surface-container-high"></div>
+</div>
+<!-- 11:00 AM: Current Time Indicator (11:18 AM) + Urgent Focus Card -->
+<div class="flex items-start gap-3">
+<div class="w-14 shrink-0 pt-1 text-right flex flex-col items-end gap-1">
+<span class="font-label-sm text-label-sm text-on-surface font-bold">11:00 AM</span>
+<span class="px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary-fixed font-label-sm text-label-sm shadow-sm">11:18</span>
+</div>
+<div class="flex-1 min-w-0 flex flex-col gap-2">
+<!-- Warm Amber Current-Time Indicator Line -->
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-sm shrink-0"></span>
+<div class="flex-1 h-0.5 bg-primary-container rounded-full"></div>
+</div>
+<!-- Urgent Focus Highlight Card -->
+<div class="rounded-lg bg-primary-fixed text-on-primary-fixed p-5 shadow-lg flex flex-col gap-3 transition-transform active:scale-[0.99]">
+<div class="flex items-center justify-between gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-fixed font-label-sm text-label-sm shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-on-primary-fixed animate-ping"></span>
+              URGENT FOCUS
+            </span>
+<span class="font-label-md text-label-md opacity-80">1h 30m allocated</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm leading-snug">Draft high-fidelity mobile shells for Tickit</h2>
+<p class="font-body-sm text-body-sm opacity-80 mt-0.5">11:00 AM – 12:30 PM • Deep Work</p>
+</div>
+<div class="flex items-center justify-between pt-1">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">bolt</span>
+<span class="font-label-md text-label-md">Active Pomodoro Session</span>
+</div>
+<span class="w-8 h-8 rounded-full bg-inverse-surface text-inverse-on-surface flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 12:00 PM / 12:30 PM: Lunch & Recharge -->
+<div class="flex items-start gap-3">
+<div class="w-14 shrink-0 pt-3 text-right">
+<span class="font-label-sm text-label-sm text-secondary">12:00 PM</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="rounded-lg bg-surface-container-low text-on-surface p-5 shadow-sm flex items-center justify-between gap-3 transition-transform active:scale-[0.99]">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center text-primary shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[20px]">restaurant</span>
+</div>
+<div class="min-w-0">
+<h3 class="font-headline-sm text-headline-sm truncate">Lunch &amp; Recharge</h3>
+<p class="font-body-sm text-body-sm text-secondary">12:30 PM • 45m rest block</p>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-surface-container-lowest text-secondary font-label-sm text-label-sm shrink-0">Break</span>
+</div>
+</div>
+</div>
+<!-- 02:00 PM: Client A Sprint Signoff -->
+<div class="flex items-start gap-3">
+<div class="w-14 shrink-0 pt-3 text-right">
+<span class="font-label-sm text-label-sm text-secondary">02:00 PM</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="rounded-lg bg-surface-container-lowest text-on-surface p-5 shadow-md flex flex-col gap-2.5 transition-transform active:scale-[0.99]">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-secondary">Design Review • 45m</span>
+<span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">Ready</span>
+</div>
+<div class="flex items-center justify-between gap-2">
+<h3 class="font-headline-sm text-headline-sm leading-snug">Client A Sprint Signoff</h3>
+<span class="material-symbols-outlined text-[20px] text-secondary shrink-0">chevron_right</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 03:30 PM: Review Cross-Workspace Recipe trigger -->
+<div class="flex items-start gap-3">
+<div class="w-14 shrink-0 pt-3 text-right">
+<span class="font-label-sm text-label-sm text-secondary">03:30 PM</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="rounded-lg bg-surface-container-lowest text-on-surface p-5 shadow-md flex flex-col gap-2.5 transition-transform active:scale-[0.99]">
+<div class="flex items-center justify-between gap-2">
+<span class="font-label-md text-label-md text-secondary">Client A → Ops B • 30m</span>
+<span class="px-2.5 py-1 rounded-full bg-surface-container text-on-secondary-container font-label-sm text-label-sm">Draft</span>
+</div>
+<div class="flex items-center justify-between gap-2">
+<h3 class="font-headline-sm text-headline-sm leading-snug">Review Cross-Workspace Recipe trigger</h3>
+<span class="material-symbols-outlined text-[20px] text-secondary shrink-0">chevron_right</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 05:00 PM End of Day Marker -->
+<div class="flex items-center gap-3 pt-1">
+<div class="w-14 shrink-0 text-right">
+<span class="font-label-sm text-label-sm text-secondary">05:00 PM</span>
+</div>
+<div class="flex-1 flex items-center gap-2">
+<div class="flex-1 h-px bg-surface-container-high"></div>
+<span class="font-label-sm text-label-sm text-secondary">Wrap up</span>
+</div>
+</div>
+</section>
+</div>
+<script>
+  (function () {
+    const viewTabs = document.querySelectorAll('.view-tab');
+    viewTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        viewTabs.forEach((t) => {
+          t.classList.remove('bg-inverse-surface', 'text-inverse-on-surface', 'shadow-sm');
+          t.classList.add('text-secondary');
+          t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('bg-inverse-surface', 'text-inverse-on-surface', 'shadow-sm');
+        tab.classList.remove('text-secondary');
+        tab.setAttribute('aria-selected', 'true');
+      });
+    });
+
+    const datePills = document.querySelectorAll('.date-pill');
+    datePills.forEach((pill) => {
+      pill.addEventListener('click', () => {
+        datePills.forEach((p) => {
+          p.classList.remove('bg-primary-container', 'text-on-primary-fixed', 'shadow-md');
+          p.classList.add('bg-surface-container-low', 'text-on-surface', 'shadow-sm');
+          const dot = p.querySelector('span.rounded-full');
+          if (dot) dot.remove();
+        });
+        pill.classList.remove('bg-surface-container-low', 'text-on-surface', 'shadow-sm');
+        pill.classList.add('bg-primary-container', 'text-on-primary-fixed', 'shadow-md');
+        const dot = document.createElement('span');
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-on-primary-fixed mt-1';
+        pill.appendChild(dot);
+      });
+    });
+  })();
+</script></main>
+<!-- 5. FLOATING ELEMENTS: DUAL DOCK (FOCUS TIMER + BOTTOM NAVIGATION BAR) -->
+<div class="fixed bottom-0 inset-x-0 z-50 pointer-events-none pb-safe px-5 pb-3">
+<div class="w-full max-w-[400px] mx-auto flex flex-col items-center gap-2.5">
+<!-- FLOATING POMODORO / FOCUS CAPSULE -->
+<div class="w-full pointer-events-auto rounded-full bg-inverse-surface text-inverse-on-surface py-2.5 px-4 shadow-[0_16px_36px_rgba(24,24,27,0.32)] border border-white/10 flex items-center justify-between active:scale-[0.99] transition-transform backdrop-blur-md">
+<div class="flex items-center gap-3">
+<!-- Circular Ring Timer Icon -->
+<div class="relative w-8 h-8 flex items-center justify-center">
+<svg class="w-8 h-8 transform -rotate-90" viewbox="0 0 36 36">
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3"></path>
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#f59e0b" stroke-dasharray="75, 100" stroke-linecap="round" stroke-width="3"></path>
+</svg>
+<span class="material-symbols-outlined text-[15px] text-primary-container absolute">timer</span>
+</div>
+<div class="flex flex-col text-left">
+<div class="flex items-center gap-1.5">
+<span class="text-xs font-extrabold text-white tracking-wide">24:18</span>
+<span class="text-[10px] font-bold uppercase tracking-wider text-primary-container">Deep Focus</span>
+</div>
+<span class="text-[11px] text-white/70 truncate max-w-[170px]">Draft mobile shells</span>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button aria-label="Pause or play timer" class="w-8 h-8 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shadow-md active:scale-90 transition-transform" id="timer-toggle-btn">
+<span class="material-symbols-outlined text-[18px]" style='font-variation-settings: "FILL" 1;'>pause</span>
+</button>
+</div>
+</div>
+<!-- FLOATING DARK PILL NAVIGATION DOCK -->
+<nav aria-label="Bottom Navigation" class="w-full pointer-events-auto rounded-full bg-inverse-surface shadow-[0_20px_40px_rgba(24,24,27,0.36)] border border-white/10 px-3 py-2 flex items-center justify-around backdrop-blur-lg">
+<!-- Today Tab (Active with Amber Pill Highlight) -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-primary-container relative group transition-colors" data-path="today" href="#">
+<span class="material-symbols-outlined text-[22px]" style='font-variation-settings: "FILL" 1;'>calendar_today</span>
+<span class="text-[10px] font-extrabold mt-0.5 tracking-tight">Today</span>
+<span class="absolute -bottom-1 w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_8px_#f59e0b]"></span>
+</a>
+<!-- Timeline Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors" data-path="timeline" href="#">
+<span class="material-symbols-outlined text-[22px]">view_timeline</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Timeline</span>
+</a>
+<!-- Center Add Action Button (Warm Amber Accent) -->
+<button aria-label="Create new task or session" class="w-11 h-11 -my-1 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center shadow-[0_6px_20px_rgba(245,158,11,0.45)] active:scale-90 transition-transform hover:opacity-95">
+<span class="material-symbols-outlined text-[26px] font-bold">add</span>
+</button>
+<!-- Tray Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors relative" data-path="tray" href="#">
+<span class="material-symbols-outlined text-[22px]">inbox</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Tray</span>
+<span class="absolute top-1.5 right-3.5 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</a>
+<!-- Me Tab -->
+<a class="flex flex-col items-center justify-center py-1 px-3 rounded-full text-surface-container-highest/80 hover:text-white transition-colors" data-path="me" href="#">
+<span class="material-symbols-outlined text-[22px]">self_improvement</span>
+<span class="text-[10px] font-semibold mt-0.5 tracking-tight">Me</span>
+</a>
+</nav>
+</div>
+</div>
+<!-- Interactive Accordion & Controls JS -->
+<script>
+    (function() {
+      // Toggle for Won't Fit Today accordion
+      const toggle = document.getElementById('accordion-toggle');
+      const content = document.getElementById('accordion-content');
+      const icon = document.getElementById('accordion-icon');
+      let isOpen = true;
+
+      if (toggle && content && icon) {
+        toggle.addEventListener('click', () => {
+          isOpen = !isOpen;
+          if (isOpen) {
+            content.classList.remove('hidden');
+            icon.style.transform = 'rotate(0deg)';
+          } else {
+            content.classList.add('hidden');
+            icon.style.transform = 'rotate(-90deg)';
+          }
+        });
+      }
+
+      // Timer toggle action
+      const timerBtn = document.getElementById('timer-toggle-btn');
+      if (timerBtn) {
+        let isPlaying = true;
+        timerBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          isPlaying = !isPlaying;
+          const iconSpan = timerBtn.querySelector('.material-symbols-outlined');
+          if (iconSpan) {
+            iconSpan.textContent = isPlaying ? 'pause' : 'play_arrow';
+          }
+        });
+      }
+    })();
+  </script>
+</body></html>
