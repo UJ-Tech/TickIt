@@ -2,13 +2,22 @@
    from gesture events (never during render); this is the supported imperative
    Animated/PanResponder pattern. */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  PanResponder,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { colors, radii, spacing } from '../../theme/tokens';
 
 const ACTION_WIDTH = 96;
 const THRESHOLD = 78;
 const MAX_DRAG = 132;
+/** Web has no native animated module; JS-driven animation avoids the warning. */
+const NATIVE_DRIVER = Platform.OS !== 'web';
 
 /**
  * Horizontal swipe wrapper.
@@ -40,7 +49,7 @@ export default function SwipeableRow({
   const settle = useCallback(() => {
     Animated.spring(translateX, {
       toValue: 0,
-      useNativeDriver: true,
+      useNativeDriver: NATIVE_DRIVER,
       friction: 7,
       tension: 70,
     }).start();
@@ -71,7 +80,7 @@ export default function SwipeableRow({
             Animated.timing(translateX, {
               toValue: -ACTION_WIDTH,
               duration: 110,
-              useNativeDriver: true,
+              useNativeDriver: NATIVE_DRIVER,
             }).start(() => {
               approve();
               settle();
@@ -85,7 +94,7 @@ export default function SwipeableRow({
             Animated.timing(translateX, {
               toValue: ACTION_WIDTH,
               duration: 110,
-              useNativeDriver: true,
+              useNativeDriver: NATIVE_DRIVER,
             }).start(() => {
               edit();
               settle();

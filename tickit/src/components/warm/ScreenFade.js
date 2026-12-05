@@ -1,5 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, Platform, StyleSheet } from 'react-native';
+
+/** Web has no native animated module; JS-driven animation avoids the warning. */
+const NATIVE_DRIVER = Platform.OS !== 'web';
 
 /**
  * Fade + lift on mount. Combined with the stack's slide transition this makes
@@ -13,7 +16,7 @@ export default function ScreenFade({ children, style, delay = 0 }) {
       toValue: 1,
       duration: 320,
       delay,
-      useNativeDriver: true,
+      useNativeDriver: NATIVE_DRIVER,
     });
     animation.start();
     return () => animation.stop();
