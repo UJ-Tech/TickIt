@@ -2,12 +2,14 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, radius, spacing, typography } from '../../theme';
 
 // Reusable pill-shaped button for Tickit.
-// Variants: 'primary' (amber), 'secondary' (soft outline), 'dark' (obsidian).
+// Variants: 'primary' (amber), 'secondary' (white outline), 'dark' (obsidian).
 export default function Button({
   label,
   onPress,
   variant = 'primary',
   disabled = false,
+  leftIcon,
+  rightIcon,
   style,
 }) {
   return (
@@ -23,9 +25,11 @@ export default function Button({
         style,
       ]}
     >
+      {leftIcon}
       <Text style={[styles.label, styles[`${variant}Label`]]}>
         {label}
       </Text>
+      {rightIcon}
     </Pressable>
   );
 }
@@ -35,8 +39,10 @@ const styles = StyleSheet.create({
     height: 54,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.full,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.sm,
   },
   primary: {
     backgroundColor: colors.primary,
