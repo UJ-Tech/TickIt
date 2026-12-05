@@ -317,6 +317,65 @@ describe('Authentication endpoints (mocked Supabase)', () => {
     }
   });
 
+  it('POST /api/auth/change-password verifies the current password before updating', async () => {
+    const mocks = createMockSupabase();
+    const app = createApp(TEST_CONFIG, mocks);
+    const server = app.listen(0);
+    try {
+      const unauth = await request(server, {
+        method: 'POST',
+        path: '/api/auth/change-password',
+        body: { currentPassword: 'StrongPassword123', newPassword: 'NewStrongPassword123' },
+      });
+      assert.equal(unauth.status, 401);
+
+      const missingCurrent = await request(server, {
+        method: 'POST',
+        path: '/api/auth/change-password',
+        headers: { Authorization: 'Bearer valid-access-token' },
+        body: { newPassword: 'NewStrongPassword123' },
+      });
+      assert.equal(missingCurrent.status, 422);
+      assert.equal(missingCurrent.body.error.code, 'validation_failed');
+
+      const ok = await request(server, {
+        method: 'POST',
+        path: '/api/auth/change-password',
+        headers: { Authorization: 'Bearer valid-access-token' },
+        body: { currentPassword: 'StrongPassword123', newPassword: 'NewStrongPassword123' },
+      });
+      assert.equal(ok.status, 200);
+      assert.equal(ok.body.message, 'Password updated successfully.');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('POST /api/auth/change-password rejects a wrong current password', async () => {
+    const mocks = createMockSupabase({
+      anonAuth: {
+        signInWithPassword: async () => ({
+          data: { user: null, session: null },
+          error: { message: 'Invalid login credentials', status: 400 },
+        }),
+      },
+    });
+    const app = createApp(TEST_CONFIG, mocks);
+    const server = app.listen(0);
+    try {
+      const res = await request(server, {
+        method: 'POST',
+        path: '/api/auth/change-password',
+        headers: { Authorization: 'Bearer valid-access-token' },
+        body: { currentPassword: 'not-my-password', newPassword: 'NewStrongPassword123' },
+      });
+      assert.equal(res.status, 401);
+      assert.equal(res.body.error.code, 'invalid_current_password');
+    } finally {
+      server.close();
+    }
+  });
+
   it('POST /api/auth/refresh exchanges valid refreshToken and rejects invalid ones', async () => {
     const mocks = createMockSupabase();
     const app = createApp(TEST_CONFIG, mocks);

@@ -17,7 +17,6 @@ import {
   CheckGlyph,
   ChevronGlyph,
   DateCarousel,
-  FlameGlyph,
   MoonGlyph,
   ScreenFade,
   SearchSheet,
@@ -51,7 +50,7 @@ export default function TodayScreen() {
   const router = useRouter();
 
   const { tasks, syncState, pending } = useTasks();
-  const { name: workspaceName } = useWorkspace();
+  const { name: workspaceName, mode } = useWorkspace();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -120,7 +119,6 @@ export default function TodayScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          profileLabel="S"
           unread
           onSearch={() => setSearchOpen(true)}
         />
@@ -135,13 +133,11 @@ export default function TodayScreen() {
           <Text style={styles.heroDay}>
             {WEEKDAY_LONG[activeInfo.weekdayIndex]}
           </Text>
-          <Text style={styles.heroSub}>Sprint Week 4</Text>
+          <Text style={styles.heroSub}>
+            {mode === 'team' ? 'Team space' : 'Personal space'}
+          </Text>
 
           <View style={styles.badgeRow}>
-            <View style={styles.streakPill}>
-              <FlameGlyph size={11} />
-              <Text style={styles.streakText}>14-day streak</Text>
-            </View>
             <SyncPill state={syncState} onRetry={retrySync} />
           </View>
 

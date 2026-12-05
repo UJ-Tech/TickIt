@@ -1,8 +1,10 @@
 import { hydratePreferences } from './preferences';
-import { restoreSession } from './session';
+import { hydrateProfile } from './profile';
+import { registerPushDevice } from './push';
+import { getSessionSnapshot, restoreSession } from './session';
 import { loadSyncState, syncNow, watchSyncConnectivity } from './sync';
 import { hydrateTasks } from './tasks';
-import { ensurePersonalWorkspace, hydrateWorkspaces } from './workspace';
+import { hydrateWorkspaces } from './workspace';
 
 /**
  * One-time app bootstrap: restore the saved session, load workspaces (making a
@@ -18,9 +20,13 @@ export function bootstrapData() {
     await restoreSession();
     await loadSyncState();
     await hydrateWorkspaces();
-    await ensurePersonalWorkspace();
-    await Promise.all([hydratePreferences(), hydrateTasks({ force: true })]);
+    await Promise.all([
+      hydrateProfile(),
+      hydratePreferences(),
+      hydrateTasks({ force: true }),
+    ]);
 
+    void registerPushDevice(getSessionSnapshot());
     watchSyncConnectivity();
     void syncNow();
 

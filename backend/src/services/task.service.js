@@ -1,7 +1,7 @@
 ﻿const { AppError } = require('../middleware/errorHandler');
 const { mapDbError, ensureBoardInWorkspace, ensureColumnInBoard, ensureActiveWorkspaceMember } = require('./db.service');
 
-const TASK_COLS = 'id, workspace_id, board_id, column_id, title, description, status, priority, due_at, position, created_by, assigned_to, created_at, updated_at';
+const TASK_COLS = 'id, workspace_id, board_id, column_id, title, description, status, priority, kind, duration_minutes, metadata, due_at, position, created_by, assigned_to, created_at, updated_at';
 
 async function validateTaskPlacement(userClient, workspaceId, payload) {
   if (payload.board_id) {

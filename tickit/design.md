@@ -171,7 +171,7 @@ Ujjwal can tap:
 - **Continue with Apple** → **Today**.
 - **Sign In to Workspace** → **Today**.
 - **Create an account** → **Workspace Setup**.
-- **Forgot password** → placeholder for now.
+- **Forgot password** → **Reset Password** (emailed link) → **New Password** → **Sign In**.
 - **Back** → **Splash**.
 
 Because Ujjwal wants a team, he taps **Create an account**.

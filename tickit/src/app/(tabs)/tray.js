@@ -1,20 +1,20 @@
 import { usePathname, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { decideApproval, fetchApprovals } from '../../api/client';
 import { navigateTab } from '../../navigation/tabs';
 import {
   ArrowRightGlyph,
   CheckGlyph,
-  MoonGlyph,
   ScreenFade,
   SyncPill,
   WarmBottomBar,
   WarmHeader,
 } from '../../components/warm';
 import { isDoneStatus } from '../../data/tasks';
-import { approveTask, retrySync, snoozeTask, useTasks } from '../../store/tasks';
+import { approveTask, retrySync, useTasks } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
@@ -43,7 +43,7 @@ const SENDERS = {
 };
 
 const isApprovalTask = (task) =>
-  task.kind === 'recipe' || task.kind === 'signoff';
+  task.kind === 'recipe' || task.kind === 'signoff' || task._approvalId;
 
 export default function TrayScreen() {
   const insets = useSafeAreaInsets();
@@ -51,14 +51,49 @@ export default function TrayScreen() {
   const pathname = usePathname();
 
   const { tasks, syncState } = useTasks();
-  const { name: workspaceName } = useWorkspace();
+  const { id: workspaceId, name: workspaceName } = useWorkspace();
   const [filter, setFilter] = useState('all');
-  const [dismissed, setDismissed] = useState({});
   const [published, setPublished] = useState({});
+  const [remoteApprovals, setRemoteApprovals] = useState([]);
 
-  const items = TRAY_IDS.map((id) => tasks.find((task) => task.id === id))
-    .filter(Boolean)
-    .filter((task) => !dismissed[task.id]);
+  useEffect(() => {
+    let active = true;
+    if (!workspaceId) return undefined;
+
+    fetchApprovals(workspaceId, 'pending')
+      .then((data) => {
+        if (!active) return;
+        const mapped = (data?.approvals || []).map((item) => ({
+          id: `approval-${item.id}`,
+          _approvalId: item.id,
+          _targetType: item.target_type,
+          _targetId: item.target_id,
+          kind: 'signoff',
+          priority: 'urgent',
+          status: item.status === 'approved' ? 'approved' : 'scheduled',
+          title:
+            item.target_type === 'note'
+              ? 'Note approval requested'
+              : 'Task approval requested',
+          description: item.note || 'Waiting for workspace sign-off.',
+          deepMinutes: 15,
+        }));
+        setRemoteApprovals(mapped);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
+
+  const workspaceTrayTasks = tasks.filter(
+    (task) =>
+      TRAY_IDS.includes(task.id) ||
+      task.status === 'draft' ||
+      (task.priority === 'urgent' && !isDoneStatus(task.status)),
+  );
+  const items = [...remoteApprovals, ...workspaceTrayTasks];
 
   const counts = {
     all: items.length,
@@ -77,13 +112,25 @@ export default function TrayScreen() {
     navigateTab(router, pathname, '/today');
   };
 
-  const snooze = (task) => {
-    snoozeTask(task.id);
-    setDismissed((prev) => ({ ...prev, [task.id]: true }));
+  const editItem = (task) => {
+    router.push({
+      pathname: '/task-edit',
+      params: { id: task.id },
+    });
   };
 
-  const publish = (task) => {
-    approveTask(task.id);
+  const publish = async (task) => {
+    if (task._approvalId && workspaceId) {
+      try {
+        await decideApproval(workspaceId, task._approvalId, {
+          status: 'approved',
+        });
+      } catch {
+        // Keep optimistic UI state
+      }
+    } else {
+      approveTask(task.id);
+    }
     setPublished((prev) => ({ ...prev, [task.id]: true }));
   };
 
@@ -102,7 +149,6 @@ export default function TrayScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          profileLabel="S"
           unread
           onSearch={() => router.push('/search')}
         />
@@ -148,7 +194,7 @@ export default function TrayScreen() {
         {visible.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
-              <MoonGlyph size={18} />
+              <CheckGlyph size={18} color={colors.tertiary} />
             </View>
             <Text style={styles.emptyTitle}>Tray cleared</Text>
             <Text style={styles.emptySub}>
@@ -173,7 +219,8 @@ export default function TrayScreen() {
                 task={task}
                 sender={SENDERS[task.id] || SENDERS['recipe-trigger']}
                 onAccept={() => accept(task)}
-                onSnooze={() => snooze(task)}
+                onEdit={() => editItem(task)}
+                onAsk={() => router.push('/channels')}
                 onOpen={() =>
                   router.push({
                     pathname: '/task-focus',
@@ -217,7 +264,7 @@ function SenderRow({ sender, meta }) {
   );
 }
 
-function UrgentCard({ task, sender, onAccept, onSnooze, onOpen }) {
+function UrgentCard({ task, sender, onAccept, onEdit, onAsk, onOpen }) {
   const done = isDoneStatus(task.status);
 
   return (
@@ -279,19 +326,27 @@ function UrgentCard({ task, sender, onAccept, onSnooze, onOpen }) {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Snooze ${task.title}`}
-          onPress={onSnooze}
+          accessibilityLabel={`Edit ${task.title}`}
+          onPress={onEdit}
           style={({ pressed }) => [
             styles.softBtn,
             pressed && styles.btnPressed,
           ]}
         >
-          <Text style={styles.softBtnText}>◷ Snooze</Text>
+          <Text style={styles.softBtnText}>✎ Edit</Text>
         </Pressable>
 
-        <View style={styles.commentBtn}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ask in channels"
+          onPress={onAsk}
+          style={({ pressed }) => [
+            styles.commentBtn,
+            pressed && styles.btnPressed,
+          ]}
+        >
           <Text style={styles.commentGlyph}>▢</Text>
-        </View>
+        </Pressable>
       </View>
     </View>
   );

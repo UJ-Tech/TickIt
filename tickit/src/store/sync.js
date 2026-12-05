@@ -12,6 +12,15 @@ import { getAccessToken } from '../api/session';
 import { uuidv4 } from '../utils/ids';
 import { getWorkspaceSnapshot } from './workspace';
 
+let taskHandlers = {
+  applyRemoteChanges: () => {},
+  remapTaskId: () => {},
+};
+
+export function registerSyncTaskHandlers(handlers) {
+  taskHandlers = { ...taskHandlers, ...handlers };
+}
+
 /**
  * Offline-first sync queue.
  *
@@ -187,6 +196,20 @@ export function syncNow() {
         for (const result of results) {
           if (result.status === 'conflict' && result.conflict) {
             foundConflicts.push(result.conflict);
+            continue;
+          }
+
+          const queued = batch.find(
+            (item) => item.idempotencyKey === result.idempotency_key,
+          );
+
+          if (
+            queued?.entityType === 'task' &&
+            queued.entityId &&
+            result.entity?.id &&
+            result.entity.id !== queued.entityId
+          ) {
+            taskHandlers.remapTaskId(queued.entityId, result.entity.id);
           }
         }
 
@@ -202,10 +225,31 @@ export function syncNow() {
         await persistState();
       }
 
-      const pulled = await pullSync(workspaceId, { cursor: state.cursor });
+      // Pull every page of the change feed and merge it into the local task
+      // store, so edits from another device show up without a manual refresh.
+      let cursor = state.cursor;
+      let pages = 0;
+
+      while (pages < 20) {
+        const pulled = await pullSync(workspaceId, { cursor });
+        const changes = pulled?.changes ?? [];
+        const nextCursor = pulled?.nextCursor ?? cursor;
+
+        taskHandlers.applyRemoteChanges(
+          workspaceId,
+          changes,
+          getWorkspaceSnapshot().name,
+        );
+
+        const previousCursor = cursor;
+        cursor = nextCursor;
+        pages += 1;
+
+        if (!pulled?.hasMore || cursor <= previousCursor) break;
+      }
 
       setState({
-        cursor: pulled?.nextCursor ?? state.cursor,
+        cursor,
         syncState: 'synced',
         lastSyncedAt: Date.now(),
         error: null,

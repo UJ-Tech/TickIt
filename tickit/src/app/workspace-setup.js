@@ -57,11 +57,23 @@ const CADENCES = [
 ];
 
 export default function WorkspaceSetupScreen() {
+  const workspace = useWorkspace();
+
+  // Re-mount when the active workspace changes so form drafts are initialized
+  // from the current central record without a state-setting effect.
+  return (
+    <WorkspaceSetupForm
+      key={`${workspace.id || 'new'}-${workspace.ready ? 'ready' : 'loading'}`}
+      workspace={workspace}
+    />
+  );
+}
+
+function WorkspaceSetupForm({ workspace }) {
   const router = useRouter();
 
   // Reached from the workspace switcher to tune the active space, so every
   // field starts from what the account already stored.
-  const workspace = useWorkspace();
   const [mode, setMode] = useState(workspace.mode === 'team' ? 'team' : 'solo');
   const [name, setName] = useState(workspace.name);
   const [accent, setAccent] = useState(workspace.accent);
@@ -69,6 +81,7 @@ export default function WorkspaceSetupScreen() {
   const [beacon, setBeacon] = useState(Boolean(workspace.beacon));
   const [nameError, setNameError] = useState('');
   const [saving, setSaving] = useState(false);
+  const isNewWorkspace = !workspace.id;
 
   const activeCadence =
     CADENCES.find((item) => item.id === cadence) ?? CADENCES[1];
@@ -88,7 +101,7 @@ export default function WorkspaceSetupScreen() {
     // The personal space already exists by default; this patches whichever
     // space is active, then re-reads the row so the app shows what was stored.
     const snapshot = await completeWorkspaceSetup({
-      name: name.trim() || 'Design Core',
+      name: name.trim() || 'Personal',
       mode,
       accent,
       cadence,
@@ -96,14 +109,19 @@ export default function WorkspaceSetupScreen() {
       configured,
     });
 
-    if (snapshot?.error) {
+    if (snapshot?.error || snapshot?.syncState === 'offline') {
       setSaving(false);
-      setNameError(snapshot.error);
+      setNameError(snapshot?.error || 'Unable to save this workspace.');
       return;
     }
 
-    await hydrateWorkspaces({ force: true });
-    hydrateTasks({ force: true });
+    const hydrated = await hydrateWorkspaces({ force: true });
+    if (hydrated?.error || hydrated?.syncState === 'offline') {
+      setSaving(false);
+      setNameError(hydrated?.error || 'Unable to verify the workspace save.');
+      return;
+    }
+    await hydrateTasks({ force: true });
 
     router.replace('/today');
   }
@@ -149,16 +167,21 @@ export default function WorkspaceSetupScreen() {
               <View style={styles.stepPill}>
                 <View style={styles.stepDot} />
                 <Text style={styles.stepText} numberOfLines={1}>
-                  Optional · Space settings
+                  {isNewWorkspace
+                    ? 'Step 1 of 1 · Your first space'
+                    : 'Space settings'}
                 </Text>
               </View>
             </View>
 
             <View style={styles.hero}>
-              <Text style={styles.headline}>Tune your personal space</Text>
+              <Text style={styles.headline}>
+                {isNewWorkspace ? 'Create your first space' : 'Tune your space'}
+              </Text>
               <Text style={styles.subtitle}>
-                Tickit works out of the box for one person. Adjust the details
-                here, or add a team space only when you want to share work.
+                {isNewWorkspace
+                  ? 'Choose a private space for yourself or a shared space for your team. You can change the details later.'
+                  : 'Adjust the details for this space, or make it a team space when you are ready to share work.'}
               </Text>
             </View>
 
@@ -292,7 +315,7 @@ export default function WorkspaceSetupScreen() {
                     setName(value);
                     if (nameError) setNameError('');
                   }}
-                  placeholder="e.g. Acme Design Core"
+                  placeholder="e.g. Personal"
                   placeholderTextColor="rgba(95,94,97,0.5)"
                   autoCapitalize="words"
                   returnKeyType="done"
@@ -492,7 +515,11 @@ export default function WorkspaceSetupScreen() {
                 ]}
               >
                 <Text style={styles.ctaText}>
-                  {saving ? 'Saving…' : 'Save changes'}
+                  {saving
+                    ? 'Saving…'
+                    : isNewWorkspace
+                      ? 'Create workspace'
+                      : 'Save changes'}
                 </Text>
                 <Ionicons
                   name="arrow-forward"
@@ -501,16 +528,18 @@ export default function WorkspaceSetupScreen() {
                 />
               </Pressable>
 
-              <Pressable
-                onPress={() => persist(false)}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.skip,
-                  pressed && styles.pressedSoft,
-                ]}
-              >
-                <Text style={styles.skipText}>Maybe later</Text>
-              </Pressable>
+              {!isNewWorkspace ? (
+                <Pressable
+                  onPress={() => persist(false)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.skip,
+                    pressed && styles.pressedSoft,
+                  ]}
+                >
+                  <Text style={styles.skipText}>Maybe later</Text>
+                </Pressable>
+              ) : null}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

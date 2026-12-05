@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { fetchBoards, fetchNotes } from '../../api/client';
 import {
   CheckGlyph,
   MoonGlyph,
@@ -45,13 +46,34 @@ const PRIORITY_LABEL = { urgent: 'P0', high: 'P1', normal: 'P2', low: 'P3' };
 export default function BoardsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams();
 
   const { tasks } = useTasks();
-  const { name: workspaceName } = useWorkspace();
-  const [view, setView] = useState('list');
+  const { id: workspaceId, name: workspaceName } = useWorkspace();
+  const [view, setView] = useState(params.boardId ? 'kanban' : 'list');
   const [query, setQuery] = useState('');
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [memo, setMemo] = useState(MEMO_ITEMS);
+  const [remoteBoards, setRemoteBoards] = useState([]);
+  const [remoteNotes, setRemoteNotes] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!workspaceId) return undefined;
+
+    Promise.all([
+      fetchBoards(workspaceId).catch(() => ({ boards: [] })),
+      fetchNotes(workspaceId).catch(() => ({ notes: [] })),
+    ]).then(([boardsRes, notesRes]) => {
+      if (!active) return;
+      setRemoteBoards(boardsRes?.boards || []);
+      setRemoteNotes(notesRes?.notes || []);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
 
   const boardTasks = useMemo(() => {
     const windowTasks = tasksForBoard(tasks, {
@@ -88,7 +110,6 @@ export default function BoardsScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          profileLabel="S"
           onSearch={() => router.push('/search')}
         />
 
@@ -197,6 +218,11 @@ export default function BoardsScreen() {
           <ListView
             tasks={boardTasks}
             memo={memo}
+            remoteBoards={remoteBoards}
+            remoteNotes={remoteNotes}
+            onOpenNote={(noteId) =>
+              router.push({ pathname: '/note-editor', params: { id: noteId } })
+            }
             onToggleMemo={(id) =>
               setMemo((prev) =>
                 prev.map((item) =>
@@ -364,7 +390,7 @@ function EisenhowerView({ tasks, onOpenTask }) {
 
 /* --------------------------------------------------------- List & Notes */
 
-function ListView({ tasks, memo, onToggleMemo, onOpenTask, onNewCard }) {
+function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote, onToggleMemo, onOpenTask, onNewCard }) {
   const prioritized = prioritizedTasks(tasks).slice(0, 6);
   const memoDone = memo.filter((item) => item.done).length;
 
@@ -400,9 +426,31 @@ function ListView({ tasks, memo, onToggleMemo, onOpenTask, onNewCard }) {
         </View>
 
         <Text style={styles.canvasCaption} numberOfLines={2}>
-          Sprint 14 retrospective & high priority checklist
+          {remoteBoards.length > 0
+            ? `${remoteBoards.length} workspace board${remoteBoards.length === 1 ? '' : 's'} synced`
+            : 'Sprint 14 retrospective & high priority checklist'}
         </Text>
       </View>
+
+      {remoteNotes.length > 0 ? (
+        <View style={styles.memoCard}>
+          <View style={styles.memoHeader}>
+            <Text style={styles.memoLabel}>✎ WORKSPACE NOTES</Text>
+            <Text style={styles.memoTime}>{remoteNotes.length} notes</Text>
+          </View>
+          {remoteNotes.slice(0, 5).map((note) => (
+            <Pressable
+              key={note.id}
+              onPress={() => onOpenNote(note.id)}
+              style={({ pressed }) => [styles.memoRow, pressed && styles.pressed]}
+            >
+              <Text style={styles.memoRowText} numberOfLines={1}>
+                {note.title || 'Untitled note'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       <View style={styles.memoCard}>
         <View style={styles.memoHeader}>

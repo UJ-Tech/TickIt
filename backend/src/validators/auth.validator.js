@@ -83,6 +83,19 @@ function validateForgotPassword(body, allowedRedirectUrls = []) {
   return { email, redirectTo };
 }
 
+function validateChangePassword(body) {
+  if (!body || typeof body !== 'object') {
+    throw new AppError(400, 'bad_request', 'Request body must be a JSON object.');
+  }
+  if (typeof body.currentPassword !== 'string' || body.currentPassword.length === 0) {
+    throw new AppError(422, 'validation_failed', 'Current password is required.');
+  }
+  return {
+    currentPassword: body.currentPassword,
+    newPassword: validatePassword(body.newPassword),
+  };
+}
+
 function validateResetPassword(body) {
   if (!body || typeof body !== 'object') {
     throw new AppError(400, 'bad_request', 'Request body must be a JSON object.');
@@ -110,5 +123,6 @@ module.exports = {
   validateRefresh,
   validateForgotPassword,
   validateResetPassword,
+  validateChangePassword,
 };
 

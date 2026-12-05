@@ -1,23 +1,29 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useSession } from '../../store/session';
+import { useProfile } from '../../store/profile';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
+import { initialFor } from '../../utils/profile';
 import { BellIcon, SearchIcon } from './WarmIcons';
 
 export default function WarmHeader({
   workspace = 'Personal',
-  profileLabel = 'S',
+  profileLabel,
   unread = true,
   onSearch,
 }) {
   const router = useRouter();
+  const session = useSession();
+  const profile = useProfile();
+  const initial = profileLabel || initialFor(session.user, profile);
 
   return (
     <View style={styles.wrap}>
       <View style={styles.left}>
         <View style={styles.avatarRing}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{profileLabel}</Text>
+            <Text style={styles.avatarText}>{initial}</Text>
           </View>
           <View style={styles.onlineDot} />
         </View>

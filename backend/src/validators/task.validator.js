@@ -1,10 +1,11 @@
 ﻿const { AppError } = require('../middleware/errorHandler');
 const { isValidUuid } = require('../middleware/authorize');
 
-const ALLOWED_CREATE = new Set(['title', 'description', 'status', 'priority', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to']);
-const ALLOWED_PATCH = new Set(['title', 'description', 'status', 'priority', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to']);
+const ALLOWED_CREATE = new Set(['title', 'description', 'status', 'priority', 'kind', 'duration_minutes', 'metadata', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to']);
+const ALLOWED_PATCH = new Set(['title', 'description', 'status', 'priority', 'kind', 'duration_minutes', 'metadata', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to']);
 const STATUSES = new Set(['inbox', 'todo', 'in_progress', 'done', 'archived']);
 const PRIORITIES = new Set(['low', 'medium', 'high', 'urgent']);
+const KINDS = new Set(['task', 'focus', 'meeting', 'deadline']);
 
 function assertObjectBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -56,6 +57,29 @@ function validatePosition(value) {
   }
   return value;
 }
+function validateDurationMinutes(value) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 5 || value > 480) {
+    throw new AppError(422, 'validation_failed', 'duration_minutes must be an integer between 5 and 480.');
+  }
+  return value;
+}
+function validateMetadata(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AppError(422, 'validation_failed', 'metadata must be a JSON object.');
+  }
+  if (value.meeting_url !== undefined && value.meeting_url !== null) {
+    if (typeof value.meeting_url !== 'string' || value.meeting_url.length > 500) {
+      throw new AppError(422, 'validation_failed', 'metadata.meeting_url must be a string of at most 500 characters.');
+    }
+  }
+  if (value.location !== undefined && value.location !== null && typeof value.location !== 'string') {
+    throw new AppError(422, 'validation_failed', 'metadata.location must be a string.');
+  }
+  if (value.deliverable !== undefined && value.deliverable !== null && typeof value.deliverable !== 'string') {
+    throw new AppError(422, 'validation_failed', 'metadata.deliverable must be a string.');
+  }
+  return value;
+}
 
 function normalizeTaskPayload(source, isCreate) {
   const payload = {};
@@ -67,6 +91,9 @@ function normalizeTaskPayload(source, isCreate) {
   if (source.description !== undefined) payload.description = validateOptionalText(source.description, 'description', 10000);
   if (source.status !== undefined) payload.status = validateEnum(source.status, 'status', STATUSES);
   if (source.priority !== undefined) payload.priority = validateEnum(source.priority, 'priority', PRIORITIES);
+  if (source.kind !== undefined) payload.kind = validateEnum(source.kind, 'kind', KINDS);
+  if (source.duration_minutes !== undefined) payload.duration_minutes = validateDurationMinutes(source.duration_minutes);
+  if (source.metadata !== undefined) payload.metadata = validateMetadata(source.metadata);
   if (source.due_at !== undefined) payload.due_at = validateDueAt(source.due_at);
   if (source.position !== undefined) payload.position = validatePosition(source.position);
   if (source.board_id !== undefined) payload.board_id = validateOptionalUuid(source.board_id, 'board_id');

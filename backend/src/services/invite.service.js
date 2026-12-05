@@ -24,10 +24,10 @@ async function listInvites(userClient, workspaceId) {
   return data || [];
 }
 
-async function createInvite(userClient, workspaceId, userId, { email, role, expiresInDays }) {
+async function createInvite(userClient, workspaceId, userId, { email, role, expiresInDays }, mailService = null) {
   const { data: workspace, error: wsError } = await userClient
     .from('workspaces')
-    .select('id, kind')
+    .select('id, name, kind')
     .eq('id', workspaceId)
     .is('deleted_at', null)
     .maybeSingle();
@@ -63,9 +63,20 @@ async function createInvite(userClient, workspaceId, userId, { email, role, expi
     throw mapDbError(error, 'Unable to create workspace invite.');
   }
 
+  let emailDelivery = { sent: false, transport: 'none' };
+  if (mailService?.sendWorkspaceInvite) {
+    emailDelivery = await mailService.sendWorkspaceInvite({
+      to: email,
+      workspaceName: workspace.name,
+      role,
+      inviteToken: rawToken,
+    });
+  }
+
   return {
     invite: data,
     inviteToken: rawToken,
+    emailDelivery,
   };
 }
 

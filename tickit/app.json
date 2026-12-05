@@ -2,15 +2,17 @@
   "expo": {
     "name": "Tickit",
     "slug": "tickit",
-    "scheme": "tickit",
+    "scheme": "com.tickit.app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tickit.app"
     },
     "android": {
+      "package": "com.tickit.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,7 +27,9 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-notifications",
+      "expo-web-browser"
     ]
   }
 }

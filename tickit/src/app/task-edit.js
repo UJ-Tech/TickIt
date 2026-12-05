@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -15,11 +16,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { permissionsForTask } from '../data/permissions';
 import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
+import { useWorkspace } from '../store/workspace';
+import { pickDocument } from '../utils/documentPicker';
+import { uploadWorkspaceFile } from '../utils/fileUpload';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const PRIORITIES = [
   { key: 'normal', label: 'Normal' },
   { key: 'urgent', label: 'Urgent' },
+];
+
+const KINDS = [
+  { key: 'focus', label: 'Task' },
+  { key: 'meeting', label: 'Meeting' },
+  { key: 'deadline', label: 'Deadline' },
 ];
 
 const MIN_MINUTES = 15;
@@ -31,6 +41,7 @@ export default function TaskEditScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { tasks } = useTasks();
+  const workspace = useWorkspace();
 
   const task = useMemo(
     () => tasks.find((item) => item.id === id) ?? null,
@@ -44,8 +55,15 @@ export default function TaskEditScreen() {
   const [priority, setPriority] = useState(
     task?.priority === 'urgent' ? 'urgent' : 'normal',
   );
+  const [kind, setKind] = useState(task?.kind || 'focus');
+  const [meetingUrl, setMeetingUrl] = useState(task?.meetingUrl || task?.metadata?.meeting_url || '');
+  const [location, setLocation] = useState(task?.location || task?.metadata?.location || '');
+  const [deliverable, setDeliverable] = useState(task?.deliverable || task?.metadata?.deliverable || '');
   const [minutes, setMinutes] = useState(task?.deepMinutes || 30);
   const [dirty, setDirty] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const [attachedFile, setAttachedFile] = useState('');
+  const [attachError, setAttachError] = useState('');
 
   useEffect(() => {
     hydrateTasks();
@@ -59,6 +77,10 @@ export default function TaskEditScreen() {
     setTitle(task.title ?? '');
     setDescription(task.description ?? '');
     setPriority(task.priority === 'urgent' ? 'urgent' : 'normal');
+    setKind(task.kind || 'focus');
+    setMeetingUrl(task.meetingUrl || task.metadata?.meeting_url || '');
+    setLocation(task.location || task.metadata?.location || '');
+    setDeliverable(task.deliverable || task.metadata?.deliverable || '');
     setMinutes(task.deepMinutes || 30);
     setDirty(false);
   }
@@ -74,13 +96,59 @@ export default function TaskEditScreen() {
   const save = () => {
     if (!task || !permissions.canEdit) return;
 
+    const metadata = { ...(task.metadata || {}) };
+    if (kind === 'meeting') {
+      metadata.meeting_url = meetingUrl.trim() || null;
+      metadata.location = location.trim() || null;
+    } else if (kind === 'deadline') {
+      metadata.deliverable = deliverable.trim() || null;
+    }
+
     updateTask(task.id, {
       title: title.trim() || 'Untitled task',
       description: description.trim() || task.description,
       priority,
+      kind,
+      metadata,
+      meetingUrl: metadata.meeting_url || '',
+      location: metadata.location || '',
+      deliverable: metadata.deliverable || '',
       deepMinutes: minutes,
     });
     close();
+  };
+
+  const attachFile = async () => {
+    if (!workspace.id || !task || task.source !== 'remote' || attaching) return;
+
+    setAttaching(true);
+    setAttachError('');
+    setAttachedFile('');
+
+    const picked = await pickDocument();
+
+    if (picked.cancelled) {
+      setAttaching(false);
+      return;
+    }
+
+    if (picked.error) {
+      setAttachError(picked.error);
+      setAttaching(false);
+      return;
+    }
+
+    try {
+      const data = await uploadWorkspaceFile(workspace.id, picked.asset, {
+        task_id: task.id,
+      });
+
+      setAttachedFile(data?.file?.file_name || picked.asset.file_name);
+    } catch (fileError) {
+      setAttachError(fileError?.message || 'Unable to attach the file.');
+    } finally {
+      setAttaching(false);
+    }
   };
 
   const stepMinutes = (direction) =>
@@ -234,6 +302,101 @@ export default function TaskEditScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Type</Text>
+                <View style={styles.segmented}>
+                  {KINDS.map((item) => {
+                    const active = item.key === kind;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          setKind(item.key);
+                          setDirty(true);
+                        }}
+                        style={({ pressed }) => [
+                          styles.segment,
+                          active && styles.segmentActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segmentText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {kind === 'meeting' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Meeting Link &amp; Location</Text>
+                  <TextInput
+                    value={meetingUrl}
+                    onChangeText={(value) => {
+                      setMeetingUrl(value);
+                      setDirty(true);
+                    }}
+                    placeholder="https://meet.google.com/..."
+                    placeholderTextColor={colors.secondary}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    style={styles.input}
+                    accessibilityLabel="Meeting link"
+                  />
+                  <TextInput
+                    value={location}
+                    onChangeText={(value) => {
+                      setLocation(value);
+                      setDirty(true);
+                    }}
+                    placeholder="Room or call note (optional)"
+                    placeholderTextColor={colors.secondary}
+                    style={[styles.input, { marginTop: spacing.xs }]}
+                    accessibilityLabel="Meeting location"
+                  />
+                  {meetingUrl.trim() ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => Linking.openURL(meetingUrl.trim()).catch(() => {})}
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        { marginTop: spacing.sm },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.primaryBtnText}>Join Meeting</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {kind === 'deadline' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Deliverable</Text>
+                  <TextInput
+                    value={deliverable}
+                    onChangeText={(value) => {
+                      setDeliverable(value);
+                      setDirty(true);
+                    }}
+                    placeholder="What must be shipped or approved?"
+                    placeholderTextColor={colors.secondary}
+                    style={styles.input}
+                    accessibilityLabel="Deadline deliverable"
+                  />
+                </View>
+              ) : null}
+
+              <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Priority</Text>
                 <View style={styles.segmented}>
                   {PRIORITIES.map((item) => {
@@ -301,6 +464,45 @@ export default function TaskEditScreen() {
                   </Pressable>
                 </View>
               </View>
+
+              {task.source === 'remote' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Attachments</Text>
+
+                  <View style={styles.attachRow}>
+                    <View style={styles.attachCopy}>
+                      <Text style={styles.attachMeta}>
+                        {attachedFile
+                          ? `Attached ${attachedFile}`
+                          : 'Attach a document to this task.'}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Attach a file to this task"
+                      accessibilityState={{ disabled: attaching }}
+                      disabled={attaching}
+                      onPress={attachFile}
+                      style={({ pressed }) => [
+                        styles.attachBtn,
+                        attaching && styles.stepBtnDisabled,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {attaching ? (
+                        <Text style={styles.attachBtnText}>Attaching…</Text>
+                      ) : (
+                        <Text style={styles.attachBtnText}>+ Attach file</Text>
+                      )}
+                    </Pressable>
+                  </View>
+
+                  {attachError ? (
+                    <Text style={styles.attachError}>{attachError}</Text>
+                  ) : null}
+                </View>
+              ) : null}
 
               <View style={styles.accessNote}>
                 <Ionicons
@@ -485,6 +687,39 @@ const styles = StyleSheet.create({
   stepValue: {
     ...type.labelLg,
     fontSize: 14,
+  },
+  attachRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  attachCopy: {
+    flex: 1,
+  },
+  attachMeta: {
+    ...type.bodySm,
+    fontSize: 11,
+  },
+  attachBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+  },
+  attachBtnText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: colors.primary,
+  },
+  attachError: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: '#ba1a1a',
   },
   accessNote: {
     flexDirection: 'row',

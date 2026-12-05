@@ -1,3 +1,5 @@
+const { randomUUID } = require('node:crypto');
+
 const { AppError } = require('../middleware/errorHandler');
 const logger = require('../utils/logger');
 
@@ -43,18 +45,36 @@ async function getWorkspaceById(userClient, workspaceId) {
  * membership, so the new workspace is immediately usable.
  */
 async function createWorkspace(userClient, userId, payload) {
-  const { data, error } = await userClient
+  const id = randomUUID();
+
+  // Insert without RETURNING. The owner membership is written by an AFTER
+  // INSERT trigger, and the SELECT policy that governs a RETURNING clause is
+  // evaluated before that trigger runs — so `insert(...).select()` fails with
+  // 42501 on a project without migration 0012. Reading the row in a second
+  // statement sees the membership and always works.
+  const { error } = await userClient
     .from('workspaces')
-    .insert({ ...payload, owner_id: userId })
-    .select(WORKSPACE_COLUMNS)
-    .single();
+    .insert({ ...payload, id, owner_id: userId });
 
   if (error) {
-    logger.warn('Failed to create workspace', { code: error.code });
+    logger.warn('Failed to create workspace', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
     throw new AppError(400, 'create_failed', 'Unable to create workspace.');
   }
 
-  return data;
+  try {
+    return await getWorkspaceById(userClient, id);
+  } catch (readError) {
+    logger.warn('Created workspace but could not read it back', {
+      code: readError?.code,
+      message: readError?.message,
+    });
+    throw new AppError(400, 'create_failed', 'Unable to create workspace.');
+  }
 }
 
 /**
@@ -78,7 +98,12 @@ async function updateWorkspace(userClient, workspaceId, updates) {
     .maybeSingle();
 
   if (error) {
-    logger.warn('Failed to update workspace', { code: error.code });
+    logger.warn('Failed to update workspace', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
     throw new AppError(400, 'update_failed', 'Unable to update workspace.');
   }
 

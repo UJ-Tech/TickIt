@@ -15,7 +15,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { transitionFor } from '../navigation/transitions';
 import { bootstrapData } from '../store/bootstrap';
 import { useSession } from '../store/session';
-import { useWorkspace } from '../store/workspace';
+import { hydrateWorkspaces, useWorkspace } from '../store/workspace';
 import { colors } from '../theme/tokens';
 
 /**
@@ -24,13 +24,23 @@ import { colors } from '../theme/tokens';
  * The stack only paints once the session has been restored and the current
  * route agrees with it, so a signed-out user never sees the Today dashboard
  * appear and then get kicked out. Signed-out visitors stay on the landing,
- * sign-in and sign-up screens. A signed-in account gets a personal space
- * automatically, so Today is the first thing it sees; team workspaces are
- * optional and live behind the workspace switcher.
+ * sign-in and sign-up screens. A new account chooses its first workspace
+ * before reaching Today; team workspaces remain optional thereafter.
  */
 
-const PUBLIC_ROUTES = new Set(['index', 'sign-in', 'sign-up']);
+// `auth` holds the OAuth callback, which must stay reachable while signed out.
+const PUBLIC_ROUTES = new Set([
+  'index',
+  'sign-in',
+  'sign-up',
+  'auth',
+  'forgot-password',
+  'reset-password',
+]);
 const AUTH_ROUTES = new Set(['sign-in', 'sign-up']);
+// Signed-in users can still open a recovery link or ask for one; the splash must
+// not cover those screens while the gate leaves them alone.
+const RECOVERY_ROUTES = new Set(['forgot-password', 'reset-password']);
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -62,10 +72,24 @@ export default function RootLayout() {
   const route = segments[0] ?? 'index';
   const signedIn = session.status === 'authenticated';
   const isPublic = PUBLIC_ROUTES.has(route);
+  const onAuthCallback = route === 'auth';
 
-  // Hold the splash while the personal space loads, so a fresh sign-in never
-  // flashes an empty dashboard.
+  // Hold the splash while workspace data loads, so a fresh sign-in never
+  // flashes an empty dashboard or stale default workspace.
   const workspaceLoading = signedIn && !session.demo && !workspace.ready;
+  const needsWorkspaceSetup =
+    signedIn &&
+    !session.demo &&
+    workspace.ready &&
+    workspace.workspaces.length === 0;
+
+  // A session can become active after the first bootstrap (Google callback,
+  // password sign-in). Load the spaces then, or the splash would wait on a
+  // hydration that never starts.
+  useEffect(() => {
+    if (!bootstrapped || !signedIn || session.demo) return;
+    if (!workspace.ready) hydrateWorkspaces();
+  }, [bootstrapped, signedIn, session.demo, workspace.ready]);
 
   useEffect(() => {
     if (!bootstrapped) return;
@@ -75,7 +99,16 @@ export default function RootLayout() {
       return;
     }
 
+    // The callback screen completes the session and navigates itself. The gate
+    // must not race it, and must not cover its error with the splash.
+    if (onAuthCallback) return;
+
     if (workspaceLoading) return;
+
+    if (needsWorkspaceSetup && route !== 'workspace-setup') {
+      router.replace('/workspace-setup');
+      return;
+    }
 
     if (AUTH_ROUTES.has(route) || route === 'index') {
       router.replace('/today');
@@ -84,15 +117,19 @@ export default function RootLayout() {
     bootstrapped,
     signedIn,
     isPublic,
+    onAuthCallback,
     route,
     workspaceLoading,
+    needsWorkspaceSetup,
     router,
   ]);
 
   const settled = bootstrapped
     ? !signedIn
       ? isPublic
-      : !isPublic && !workspaceLoading
+      : onAuthCallback ||
+        RECOVERY_ROUTES.has(route) ||
+        (!isPublic && !workspaceLoading)
     : false;
 
   const ready = settled && (fontsLoaded || Boolean(fontError));
@@ -125,7 +162,13 @@ function Splash() {
 
 const styles = StyleSheet.create({
   splash: {
-    ...StyleSheet.absoluteFillObject,
+    // Not `StyleSheet.absoluteFillObject`: that helper is missing on React
+    // Native 0.88 (web still shims it), so spell the insets out.
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,

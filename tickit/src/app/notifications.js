@@ -1,31 +1,211 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CheckGlyph, ScreenFade, WarmBottomBar } from '../components/warm';
-import { isDoneStatus } from '../data/tasks';
-import { approveTask, useTasks } from '../store/tasks';
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../api/client';
+import { ScreenFade, WarmBottomBar } from '../components/warm';
+import { useSession } from '../store/session';
+import { useTasks } from '../store/tasks';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
-const MENTION = {
-  id: 'mention',
-  kind: 'mention',
-  title: 'Lena mentioned you in #design-system',
-  meta: '“Can you confirm the dock spacing?”',
-  when: '8m ago',
+const KIND_STYLES = {
+  assignment: { label: 'ASSIGNMENT', bg: colors.amberSoft, fg: '#8a5a00' },
+  approval: { label: 'APPROVAL', bg: '#b8f5d8', fg: '#006c49' },
+  mention: { label: 'MENTION', bg: colors.surfaceContainer, fg: colors.secondary },
+  rule: { label: 'RULE', bg: '#e7e0ff', fg: '#4c3aa8' },
+  sync: { label: 'SYNC', bg: '#dbe9ff', fg: '#1d4ed8' },
 };
+
+const KIND_ICONS = {
+  assignment: 'checkbox-outline',
+  approval: 'shield-checkmark-outline',
+  mention: 'chatbubble-ellipses-outline',
+  rule: 'flash-outline',
+  sync: 'sync-outline',
+};
+
+const DEMO_NOW = Date.now();
+
+function timeAgo(value) {
+  if (!value) return '';
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1440) return `${Math.round(minutes / 60)}h ago`;
+  return `${Math.round(minutes / 1440)}d ago`;
+}
+
+async function openTarget(notification, router) {
+  const route = notification.target_route;
+  if (!route) return;
+
+  const pathname = route.startsWith('/') ? route : `/${route}`;
+  const params = notification.target_id ? { id: notification.target_id } : null;
+
+  if (params) {
+    router.push({ pathname, params });
+    return;
+  }
+
+  router.push(pathname);
+}
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const session = useSession();
   const { tasks } = useTasks();
-  const [read, setRead] = useState(false);
+  const demo = session.demo;
 
-  const assignment = tasks.find((task) => task.id === 'draft-shells');
-  const approval = tasks.find((task) => task.id === 'recipe-trigger');
+  const demoNotifications = useMemo(() => {
+    const assignment = tasks.find((task) => task.id === 'draft-shells');
+    const approval = tasks.find((task) => task.id === 'recipe-trigger');
+    const items = [];
 
-  const assignmentOpen = assignment ? !isDoneStatus(assignment.status) : false;
+    if (assignment) {
+      items.push({
+        id: 'demo-assignment',
+        kind: 'assignment',
+        title: assignment.title,
+        body: 'Assigned to you for this week.',
+        target_route: '/task-edit',
+        target_id: assignment.id,
+        read_at: null,
+        created_at: new Date(DEMO_NOW - 12 * 60 * 1000).toISOString(),
+      });
+    }
+
+    if (approval) {
+      items.push({
+        id: 'demo-approval',
+        kind: 'approval',
+        title: 'Approve “Q4 Marketing Deliverables” for Ops B',
+        body: 'Elena Vance asked for a publish decision on the client note.',
+        target_route: '/tray',
+        target_id: null,
+        read_at: null,
+        created_at: new Date(DEMO_NOW - 26 * 60 * 1000).toISOString(),
+      });
+    }
+
+    items.push({
+      id: 'demo-mention',
+      kind: 'mention',
+      title: 'Lena mentioned you in #design-system',
+      body: '“Can you confirm the dock spacing?”',
+      target_route: '/channels',
+      target_id: null,
+      read_at: null,
+      created_at: new Date(DEMO_NOW - 8 * 60 * 1000).toISOString(),
+    });
+
+    return items;
+  }, [tasks]);
+
+  const [notifications, setNotifications] = useState(
+    demo ? demoNotifications : [],
+  );
+  const [loading, setLoading] = useState(
+    !demo && session.status === 'authenticated',
+  );
+  const [markingAll, setMarkingAll] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    if (demo || session.status !== 'authenticated') return undefined;
+
+    fetchNotifications()
+      .then((data) => {
+        if (active) setNotifications(data?.notifications ?? []);
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Unable to load notifications.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [demo, session.status]);
+
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
+
+  async function markRead(notification) {
+    if (notification.read_at) return;
+
+    setNotifications((current) =>
+      current.map((item) =>
+        item.id === notification.id
+          ? { ...item, read_at: new Date().toISOString() }
+          : item,
+      ),
+    );
+
+    if (demo) return;
+
+    try {
+      await markNotificationRead(notification.id);
+    } catch {
+      // The local read state is still useful for this session.
+    }
+  }
+
+  async function open(notification) {
+    await markRead(notification);
+
+    try {
+      await openTarget(notification, router);
+    } catch {
+      setError('That notification points at a screen that is not available.');
+    }
+  }
+
+  async function markAll() {
+    if (markingAll || unreadCount === 0) return;
+
+    setMarkingAll(true);
+    setError('');
+
+    const previous = notifications;
+    setNotifications((current) =>
+      current.map((item) => ({
+        ...item,
+        read_at: item.read_at || new Date().toISOString(),
+      })),
+    );
+
+    if (!demo) {
+      try {
+        await markAllNotificationsRead();
+      } catch (err) {
+        setNotifications(previous);
+        setError(err?.message || 'Unable to mark notifications read.');
+      }
+    }
+
+    setMarkingAll(false);
+  }
 
   return (
     <ScreenFade style={styles.root}>
@@ -41,7 +221,7 @@ export default function NotificationsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerCopy}>
             <Text style={styles.title}>Notifications</Text>
             <Text style={styles.subtitle}>
               Only the things that need a person’s attention
@@ -51,153 +231,131 @@ export default function NotificationsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Mark all read"
-            onPress={() => setRead(true)}
+            accessibilityState={{
+              disabled: markingAll || unreadCount === 0,
+            }}
+            disabled={markingAll || unreadCount === 0}
+            onPress={markAll}
             style={({ pressed }) => [
               styles.markBtn,
-              read && styles.markBtnRead,
+              unreadCount === 0 && styles.markBtnRead,
               pressed && styles.pressed,
             ]}
           >
-            <Text style={[styles.markText, read && styles.markTextRead]}>
-              {read ? 'All read' : 'Mark all read'}
-            </Text>
+            {markingAll ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text
+                style={[
+                  styles.markText,
+                  unreadCount === 0 && styles.markTextRead,
+                ]}
+              >
+                {unreadCount === 0 ? 'All read' : 'Mark all read'}
+              </Text>
+            )}
           </Pressable>
         </View>
 
-        {!read ? <View style={styles.unreadPill} /> : null}
-
-        <Text style={styles.groupLabel}>APPROVALS &amp; ASSIGNMENTS</Text>
-
-        {assignment ? (
-          <View style={styles.card}>
-            <View style={styles.cardTop}>
-              <View style={styles.badgeAssignment}>
-                <Text style={styles.badgeAssignmentText}>ASSIGNMENT</Text>
-              </View>
-              <Text style={styles.when}>12m ago</Text>
-            </View>
-
-            <Text style={styles.cardTitle}>{assignment.title}</Text>
-            <Text style={styles.cardBody} numberOfLines={2}>
-              {assignment.description}
+        {unreadCount > 0 ? (
+          <View style={styles.statusRow}>
+            <View style={styles.unreadPill} />
+            <Text style={styles.statusText}>
+              {unreadCount} unread
+              {demo ? ' · demo' : ''}
             </Text>
-
-            <View style={styles.cardActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open assignment"
-                onPress={() =>
-                  router.push({
-                    pathname: '/task-focus',
-                    params: { id: assignment.id },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.softBtn,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.softBtnText}>Open</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit assignment"
-                onPress={() =>
-                  router.push({
-                    pathname: '/task-focus',
-                    params: { id: assignment.id },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {assignmentOpen ? 'Edit' : 'Done'}
-                </Text>
-              </Pressable>
-            </View>
           </View>
         ) : null}
 
-        {approval ? (
-          <View style={styles.card}>
-            <View style={styles.cardTop}>
-              <View style={styles.badgeApproval}>
-                <Text style={styles.badgeApprovalText}>APPROVAL REQUEST</Text>
-              </View>
-              <Text style={styles.when}>26m ago</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        {loading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.loadingText}>Loading notifications…</Text>
+          </View>
+        ) : notifications.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <Ionicons
+                name="notifications-off-outline"
+                size={22}
+                color={colors.secondary}
+              />
             </View>
-
-            <Text style={styles.cardTitle}>
-              Approve “Q4 Marketing Deliverables” for Ops B
+            <Text style={styles.emptyTitle}>Nothing needs you right now</Text>
+            <Text style={styles.emptyText}>
+              Assignments, approvals and mentions will land here.
             </Text>
-            <Text style={styles.cardBody}>
-              Elena Vance asked for a publish decision on the client note.
-            </Text>
+          </View>
+        ) : (
+          notifications.map((notification) => {
+            const tone = KIND_STYLES[notification.kind] || KIND_STYLES.sync;
+            const unread = !notification.read_at;
 
-            <View style={styles.cardActions}>
+            return (
               <Pressable
+                key={notification.id}
                 accessibilityRole="button"
-                accessibilityLabel="Open approval"
-                onPress={() => router.push('/tray')}
+                accessibilityLabel={`Open notification ${notification.title}`}
+                onPress={() => open(notification)}
                 style={({ pressed }) => [
-                  styles.softBtn,
+                  styles.card,
+                  unread && styles.cardUnread,
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.softBtnText}>Open</Text>
+                <View style={styles.cardTop}>
+                  <View
+                    style={[styles.badge, { backgroundColor: tone.bg }]}
+                  >
+                    <Ionicons
+                      name={KIND_ICONS[notification.kind] || 'notifications-outline'}
+                      size={10}
+                      color={tone.fg}
+                    />
+                    <Text style={[styles.badgeText, { color: tone.fg }]}>
+                      {tone.label}
+                    </Text>
+                  </View>
+
+                  <View style={styles.cardTopRight}>
+                    {unread ? <View style={styles.dot} /> : null}
+                    <Text style={styles.when}>
+                      {timeAgo(notification.created_at)}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.cardTitle}>{notification.title}</Text>
+                {notification.body ? (
+                  <Text style={styles.cardBody} numberOfLines={3}>
+                    {notification.body}
+                  </Text>
+                ) : null}
+
+                {notification.target_route ? (
+                  <View style={styles.openRow}>
+                    <Text style={styles.openText}>Open</Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={12}
+                      color={colors.primary}
+                    />
+                  </View>
+                ) : null}
               </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Approve request"
-                onPress={() => approveTask(approval.id)}
-                style={({ pressed }) => [
-                  styles.approveBtn,
-                  pressed && styles.btnPressed,
-                ]}
-              >
-                <CheckGlyph color={colors.white} size={12} />
-                <Text style={styles.approveText}>
-                  {isDoneStatus(approval.status) ? 'Approved' : 'Approve'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-
-        <View style={styles.card}>
-          <View style={styles.cardTop}>
-            <View style={styles.badgeMention}>
-              <Text style={styles.badgeMentionText}>MENTION</Text>
-            </View>
-            <Text style={styles.when}>{MENTION.when}</Text>
-          </View>
-
-          <Text style={styles.cardTitle}>{MENTION.title}</Text>
-          <Text style={styles.cardBody}>{MENTION.meta}</Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open mention"
-            onPress={() => router.push('/channels')}
-            style={({ pressed }) => [
-              styles.softBtn,
-              styles.mentionBtn,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.softBtnText}>Open thread</Text>
-          </Pressable>
-        </View>
+            );
+          })
+        )}
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to today"
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/today');
+          }}
           style={({ pressed }) => [
             styles.closeLink,
             pressed && styles.pressed,
@@ -237,7 +395,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
+  },
+  headerCopy: {
+    flex: 1,
   },
   title: {
     ...type.headlineMobile,
@@ -251,8 +411,11 @@ const styles = StyleSheet.create({
     maxWidth: 230,
   },
   markBtn: {
+    minWidth: 92,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: 8,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceContainer,
   },
@@ -267,19 +430,22 @@ const styles = StyleSheet.create({
   markTextRead: {
     color: colors.emerald,
   },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
   unreadPill: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
-    marginTop: -6,
   },
-  groupLabel: {
+  statusText: {
     ...type.labelSm,
     fontSize: 9,
-    letterSpacing: 0.9,
+    letterSpacing: 0.4,
     color: colors.secondary,
-    marginTop: spacing.sm,
   },
   card: {
     padding: spacing.lg,
@@ -290,43 +456,36 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     ...shadows.card,
   },
+  cardUnread: {
+    borderColor: colors.outlineVariant,
+  },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  badgeAssignment: {
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
     borderRadius: radii.pill,
-    backgroundColor: colors.amberSoft,
   },
-  badgeAssignmentText: {
+  badgeText: {
     ...type.labelSm,
     fontSize: 8.5,
-    color: '#8a5a00',
   },
-  badgeApproval: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+  cardTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  dot: {
+    width: 6,
+    height: 6,
     borderRadius: radii.pill,
-    backgroundColor: '#b8f5d8',
-  },
-  badgeApprovalText: {
-    ...type.labelSm,
-    fontSize: 8.5,
-    color: '#006c49',
-  },
-  badgeMention: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainer,
-  },
-  badgeMentionText: {
-    ...type.labelSm,
-    fontSize: 8.5,
-    color: colors.onSecondaryContainer,
+    backgroundColor: colors.primaryContainer,
   },
   when: {
     ...type.labelSm,
@@ -344,51 +503,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
-  cardActions: {
+  openRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+    gap: 4,
+    marginTop: spacing.xxs,
   },
-  softBtn: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainer,
-  },
-  softBtnText: {
-    ...type.labelMd,
-    fontSize: 10.5,
-    color: colors.onSurface,
-  },
-  mentionBtn: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.xs,
-  },
-  primaryBtn: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  primaryBtnText: {
-    ...type.labelMd,
-    fontSize: 10.5,
-    color: colors.onPrimaryFixed,
-  },
-  approveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    backgroundColor: '#30c88f',
-  },
-  approveText: {
-    ...type.labelMd,
-    fontSize: 10.5,
-    color: '#00301f',
+  openText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    letterSpacing: 0,
+    color: colors.primary,
   },
   closeLink: {
     alignItems: 'center',
@@ -399,11 +524,53 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.secondary,
   },
+  emptyCard: {
+    alignItems: 'center',
+    padding: spacing.xl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  emptyIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+    marginBottom: spacing.md,
+  },
+  emptyTitle: {
+    ...type.headlineSm,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  emptyText: {
+    ...type.bodySm,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  loading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xxl,
+  },
+  loadingText: {
+    ...type.bodySm,
+    color: colors.secondary,
+  },
+  error: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
   pressed: {
     opacity: 0.7,
-  },
-  btnPressed: {
-    transform: [{ scale: 0.97 }],
   },
   bottomWrap: {
     position: 'absolute',

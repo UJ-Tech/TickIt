@@ -1,8 +1,22 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  cancelAccountDeletion,
+  createExport,
+  fetchAccountDeletion,
+  scheduleAccountDeletion,
+} from '../../api/client';
 import {
   CheckGlyph,
   ScreenFade,
@@ -18,23 +32,24 @@ import {
 } from '../../data/tasks';
 import { hydrateTasks, useTasks } from '../../store/tasks';
 import { signOut, useSession } from '../../store/session';
+import { saveProfile, useProfile } from '../../store/profile';
 import { selectWorkspace, useWorkspace } from '../../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
+import { displayNameFor, initialFor, roleFor } from '../../utils/profile';
 
 const MAX_BAR_MINUTES = 300;
-const TRAY_IDS = ['recipe-trigger', 'client-signoff'];
 
 const GOVERNANCE_ROWS = [
   {
     key: 'offline',
     title: 'Offline Sync & Local Storage',
-    meta: 'Local-first cache • encrypted at rest',
+    meta: 'Synced across your devices',
     glyph: '▤',
   },
   {
     key: 'privacy',
     title: 'Privacy & Zero-Knowledge Vault',
-    meta: 'End-to-end encrypted notes & sessions',
+    meta: 'Private to your account',
     glyph: '◈',
   },
   {
@@ -50,20 +65,82 @@ export default function MeScreen() {
   const router = useRouter();
 
   const session = useSession();
+  const profile = useProfile();
   const workspace = useWorkspace();
   const { tasks } = useTasks();
   const [activeChip, setActiveChip] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNote, setExportNote] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [deletion, setDeletion] = useState(null);
+  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionNote, setDeletionNote] = useState('');
+  const [deletionError, setDeletionError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftRole, setDraftRole] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    if (session.demo || session.status !== 'authenticated') return undefined;
+
+    let active = true;
+
+    fetchAccountDeletion()
+      .then((data) => {
+        if (active) setDeletion(data?.deletion ?? null);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [session.demo, session.status]);
 
   const user = session.user;
   const displayName = session.demo
-    ? 'Sarah Jenkins'
-    : user?.user_metadata?.full_name ||
-      user?.email?.split('@')[0] ||
-      'Sarah Jenkins';
-  const role =
-    user?.user_metadata?.title || 'Staff Product Designer • Systems';
-  const initial = displayName.charAt(0).toUpperCase();
+    ? 'Demo account'
+    : displayNameFor(user, profile);
+  const role = session.demo ? null : roleFor(user, profile);
+  const initial = initialFor(user, profile);
+
+  const beginProfileEdit = () => {
+    setDraftName(session.demo ? 'Demo account' : displayName);
+    setDraftRole(role || '');
+    setProfileError('');
+    setEditingProfile(true);
+  };
+
+  const cancelProfileEdit = () => {
+    if (profileSaving) return;
+    setEditingProfile(false);
+    setProfileError('');
+  };
+
+  const submitProfile = async () => {
+    const name = draftName.trim();
+    if (!name) {
+      setProfileError('Enter the name you want people to see.');
+      return;
+    }
+    if (name.length > 80 || draftRole.trim().length > 80) {
+      setProfileError('Keep your name and role under 80 characters.');
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileError('');
+    const result = await saveProfile({ name, job_title: draftRole });
+    setProfileSaving(false);
+    if (!result.ok) {
+      setProfileError(result.message || 'Unable to save your profile.');
+      return;
+    }
+    setEditingProfile(false);
+  };
 
   const week = weekDaysFor(TODAY_ORDINAL);
   const dayStats = week.map((day) => {
@@ -84,10 +161,14 @@ export default function MeScreen() {
   const focusDone = focusBlocks.filter((task) =>
     isDoneStatus(task.status),
   ).length;
-  const trayCleared = TRAY_IDS.every((id) => {
-    const task = tasks.find((item) => item.id === id);
-    return !task || isDoneStatus(task.status);
-  });
+  const trayPending = tasks.filter(
+    (task) =>
+      task.status === 'draft' ||
+      (task.priority === 'urgent' && !isDoneStatus(task.status)),
+  ).length;
+  const overdue = tasks.filter(
+    (task) => !isDoneStatus(task.status) && task.ordinal < TODAY_ORDINAL,
+  ).length;
 
   const goals = [
     {
@@ -100,17 +181,33 @@ export default function MeScreen() {
     {
       key: 'tray',
       title: 'Clear incoming tray before noon',
-      meta: trayCleared ? 'All notes triaged' : 'Decisions still waiting',
-      done: trayCleared,
+      meta: trayPending
+        ? `${trayPending} item${trayPending === 1 ? '' : 's'} waiting`
+        : 'All notes triaged',
+      done: trayPending === 0,
     },
     {
       key: 'overdue',
       title: 'Zero overdue items',
-      meta: 'Resolved at 11:20 AM',
-      done: true,
+      meta: overdue ? `${overdue} overdue` : 'Nothing overdue',
+      done: overdue === 0,
     },
   ];
   const goalsDone = goals.filter((goal) => goal.done).length;
+
+  // Consecutive days with logged focus time, counting back from today.
+  let streak = 0;
+  let streakIndex = dayStats.length - 1;
+  if (dayStats[streakIndex]?.minutes === 0) streakIndex -= 1;
+  while (streakIndex >= 0 && dayStats[streakIndex].minutes > 0) {
+    streak += 1;
+    streakIndex -= 1;
+  }
+
+  const peakTask = todayTasks
+    .filter((task) => task.startLabel && task.startLabel !== 'Anytime')
+    .sort((a, b) => a.start - b.start)[0];
+  const peakLabel = peakTask ? peakTask.startLabel : 'Not set';
 
   const workspaceChips = workspace.workspaces.length
     ? workspace.workspaces.map((item) => ({
@@ -148,6 +245,103 @@ export default function MeScreen() {
     router.replace('/sign-in');
   };
 
+  const exportArchive = async () => {
+    if (exportBusy) return;
+
+    if (session.demo) {
+      router.push('/settings');
+      return;
+    }
+
+    setExportBusy(true);
+    setExportNote('');
+    setExportError('');
+
+    try {
+      await createExport('json');
+      setExportNote('JSON export is ready.');
+    } catch (error) {
+      setExportError(error?.message || 'Unable to create the export.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const scheduleDelete = async () => {
+    if (deletionBusy) return;
+
+    setDeletionBusy(true);
+    setDeletionError('');
+    setDeletionNote('');
+
+    try {
+      const data = await scheduleAccountDeletion();
+      setDeletion(data?.deletion ?? null);
+      setConfirmDelete(false);
+      setDeletionNote(
+        'Deletion scheduled. You can cancel before the 14 days pass.',
+      );
+    } catch (error) {
+      setDeletionError(
+        error?.message || 'Unable to schedule account deletion.',
+      );
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const cancelDelete = async () => {
+    if (deletionBusy) return;
+
+    setDeletionBusy(true);
+    setDeletionError('');
+    setDeletionNote('');
+
+    try {
+      await cancelAccountDeletion();
+      setDeletion(null);
+      setDeletionNote('Account deletion cancelled.');
+    } catch (error) {
+      setDeletionError(error?.message || 'Unable to cancel deletion.');
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const onGovernance = (row) => {
+    if (row.key === 'export') {
+      exportArchive();
+      return;
+    }
+
+    if (row.key === 'deletion') {
+      if (deletion) cancelDelete();
+      else setConfirmDelete(true);
+      return;
+    }
+
+    router.push('/settings');
+  };
+
+  const governanceRows = [
+    ...GOVERNANCE_ROWS,
+    deletion
+      ? {
+          key: 'deletion',
+          title: 'Account Deletion Scheduled',
+          meta: `Tap to cancel · ${new Date(
+            deletion.scheduled_for,
+          ).toLocaleDateString()}`,
+          glyph: '⊗',
+        }
+      : {
+          key: 'deletion',
+          title: 'Delete Account',
+          meta: '14-day grace period',
+          glyph: '⊗',
+        },
+  ];
+
   return (
     <ScreenFade style={styles.root}>
       <ScrollView
@@ -174,11 +368,94 @@ export default function MeScreen() {
           </View>
           <View style={styles.profileCopy}>
             <Text style={styles.profileName}>{displayName}</Text>
-            <Text style={styles.profileRole} numberOfLines={1}>
-              {role}
-            </Text>
+            {role ? (
+              <Text style={styles.profileRole} numberOfLines={1}>
+                {role}
+              </Text>
+            ) : null}
           </View>
+          {!session.demo ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+              onPress={beginProfileEdit}
+              style={({ pressed }) => [
+                styles.profileEditBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.profileEditText}>Edit</Text>
+            </Pressable>
+          ) : null}
         </View>
+
+        {editingProfile ? (
+          <View style={styles.profileEditor}>
+            <Text style={styles.profileEditorTitle}>Your profile</Text>
+            <Text style={styles.profileEditorHint}>
+              Your role is a profile title, not a workspace permission.
+            </Text>
+            <TextInput
+              accessibilityLabel="Your name"
+              value={draftName}
+              onChangeText={(value) => {
+                setDraftName(value);
+                if (profileError) setProfileError('');
+              }}
+              placeholder="Your name"
+              placeholderTextColor={colors.secondary}
+              autoCapitalize="words"
+              maxLength={80}
+              style={styles.profileInput}
+            />
+            <TextInput
+              accessibilityLabel="Your role or title"
+              value={draftRole}
+              onChangeText={(value) => {
+                setDraftRole(value);
+                if (profileError) setProfileError('');
+              }}
+              placeholder="e.g. Product designer"
+              placeholderTextColor={colors.secondary}
+              maxLength={80}
+              style={styles.profileInput}
+            />
+            {profileError ? (
+              <Text style={styles.profileEditorError}>{profileError}</Text>
+            ) : null}
+            <View style={styles.profileEditorActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel profile editing"
+                disabled={profileSaving}
+                onPress={cancelProfileEdit}
+                style={({ pressed }) => [
+                  styles.profileCancelBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.profileCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save profile"
+                accessibilityState={{ busy: profileSaving }}
+                disabled={profileSaving}
+                onPress={submitProfile}
+                style={({ pressed }) => [
+                  styles.profileSaveBtn,
+                  pressed && !profileSaving && styles.pressed,
+                ]}
+              >
+                {profileSaving ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={styles.profileSaveText}>Save profile</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         <ScrollView
           horizontal
@@ -223,16 +500,20 @@ export default function MeScreen() {
           <View style={styles.momentumTop}>
             <View>
               <Text style={styles.momentumKicker}>ACTIVE MOMENTUM</Text>
-              <Text style={styles.momentumValue}>14 Days</Text>
+              <Text style={styles.momentumValue}>
+                {streak} {streak === 1 ? 'Day' : 'Days'}
+              </Text>
             </View>
 
             <View style={styles.unbrokenPill}>
-              <Text style={styles.unbrokenText}>Unbroken</Text>
+              <Text style={styles.unbrokenText}>
+                {streak > 0 ? 'Unbroken' : 'Start today'}
+              </Text>
             </View>
 
             <View style={styles.peakWrap}>
               <Text style={styles.momentumKicker}>PEAK{'\n'}WINDOW</Text>
-              <Text style={styles.peakValue}>09:30 AM</Text>
+              <Text style={styles.peakValue}>{peakLabel}</Text>
             </View>
           </View>
 
@@ -330,9 +611,6 @@ export default function MeScreen() {
                 <Text style={styles.telemetryValueMuted}>/ day avg</Text>
               </Text>
             </View>
-            <View style={styles.deltaPill}>
-              <Text style={styles.deltaText}>↗ +18% vs last wk</Text>
-            </View>
           </View>
 
           <View style={styles.telemetryBars}>
@@ -361,24 +639,17 @@ export default function MeScreen() {
             })}
           </View>
 
-          <View style={styles.telemetryFooter}>
-            <View style={styles.precisionDot} />
-            <Text style={styles.precisionText}>92% Precision Tracking</Text>
-          </View>
-          <View style={styles.biometricPill}>
-            <Text style={styles.biometricText}>Biometric Sync Optimal</Text>
-          </View>
         </View>
 
         <Text style={styles.governanceTitle}>Governance &amp; Data</Text>
 
         <View style={styles.governanceList}>
-          {GOVERNANCE_ROWS.map((row) => (
+          {governanceRows.map((row) => (
             <Pressable
               key={row.key}
               accessibilityRole="button"
               accessibilityLabel={row.title}
-              onPress={() => router.push('/settings')}
+              onPress={() => onGovernance(row)}
               style={({ pressed }) => [
                 styles.governanceRow,
                 pressed && styles.pressed,
@@ -397,6 +668,58 @@ export default function MeScreen() {
             </Pressable>
           ))}
         </View>
+
+        {exportNote ? (
+          <Text style={styles.dataNote}>{exportNote}</Text>
+        ) : null}
+        {exportError ? (
+          <Text style={styles.dataError}>{exportError}</Text>
+        ) : null}
+        {deletionNote ? (
+          <Text style={styles.dataNote}>{deletionNote}</Text>
+        ) : null}
+        {deletionError ? (
+          <Text style={styles.dataError}>{deletionError}</Text>
+        ) : null}
+
+        {confirmDelete && !deletion ? (
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Schedule account deletion?</Text>
+            <Text style={styles.confirmText}>
+              Your profile, tasks and notes are permanently removed after 14
+              days. You can cancel before then.
+            </Text>
+
+            <View style={styles.confirmActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Keep my account"
+                onPress={() => setConfirmDelete(false)}
+                style={({ pressed }) => [
+                  styles.keepBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.keepBtnText}>Keep account</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm account deletion"
+                disabled={deletionBusy}
+                onPress={scheduleDelete}
+                style={({ pressed }) => [
+                  styles.deleteBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.deleteBtnText}>
+                  {deletionBusy ? 'Scheduling…' : 'Schedule deletion'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -499,6 +822,86 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     fontSize: 11,
     marginTop: 1,
+  },
+  profileEditBtn: {
+    minHeight: 32,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileEditText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.primary,
+  },
+  profileEditor: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.md,
+  },
+  profileEditorTitle: {
+    ...type.labelLg,
+    fontSize: 13,
+    color: colors.onSurface,
+  },
+  profileEditorHint: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: colors.secondary,
+    marginBottom: spacing.xs,
+  },
+  profileInput: {
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...type.bodyMd,
+    color: colors.onSurface,
+  },
+  profileEditorError: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
+  profileEditorActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  profileCancelBtn: {
+    minHeight: 38,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileCancelText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
+  },
+  profileSaveBtn: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileSaveText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onPrimaryFixed,
   },
   chips: {
     gap: spacing.sm,
@@ -863,6 +1266,70 @@ const styles = StyleSheet.create({
   chevron: {
     fontSize: 16,
     color: colors.secondary,
+  },
+  dataNote: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: colors.emerald,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  dataError: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: '#ba1a1a',
+    marginTop: -spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  confirmCard: {
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: '#fff5f4',
+    borderWidth: 1,
+    borderColor: '#f3d6d3',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  confirmTitle: {
+    ...type.labelLg,
+    fontSize: 12,
+  },
+  confirmText: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: colors.secondary,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  keepBtn: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+  },
+  keepBtnText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.onSurface,
+  },
+  deleteBtn: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ba1a1a',
+  },
+  deleteBtnText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.white,
   },
   preferencesBtn: {
     alignItems: 'center',

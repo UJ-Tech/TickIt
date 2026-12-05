@@ -1,6 +1,12 @@
 const { AppError } = require('../middleware/errorHandler');
 
-const ALLOWED_PROFILE_FIELDS = new Set(['name', 'avatar_url', 'time_zone', 'locale']);
+const ALLOWED_PROFILE_FIELDS = new Set([
+  'name',
+  'job_title',
+  'avatar_url',
+  'time_zone',
+  'locale',
+]);
 const ALLOWED_PREFERENCES_FIELDS = new Set([
   'theme',
   'push_enabled',
@@ -41,6 +47,20 @@ function validateProfilePatch(body) {
       throw new AppError(422, 'validation_failed', 'name must be a string of at most 80 characters or null.');
     }
     updates.name = body.name === null ? null : body.name.trim();
+  }
+
+  if (body.job_title !== undefined) {
+    if (
+      body.job_title !== null &&
+      (typeof body.job_title !== 'string' || body.job_title.length > 80)
+    ) {
+      throw new AppError(
+        422,
+        'validation_failed',
+        'job_title must be a string of at most 80 characters or null.',
+      );
+    }
+    updates.job_title = body.job_title === null ? null : body.job_title.trim() || null;
   }
 
   if (body.avatar_url !== undefined) {

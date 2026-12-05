@@ -51,6 +51,10 @@ function loadConfig(envSource = process.env) {
     supabaseUrl: supabaseUrl.origin,
     supabasePublishableKey: String(envSource.SUPABASE_PUBLISHABLE_KEY).trim(),
     passwordResetRedirectUrls: parseCsvList(envSource.PASSWORD_RESET_REDIRECT_URLS, []),
+    emailProvider: envSource.EMAIL_PROVIDER || (envSource.RESEND_API_KEY ? 'resend' : 'log'),
+    emailApiKey: envSource.RESEND_API_KEY || envSource.EMAIL_API_KEY || '',
+    emailFrom: envSource.EMAIL_FROM || 'Tickit <no-reply@tickit.app>',
+    appDeepLinkBase: envSource.APP_DEEP_LINK_BASE || 'com.tickit.app://',
   });
 }
 

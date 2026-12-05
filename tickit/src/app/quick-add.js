@@ -30,6 +30,12 @@ const PRIORITIES = [
   { key: 'urgent', label: 'Urgent' },
 ];
 
+const KINDS = [
+  { key: 'focus', label: 'Task / Focus' },
+  { key: 'meeting', label: 'Meeting' },
+  { key: 'deadline', label: 'Deadline' },
+];
+
 export default function QuickAddScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -42,27 +48,50 @@ export default function QuickAddScreen() {
   const [day, setDay] = useState(DAY_OPTIONS[0]);
   const [duration, setDuration] = useState(30);
   const [priority, setPriority] = useState('normal');
+  const [kind, setKind] = useState('focus');
+  const [meetingUrl, setMeetingUrl] = useState('');
+  const [location, setLocation] = useState('');
+  const [deliverable, setDeliverable] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-  const canSave = title.trim().length > 0;
+  const canSave = title.trim().length > 0 && !saving;
 
   const close = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/today');
   };
 
-  const save = () => {
+  const save = async () => {
     if (!canSave) return;
 
-    addTask({
-      title,
-      description: notes,
-      ordinal: day.ordinal,
-      deepMinutes: duration,
-      priority,
-      workspace: workspaceName,
-    });
+    setSaving(true);
+    setSaveError('');
 
-    close();
+    const metadata = {};
+    if (kind === 'meeting') {
+      if (meetingUrl.trim()) metadata.meeting_url = meetingUrl.trim();
+      if (location.trim()) metadata.location = location.trim();
+    } else if (kind === 'deadline') {
+      if (deliverable.trim()) metadata.deliverable = deliverable.trim();
+    }
+
+    try {
+      await addTask({
+        title,
+        description: notes,
+        ordinal: day.ordinal,
+        deepMinutes: duration,
+        priority,
+        kind,
+        metadata,
+        workspace: workspaceName,
+      });
+      close();
+    } catch (error) {
+      setSaveError(error?.message || 'Unable to add this task. Please try again.');
+      setSaving(false);
+    }
   };
 
   return (
@@ -77,7 +106,7 @@ export default function QuickAddScreen() {
             styles.content,
             {
               paddingTop: insets.top + 14,
-              paddingBottom: insets.bottom + spacing.xxl,
+              paddingBottom: insets.bottom + 112,
             },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -104,7 +133,7 @@ export default function QuickAddScreen() {
             <SyncPill state={syncState} onRetry={retrySync} />
           </View>
 
-          <View style={styles.field}>
+          <View style={styles.titleCard}>
             <Text style={styles.label}>WHAT NEEDS DOING?</Text>
             <TextInput
               accessibilityLabel="Task title"
@@ -117,7 +146,81 @@ export default function QuickAddScreen() {
               returnKeyType="done"
               onSubmitEditing={save}
             />
+            <Text style={styles.titleHint}>
+              Start with a clear outcome. You can add the details below.
+            </Text>
           </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>TYPE</Text>
+            <View style={styles.chipRow}>
+              {KINDS.map((option) => {
+                const active = option.key === kind;
+                return (
+                  <Pressable
+                    key={option.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setKind(option.key)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        active && styles.chipTextActive,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {kind === 'meeting' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>MEETING LINK &amp; LOCATION</Text>
+              <TextInput
+                accessibilityLabel="Meeting link"
+                value={meetingUrl}
+                onChangeText={setMeetingUrl}
+                placeholder="https://meet.google.com/..."
+                placeholderTextColor={colors.secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={styles.titleInput}
+              />
+              <TextInput
+                accessibilityLabel="Meeting location"
+                value={location}
+                onChangeText={setLocation}
+                placeholder="Room or call note (optional)"
+                placeholderTextColor={colors.secondary}
+                style={[styles.titleInput, { marginTop: spacing.xs }]}
+              />
+            </View>
+          ) : null}
+
+          {kind === 'deadline' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>DELIVERABLE</Text>
+              <TextInput
+                accessibilityLabel="Deadline deliverable"
+                value={deliverable}
+                onChangeText={setDeliverable}
+                placeholder="What must be shipped or approved?"
+                placeholderTextColor={colors.secondary}
+                style={styles.titleInput}
+              />
+            </View>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={styles.label}>WHEN</Text>
@@ -236,11 +339,30 @@ export default function QuickAddScreen() {
               {workspaceName}
             </Text>
           </View>
+          {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
+        </ScrollView>
 
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <View style={styles.footerCopy}>
+            <View style={styles.footerStatusRow}>
+              <View style={styles.footerDot} />
+              <Text style={styles.footerTitle} numberOfLines={1}>
+                {workspaceName}
+              </Text>
+            </View>
+            <Text style={styles.footerHint}>
+              Saved locally first, then synced.
+            </Text>
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add task"
-            accessibilityState={{ disabled: !canSave }}
+            accessibilityState={{ disabled: !canSave, busy: saving }}
             disabled={!canSave}
             onPress={save}
             style={({ pressed }) => [
@@ -249,13 +371,9 @@ export default function QuickAddScreen() {
               pressed && canSave && styles.btnPressed,
             ]}
           >
-            <Text style={styles.addText}>Add Task</Text>
+            <Text style={styles.addText}>{saving ? 'Adding…' : 'Add task'}</Text>
           </Pressable>
-
-          <Text style={styles.offlineNote}>
-            Saved locally first, then synced when the workspace is online.
-          </Text>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </ScreenFade>
   );
@@ -311,6 +429,14 @@ const styles = StyleSheet.create({
   field: {
     gap: spacing.sm,
   },
+  titleCard: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
   label: {
     ...type.labelSm,
     fontSize: 9,
@@ -323,11 +449,17 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
-    borderRadius: radii.xl,
+    minHeight: 58,
+    borderRadius: radii.lg,
     backgroundColor: colors.surfaceContainerLowest,
     borderWidth: 1,
     borderColor: colors.outlineSofter,
     ...shadows.chip,
+  },
+  titleHint: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: colors.secondary,
   },
   notesInput: {
     ...type.bodySm,
@@ -348,8 +480,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
+    minHeight: 40,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    justifyContent: 'center',
+    paddingVertical: 8,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceContainerLowest,
     borderWidth: 1,
@@ -388,9 +522,59 @@ const styles = StyleSheet.create({
     color: colors.onPrimaryContainer,
     flex: 1,
   },
+  saveError: {
+    ...type.bodySm,
+    fontSize: 11,
+    color: '#ba1a1a',
+    textAlign: 'center',
+  },
+  footer: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    left: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.outlineSofter,
+  },
+  footerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  footerStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  footerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.tertiary,
+  },
+  footerTitle: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
+    flex: 1,
+  },
+  footerHint: {
+    ...type.bodySm,
+    fontSize: 9,
+    color: colors.secondary,
+  },
   addBtn: {
     alignItems: 'center',
-    paddingVertical: 15,
+    justifyContent: 'center',
+    minWidth: 108,
+    minHeight: 46,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
     ...shadows.accent,
@@ -404,12 +588,6 @@ const styles = StyleSheet.create({
     ...type.labelLg,
     fontSize: 13,
     color: colors.onPrimaryFixed,
-  },
-  offlineNote: {
-    ...type.bodySm,
-    fontSize: 9.5,
-    textAlign: 'center',
-    color: colors.secondary,
   },
   pressed: {
     opacity: 0.7,

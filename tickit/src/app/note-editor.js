@@ -14,10 +14,23 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { createNote, fetchNote, updateNote } from '../api/client';
+import {
+  createApproval,
+  createChecklistItem,
+  createNote,
+  decideApproval,
+  fetchApprovals,
+  fetchChecklists,
+  fetchNote,
+  updateChecklistItem,
+  updateNote,
+} from '../api/client';
 import { ScreenFade } from '../components/warm';
 import { enqueueSyncOperation } from '../store/sync';
+import { addTask } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
+import { pickDocument } from '../utils/documentPicker';
+import { uploadWorkspaceFile } from '../utils/fileUpload';
 import { uuidv4 } from '../utils/ids';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
@@ -42,6 +55,13 @@ export default function NoteEditorScreen() {
   const [saved, setSaved] = useState(false);
   const [queued, setQueued] = useState(false);
   const [version, setVersion] = useState(undefined);
+  const [attaching, setAttaching] = useState(false);
+  const [attachedFile, setAttachedFile] = useState('');
+  const [attachError, setAttachError] = useState('');
+  const [checklist, setChecklist] = useState([]);
+  const [newCheckLabel, setNewCheckLabel] = useState('');
+  const [approval, setApproval] = useState(null);
+  const [workflowMsg, setWorkflowMsg] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -63,6 +83,22 @@ export default function NoteEditorScreen() {
         if (active) setLoading(false);
       });
 
+    fetchChecklists(workspace.id, requestedId)
+      .then((data) => {
+        if (active) setChecklist(data?.items || []);
+      })
+      .catch(() => {});
+
+    fetchApprovals(workspace.id)
+      .then((data) => {
+        if (!active) return;
+        const match = (data?.approvals || []).find(
+          (item) => item.target_type === 'note' && item.target_id === requestedId,
+        );
+        if (match) setApproval(match);
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
@@ -74,6 +110,110 @@ export default function NoteEditorScreen() {
   function close() {
     if (router.canGoBack()) router.back();
     else router.replace('/boards');
+  }
+
+  async function attachFile() {
+    if (!workspace.id || !noteId || attaching) return;
+
+    setAttaching(true);
+    setAttachError('');
+    setAttachedFile('');
+
+    const picked = await pickDocument();
+
+    if (picked.cancelled) {
+      setAttaching(false);
+      return;
+    }
+
+    if (picked.error) {
+      setAttachError(picked.error);
+      setAttaching(false);
+      return;
+    }
+
+    try {
+      const data = await uploadWorkspaceFile(workspace.id, picked.asset, {
+        note_id: noteId,
+      });
+
+      setAttachedFile(data?.file?.file_name || picked.asset.file_name);
+    } catch (fileError) {
+      setAttachError(fileError?.message || 'Unable to attach the file.');
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  async function addCheckItem() {
+    const label = newCheckLabel.trim();
+    if (!workspace.id || !noteId || !label) return;
+    setNewCheckLabel('');
+    try {
+      const data = await createChecklistItem(workspace.id, noteId, {
+        label,
+        position: checklist.length,
+      });
+      if (data?.item) setChecklist((prev) => [...prev, data.item]);
+    } catch (err) {
+      setError(err?.message || 'Unable to add checklist item.');
+    }
+  }
+
+  async function toggleCheckItem(item) {
+    if (!workspace.id || !noteId) return;
+    const next = !item.checked;
+    setChecklist((prev) =>
+      prev.map((row) => (row.id === item.id ? { ...row, checked: next } : row)),
+    );
+    try {
+      await updateChecklistItem(workspace.id, noteId, item.id, {
+        checked: next,
+      });
+    } catch {
+      setChecklist((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, checked: item.checked } : row,
+        ),
+      );
+    }
+  }
+
+  async function handleConvertToTask() {
+    if (!title.trim()) return;
+    await addTask({
+      title: title.trim(),
+      description: content.trim() || 'Converted from Note Editor.',
+      kind: 'focus',
+    });
+    setWorkflowMsg('Converted to a task in Today.');
+  }
+
+  async function handleSendForReview() {
+    if (!workspace.id || !noteId) return;
+    try {
+      const data = await createApproval(workspace.id, {
+        target_type: 'note',
+        target_id: noteId,
+      });
+      if (data?.approval) setApproval(data.approval);
+      setWorkflowMsg('Sent for review.');
+    } catch (err) {
+      setError(err?.message || 'Unable to send for review.');
+    }
+  }
+
+  async function handleApproveNote() {
+    if (!workspace.id || !approval?.id) return;
+    try {
+      const data = await decideApproval(workspace.id, approval.id, {
+        status: 'approved',
+      });
+      if (data?.approval) setApproval(data.approval);
+      setWorkflowMsg('Approved — connected rules can run.');
+    } catch (err) {
+      setError(err?.message || 'Unable to approve note.');
+    }
   }
 
   async function save() {
@@ -233,6 +373,112 @@ export default function NoteEditorScreen() {
               </View>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
+
+              <View style={styles.attachCard}>
+                <View style={styles.attachCopy}>
+                  <Text style={styles.attachTitle}>Attachments</Text>
+                  <Text style={styles.attachMeta}>
+                    {!noteId
+                      ? 'Save the note first, then attach a file.'
+                      : attachedFile
+                        ? `Attached ${attachedFile}`
+                        : 'Attach a document to this note.'}
+                  </Text>
+                </View>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach a file to this note"
+                  accessibilityState={{ disabled: !noteId || attaching }}
+                  disabled={!noteId || attaching}
+                  onPress={attachFile}
+                  style={({ pressed }) => [
+                    styles.attachBtn,
+                    (!noteId || attaching) && styles.attachBtnDisabled,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {attaching ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="attach"
+                        size={14}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.attachBtnText}>Attach</Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+
+              {attachError ? (
+                <Text style={styles.error}>{attachError}</Text>
+              ) : null}
+
+              {noteId ? (
+                <View style={styles.attachCard}>
+                  <View style={styles.checklistWrap}>
+                    <Text style={styles.attachTitle}>Checklist</Text>
+                    {checklist.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: Boolean(item.checked) }}
+                        onPress={() => toggleCheckItem(item)}
+                        style={styles.checkRow}
+                      >
+                        <Ionicons
+                          name={item.checked ? 'checkbox' : 'square-outline'}
+                          size={18}
+                          color={item.checked ? colors.tertiary : colors.secondary}
+                        />
+                        <Text
+                          style={[
+                            styles.checkLabel,
+                            item.checked && styles.checkLabelDone,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                    <View style={styles.checkInputRow}>
+                      <TextInput
+                        value={newCheckLabel}
+                        onChangeText={setNewCheckLabel}
+                        placeholder="Add checklist item..."
+                        placeholderTextColor={colors.secondary}
+                        onSubmitEditing={addCheckItem}
+                        style={styles.checkInput}
+                      />
+                      <Pressable onPress={addCheckItem} style={styles.attachBtn}>
+                        <Text style={styles.attachBtnText}>Add</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+
+              <View style={styles.workflowRow}>
+                <Pressable onPress={handleConvertToTask} style={styles.attachBtn}>
+                  <Text style={styles.attachBtnText}>Convert to task</Text>
+                </Pressable>
+                {noteId && !approval ? (
+                  <Pressable onPress={handleSendForReview} style={styles.attachBtn}>
+                    <Text style={styles.attachBtnText}>Send for review</Text>
+                  </Pressable>
+                ) : null}
+                {approval?.status === 'pending' ? (
+                  <Pressable onPress={handleApproveNote} style={styles.attachBtn}>
+                    <Text style={styles.attachBtnText}>Approve note</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {workflowMsg ? (
+                <Text style={styles.metaText}>{workflowMsg}</Text>
+              ) : null}
 
               <Pressable
                 accessibilityRole="button"
@@ -404,6 +650,45 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     color: '#ba1a1a',
   },
+  attachCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  attachCopy: {
+    flex: 1,
+  },
+  attachTitle: {
+    ...type.labelLg,
+    fontSize: 12,
+  },
+  attachMeta: {
+    ...type.bodySm,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  attachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minWidth: 84,
+    height: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+  },
+  attachBtnDisabled: {
+    opacity: 0.45,
+  },
+  attachBtnText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: colors.primary,
+  },
   saveBtn: {
     height: 48,
     borderRadius: radii.pill,
@@ -455,5 +740,45 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.68,
+  },
+  checklistWrap: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: 4,
+  },
+  checkLabel: {
+    ...type.bodySm,
+    color: colors.onSurface,
+    flex: 1,
+  },
+  checkLabelDone: {
+    textDecorationLine: 'line-through',
+    color: colors.secondary,
+  },
+  checkInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  checkInput: {
+    flex: 1,
+    ...type.bodySm,
+    color: colors.onSurface,
+    backgroundColor: colors.surfaceContainer,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  workflowRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
   },
 });

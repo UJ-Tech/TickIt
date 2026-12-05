@@ -6,7 +6,6 @@ import {
   signIn as signInRequest,
   signOut as signOutRequest,
   signUp as signUpRequest,
-  updateProfile,
 } from '../api/client';
 import {
   clearStoredSession,
@@ -14,11 +13,15 @@ import {
   setAccessToken,
   writeStoredSession,
 } from '../api/session';
+import { getOAuthRedirectUri } from '../utils/oauthRedirect';
+import { parseOAuthTokens } from '../utils/oauthCallback';
 import { resetFocus } from './focus';
-import { resetPreferences } from './preferences';
+import { hydratePreferences, resetPreferences } from './preferences';
+import { hydrateProfile, resetProfile } from './profile';
+import { registerPushDevice, resetPushRegistration } from './push';
 import { resetSync } from './sync';
-import { resetTasks } from './tasks';
-import { resetWorkspace } from './workspace';
+import { hydrateTasks, resetTasks } from './tasks';
+import { hydrateWorkspaces, resetWorkspace } from './workspace';
 
 /**
  * Auth session store.
@@ -36,6 +39,14 @@ const SIGNED_OUT = {
 
 let state = { ...SIGNED_OUT, status: 'loading' };
 const listeners = new Set();
+
+/**
+ * Bumped whenever an interactive sign-in or sign-out happens. Restoring a
+ * stored session is asynchronous, so without this a slow (or expired) restore
+ * can finish after a completed Google round trip and wipe the fresh session —
+ * which looks like the app bouncing straight back to sign-in.
+ */
+let authEpoch = 0;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -68,8 +79,10 @@ function resetLocalState() {
   resetWorkspace();
   resetTasks();
   resetPreferences();
+  resetProfile();
   resetSync();
   resetFocus();
+  resetPushRegistration();
 }
 
 function sessionFromResponse(data) {
@@ -86,7 +99,11 @@ function sessionFromResponse(data) {
 
 /** Restore a persisted session on app start. */
 export async function restoreSession() {
+  const epoch = authEpoch;
   const stored = await readStoredSession();
+
+  // A sign-in completed while storage was being read; its session wins.
+  if (epoch !== authEpoch) return getSessionSnapshot();
 
   if (!stored?.accessToken) {
     setState({ ...SIGNED_OUT });
@@ -97,6 +114,7 @@ export async function restoreSession() {
     if (stored.refreshToken) {
       try {
         const data = await refreshSession(stored.refreshToken);
+        if (epoch !== authEpoch) return getSessionSnapshot();
         const refreshed = sessionFromResponse(data);
 
         if (refreshed) {
@@ -114,6 +132,7 @@ export async function restoreSession() {
       }
     }
 
+    if (epoch !== authEpoch) return getSessionSnapshot();
     await clearStoredSession();
     setState({ ...SIGNED_OUT });
     return getSessionSnapshot();
@@ -130,6 +149,7 @@ export async function restoreSession() {
   // Confirm the token server-side without blocking the UI on failure.
   fetchCurrentUser()
     .then((data) => {
+      if (epoch !== authEpoch) return;
       if (data?.user) setState({ user: data.user });
     })
     .catch(() => {});
@@ -138,6 +158,7 @@ export async function restoreSession() {
 }
 
 export async function signIn({ email, password }) {
+  authEpoch += 1;
   setState({ status: 'authenticating', error: null });
 
   try {
@@ -156,6 +177,12 @@ export async function signIn({ email, password }) {
       error: null,
     });
 
+    hydrateProfile()
+      .catch(() => {})
+      .finally(() => hydratePreferences()
+      .catch(() => {})
+      .finally(() => registerPushDevice(getSessionSnapshot())));
+
     return { ok: true };
   } catch (error) {
     const message = error?.message || 'Unable to sign in.';
@@ -164,11 +191,85 @@ export async function signIn({ email, password }) {
   }
 }
 
-export async function signUp({ email, password, fullName }) {
+export async function completeOAuthSession({ accessToken, refreshToken, expiresIn }) {
+  authEpoch += 1;
   setState({ status: 'authenticating', error: null });
 
   try {
-    const data = await signUpRequest({ email, password });
+    const expiresAt = expiresIn ? Math.floor(Date.now() / 1000) + Number(expiresIn) : null;
+    setAccessToken(accessToken);
+    const data = await fetchCurrentUser();
+    const user = data?.user ?? null;
+
+    await writeStoredSession({
+      accessToken,
+      refreshToken: refreshToken || null,
+      expiresAt,
+      user,
+    });
+
+    setState({
+      status: 'authenticated',
+      user,
+      demo: false,
+      error: null,
+    });
+
+    hydrateProfile()
+      .catch(() => {})
+      .finally(() => hydratePreferences()
+      .catch(() => {})
+      .finally(() => registerPushDevice(getSessionSnapshot())));
+
+    return { ok: true };
+  } catch (error) {
+    const message = error?.message || 'Unable to complete Google sign-in.';
+    await clearStoredSession();
+    setState({ ...SIGNED_OUT, error: message });
+    return { ok: false, message };
+  }
+}
+
+/**
+ * Finish Google sign-in from a Supabase callback URL, then load the account's
+ * personal space and tasks. Returns `{ ok, message }` rather than throwing so
+ * every entry point (web redirect, deep link, in-app auth session) can show
+ * the same error.
+ */
+export async function completeOAuthCallback(callbackUrl, searchParams) {
+  const { accessToken, refreshToken, expiresIn, errorDesc } = parseOAuthTokens(
+    callbackUrl,
+    searchParams,
+  );
+
+  if (errorDesc) {
+    setState({ ...SIGNED_OUT, error: errorDesc });
+    return { ok: false, message: errorDesc };
+  }
+
+  if (!accessToken) {
+    const message =
+      `Google sign-in came back without a session. Add ${getOAuthRedirectUri()} ` +
+      'to Supabase → Authentication → URL Configuration → Redirect URLs.';
+    setState({ ...SIGNED_OUT, error: message });
+    return { ok: false, message };
+  }
+
+  const result = await completeOAuthSession({ accessToken, refreshToken, expiresIn });
+  if (!result.ok) return result;
+
+  await hydrateWorkspaces({ force: true });
+  await hydrateTasks({ force: true });
+
+  return { ok: true };
+}
+
+export async function signUp({ email, password, fullName }) {
+  authEpoch += 1;
+  setState({ status: 'authenticating', error: null });
+
+  try {
+    const data = await signUpRequest({ email, password, name: fullName?.trim() });
     const session = sessionFromResponse(data);
 
     if (!session) {
@@ -181,16 +282,9 @@ export async function signUp({ email, password, fullName }) {
       return { ok: true, requiresEmailVerification: true };
     }
 
+    // The display name is sent to Supabase at creation, so the API response
+    // already carries it (and the profile row is created from it).
     await writeStoredSession(session);
-
-    // The auth user only carries email; the display name lives on the profile.
-    if (fullName?.trim()) {
-      try {
-        await updateProfile({ name: fullName.trim() });
-      } catch {
-        // A missing display name should not block a successful sign-up.
-      }
-    }
 
     setState({
       status: 'authenticated',
@@ -198,6 +292,12 @@ export async function signUp({ email, password, fullName }) {
       demo: false,
       error: null,
     });
+
+    hydrateProfile()
+      .catch(() => {})
+      .finally(() => hydratePreferences()
+      .catch(() => {})
+      .finally(() => registerPushDevice(getSessionSnapshot())));
 
     return { ok: true, requiresEmailVerification: false };
   } catch (error) {
@@ -209,6 +309,7 @@ export async function signUp({ email, password, fullName }) {
 
 /** Explore the seeded app data without a backend account. */
 export async function startDemoSession() {
+  authEpoch += 1;
   await clearStoredSession();
   resetLocalState();
   setState({
@@ -220,6 +321,8 @@ export async function startDemoSession() {
 }
 
 export async function signOut() {
+  authEpoch += 1;
+
   if (state.status === 'authenticated' && !state.demo) {
     try {
       await signOutRequest();

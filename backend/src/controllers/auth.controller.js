@@ -4,6 +4,7 @@ const {
   validateRefresh,
   validateForgotPassword,
   validateResetPassword,
+  validateChangePassword,
 } = require('../validators/auth.validator');
 
 function createAuthController(authService, config) {
@@ -46,6 +47,25 @@ function createAuthController(authService, config) {
     res.status(200).json(result);
   }
 
+  async function changePassword(req, res) {
+    const payload = validateChangePassword(req.body);
+    const result = await authService.changePassword(req.supabase, {
+      email: req.user?.email,
+      ...payload,
+    });
+    res.status(200).json(result);
+  }
+
+  async function oauthUrl(req, res) {
+    const redirectTo = typeof req.query?.redirectTo === 'string' ? req.query.redirectTo.trim() : '';
+    const params = new URLSearchParams({ provider: 'google' });
+    if (redirectTo) {
+      params.set('redirect_to', redirectTo);
+    }
+    const url = `${config.supabaseUrl}/auth/v1/authorize?${params.toString()}`;
+    res.status(200).json({ url });
+  }
+
   return {
     signup,
     login,
@@ -54,6 +74,8 @@ function createAuthController(authService, config) {
     me,
     forgotPassword,
     resetPassword,
+    changePassword,
+    oauthUrl,
   };
 }
 

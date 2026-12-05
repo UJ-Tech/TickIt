@@ -8,22 +8,29 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { fetchGoogleOAuthUrl } from '../api/client';
 import { Button, TextField } from '../components/ui';
-import { signIn, startDemoSession } from '../store/session';
+import { completeOAuthCallback, signIn } from '../store/session';
 import { hydrateTasks } from '../store/tasks';
 import { ensurePersonalWorkspace, hydrateWorkspaces } from '../store/workspace';
 import { colors, radius, spacing, typography } from '../theme';
+import { getOAuthRedirectUri } from '../utils/oauthRedirect';
 
 export default function SignInScreen() {
   const router = useRouter();
+  // `/reset-password` sends the account's email and a success notice back here.
+  const params = useLocalSearchParams();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(
+    typeof params.email === 'string' ? params.email : '',
+  );
   const [password, setPassword] = useState('');
-  const [rememberDevice, setRememberDevice] = useState(true);
   const [errors, setErrors] = useState({});
+  const notice = typeof params.notice === 'string' ? params.notice : '';
 
   function handleBack() {
     if (router.canGoBack()) {
@@ -33,10 +40,42 @@ export default function SignInScreen() {
     }
   }
 
-  async function handleUseDemo() {
-    await startDemoSession();
-    await hydrateTasks({ force: true });
+  async function finishGoogleSignIn(callbackUrl) {
+    const result = await completeOAuthCallback(callbackUrl);
+    if (!result.ok) {
+      setErrors({ form: result.message });
+      return;
+    }
+
     router.replace('/today');
+  }
+
+  async function handleGoogleSignIn() {
+    setErrors({});
+    try {
+      const redirectTo = getOAuthRedirectUri();
+      const { url } = await fetchGoogleOAuthUrl(redirectTo);
+
+      if (Platform.OS === 'web' && globalThis.location?.assign) {
+        globalThis.location.assign(url);
+        return;
+      }
+
+      // Expo Go and native builds: keep the browser in an auth session so the
+      // redirect comes back to us as data instead of relying on a deep link.
+      const session = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+      if (session.type === 'success' && session.url) {
+        await finishGoogleSignIn(session.url);
+      } else if (session.type === 'dismiss') {
+        setErrors({
+          form:
+            'Google sign-in closed before returning to the app. Make sure ' +
+            `${redirectTo} is allowed in Supabase → Authentication → URL Configuration.`,
+        });
+      }
+    } catch (error) {
+      setErrors({ form: error?.message || 'Unable to start Google sign-in.' });
+    }
   }
 
   async function handleSignIn() {
@@ -109,21 +148,10 @@ export default function SignInScreen() {
             <Button
               label="Continue with Google"
               variant="secondary"
-              disabled
+              onPress={handleGoogleSignIn}
               leftIcon={<Ionicons name="logo-google" size={18} color={colors.text} />}
             />
-            <Button
-              label="Continue with Apple"
-              variant="dark"
-              disabled
-              leftIcon={<Ionicons name="logo-apple" size={20} color={colors.textOnDark} />}
-            />
           </View>
-
-          <Text style={styles.socialNote}>
-            Google and Apple sign-in are not connected yet. Use email below or
-            the demo account.
-          </Text>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
@@ -152,7 +180,7 @@ export default function SignInScreen() {
             <TextField
               label="Password"
               rightLabel="Forgot?"
-              onRightPress={() => console.log('Forgot password — placeholder')}
+              onRightPress={() => router.push('/forgot-password')}
               icon="lock-closed-outline"
               placeholder="••••••••••••"
               secureTextEntry
@@ -164,38 +192,9 @@ export default function SignInScreen() {
               }}
             />
 
-            {/* Demo sample account */}
-            <Pressable
-              onPress={handleUseDemo}
-              accessibilityRole="button"
-              accessibilityLabel="Explore without an account"
-              style={({ pressed }) => [
-                styles.demoRow,
-                pressed && styles.demoPressed,
-              ]}
-            >
-              <View style={styles.demoDot} />
-              <View style={styles.demoCopy}>
-                <Text style={styles.demoLabel}>Use demo account</Text>
-                <Text style={styles.demoValue}>Local sample data</Text>
-              </View>
-              <Text style={styles.demoAction}>Start</Text>
-            </Pressable>
-
-            {/* Remember checkbox */}
-            <Pressable
-              style={styles.checkboxRow}
-              onPress={() => setRememberDevice(!rememberDevice)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: rememberDevice }}
-            >
-              <View style={[styles.checkbox, rememberDevice && styles.checkboxChecked]}>
-                {rememberDevice ? (
-                  <Ionicons name="checkmark" size={14} color={colors.dark} />
-                ) : null}
-              </View>
-              <Text style={styles.checkboxLabel}>Remember this device for 30 days</Text>
-            </Pressable>
+            {notice ? (
+              <Text style={styles.formNotice}>{notice}</Text>
+            ) : null}
 
             {errors.form ? (
               <Text style={styles.formError}>{errors.form}</Text>
@@ -208,24 +207,6 @@ export default function SignInScreen() {
               onPress={handleSignIn}
               style={styles.submitButton}
             />
-          </View>
-
-          {/* Social Proof Card */}
-          <View style={styles.proofCard}>
-            <View style={styles.avatarRow}>
-              <View style={[styles.avatar, { backgroundColor: colors.orange }]} />
-              <View style={[styles.avatar, styles.avatarOverlap, { backgroundColor: colors.primaryLight }]} />
-              <View style={[styles.avatar, styles.avatarOverlap, { backgroundColor: colors.success }]} />
-              <View style={[styles.avatarCount, styles.avatarOverlap]}>
-                <Text style={styles.avatarCountText}>+8k</Text>
-              </View>
-            </View>
-            <View style={styles.proofText}>
-              <Text style={styles.proofTitle}>Active Teams & Solopreneurs</Text>
-              <Text style={styles.proofSubtitle} numberOfLines={1}>
-                Over 1.4M pomodoros logged this week
-              </Text>
-            </View>
           </View>
 
           {/* Footer */}
@@ -264,6 +245,11 @@ const styles = StyleSheet.create({
   formError: {
     ...typography.bodySm,
     color: '#ba1a1a',
+    marginBottom: spacing.sm,
+  },
+  formNotice: {
+    ...typography.bodySm,
+    color: colors.success,
     marginBottom: spacing.sm,
   },
   safe: {

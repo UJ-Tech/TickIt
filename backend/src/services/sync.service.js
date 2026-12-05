@@ -9,7 +9,7 @@ const TABLE_BY_ENTITY = {
 };
 
 const WRITABLE_FIELDS = {
-  task: ['title', 'description', 'status', 'priority', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to'],
+  task: ['title', 'description', 'status', 'priority', 'kind', 'duration_minutes', 'metadata', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to'],
   note: ['title', 'content'],
   board: ['title', 'description', 'kind'],
   note_checklist: ['note_id', 'label', 'checked', 'position', 'linked_task_id'],

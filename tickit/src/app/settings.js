@@ -1,8 +1,22 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  cancelAccountDeletion,
+  createExport,
+  fetchAccountDeletion,
+  scheduleAccountDeletion,
+} from '../api/client';
 import { ScreenFade, SyncPill } from '../components/warm';
 import {
   hydratePreferences,
@@ -45,18 +59,102 @@ export default function SettingsScreen() {
   const workspace = useWorkspace();
   const preferences = usePreferences();
   const [signingOut, setSigningOut] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(null);
+  const [exportMessage, setExportMessage] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [deletion, setDeletion] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletionMessage, setDeletionMessage] = useState('');
+  const [deletionError, setDeletionError] = useState('');
 
   useEffect(() => {
     hydratePreferences();
   }, []);
 
-  const email = session.user?.email || 'demo@tickit.app';
+  useEffect(() => {
+    if (session.demo || session.status !== 'authenticated') return undefined;
+
+    let active = true;
+
+    fetchAccountDeletion()
+      .then((data) => {
+        if (active) setDeletion(data?.deletion ?? null);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [session.demo, session.status]);
+
+  const email = session.user?.email || 'Not signed in';
 
   const logOut = async () => {
     setSigningOut(true);
     await signOut();
     router.replace('/sign-in');
   };
+
+  async function runExport(format) {
+    if (session.demo || exporting) return;
+
+    setExporting(format);
+    setExportMessage('');
+    setExportError('');
+
+    try {
+      await createExport(format);
+      setExportMessage(`${format.toUpperCase()} export is ready.`);
+      setExportOpen(false);
+    } catch (error) {
+      setExportError(error?.message || 'Unable to create the export.');
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  async function scheduleDelete() {
+    if (deleting) return;
+
+    setDeleting(true);
+    setDeletionError('');
+    setDeletionMessage('');
+
+    try {
+      const data = await scheduleAccountDeletion();
+      setDeletion(data?.deletion ?? null);
+      setConfirmDelete(false);
+      setDeletionMessage(
+        'Deletion scheduled. You can cancel any time before the 14 days pass.',
+      );
+    } catch (error) {
+      setDeletionError(
+        error?.message || 'Unable to schedule account deletion.',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function cancelDelete() {
+    if (deleting) return;
+
+    setDeleting(true);
+    setDeletionError('');
+    setDeletionMessage('');
+
+    try {
+      await cancelAccountDeletion();
+      setDeletion(null);
+      setDeletionMessage('Account deletion cancelled.');
+    } catch (error) {
+      setDeletionError(error?.message || 'Unable to cancel deletion.');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <ScreenFade style={styles.root}>
@@ -184,13 +282,183 @@ export default function SettingsScreen() {
             <Text style={styles.chevron}>›</Text>
           </Pressable>
 
-          <View style={styles.row}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Export personal archive"
+            accessibilityState={{ expanded: exportOpen, disabled: session.demo }}
+            disabled={session.demo}
+            onPress={() => setExportOpen((open) => !open)}
+            style={({ pressed }) => [
+              styles.row,
+              pressed && styles.pressed,
+            ]}
+          >
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Export personal archive</Text>
-              <Text style={styles.rowMeta}>Markdown, JSON, or CSV snapshot</Text>
+              <Text style={styles.rowMeta}>
+                {session.demo
+                  ? 'Sign in to create an export'
+                  : 'Markdown, JSON, or CSV snapshot'}
+              </Text>
             </View>
-            <Text style={styles.soonPill}>Soon</Text>
+            {session.demo ? (
+              <Text style={styles.soonPill}>Sign in</Text>
+            ) : (
+              <Text style={styles.chevron}>{exportOpen ? '⌃' : '⌄'}</Text>
+            )}
+          </Pressable>
+
+          {exportOpen && !session.demo ? (
+            <View style={styles.exportPicker}>
+              {['json', 'markdown', 'csv'].map((format) => (
+                <Pressable
+                  key={format}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Export as ${format}`}
+                  disabled={Boolean(exporting)}
+                  onPress={() => runExport(format)}
+                  style={({ pressed }) => [
+                    styles.formatChip,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {exporting === format ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Text style={styles.formatText}>
+                      {format.toUpperCase()}
+                    </Text>
+                  )}
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {exportMessage ? (
+            <Text style={styles.dataMessage}>{exportMessage}</Text>
+          ) : null}
+          {exportError ? (
+            <Text style={styles.dataError}>{exportError}</Text>
+          ) : null}
+        </View>
+
+        <Text style={styles.groupLabel}>ACCOUNT</Text>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change password"
+            disabled={session.demo}
+            onPress={() => router.push('/change-password')}
+            style={({ pressed }) => [
+              styles.row,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Change password</Text>
+              <Text style={styles.rowMeta}>
+                {session.demo
+                  ? 'Sign in to change your password'
+                  : 'Update the password for this account'}
+              </Text>
+            </View>
+            {session.demo ? (
+              <Text style={styles.soonPill}>Sign in</Text>
+            ) : (
+              <Text style={styles.chevron}>›</Text>
+            )}
+          </Pressable>
+
+          <View style={styles.row}>
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>
+                {deletion ? 'Account deletion scheduled' : 'Delete account'}
+              </Text>
+              <Text style={styles.rowMeta}>
+                {deletion
+                  ? `Permanently deleted after ${new Date(
+                      deletion.scheduled_for,
+                    ).toLocaleDateString()}`
+                  : 'Schedules a permanent deletion after 14 days'}
+              </Text>
+            </View>
+
+            {deletion ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel account deletion"
+                disabled={deleting}
+                onPress={cancelDelete}
+                style={({ pressed }) => [
+                  styles.keepBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.keepBtnText}>
+                  {deleting ? 'Cancelling…' : 'Cancel deletion'}
+                </Text>
+              </Pressable>
+            ) : session.demo ? (
+              <Text style={styles.soonPill}>Sign in</Text>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Schedule account deletion"
+                onPress={() => setConfirmDelete(true)}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Text style={styles.dangerLink}>Delete</Text>
+              </Pressable>
+            )}
           </View>
+
+          {confirmDelete && !deletion ? (
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmTitle}>Schedule account deletion?</Text>
+              <Text style={styles.confirmText}>
+                Your profile, tasks and notes are permanently removed after 14
+                days. You can cancel before then.
+              </Text>
+
+              <View style={styles.confirmActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Keep my account"
+                  onPress={() => setConfirmDelete(false)}
+                  style={({ pressed }) => [
+                    styles.keepBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.keepBtnText}>Keep account</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm account deletion"
+                  disabled={deleting}
+                  onPress={scheduleDelete}
+                  style={({ pressed }) => [
+                    styles.deleteBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {deleting ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <Text style={styles.deleteBtnText}>Schedule deletion</Text>
+                  )}
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
+          {deletionMessage ? (
+            <Text style={styles.dataMessage}>{deletionMessage}</Text>
+          ) : null}
+          {deletionError ? (
+            <Text style={styles.dataError}>{deletionError}</Text>
+          ) : null}
         </View>
 
         <Text style={styles.legal}>
@@ -356,6 +624,94 @@ const styles = StyleSheet.create({
   chevron: {
     fontSize: 16,
     color: colors.secondary,
+  },
+  exportPicker: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+  },
+  formatChip: {
+    flex: 1,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+  },
+  formatText: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.primary,
+  },
+  dataMessage: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: colors.emerald,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  dataError: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: '#ba1a1a',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  dangerLink: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
+  confirmBox: {
+    padding: spacing.lg,
+    gap: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+    backgroundColor: '#fff5f4',
+  },
+  confirmTitle: {
+    ...type.labelLg,
+    fontSize: 12,
+  },
+  confirmText: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: colors.secondary,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  keepBtn: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+  },
+  keepBtnText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.onSurface,
+  },
+  deleteBtn: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ba1a1a',
+  },
+  deleteBtnText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.white,
   },
   soonPill: {
     ...type.labelSm,

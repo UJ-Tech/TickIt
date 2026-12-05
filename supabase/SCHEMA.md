@@ -267,9 +267,12 @@ does not run in Express.
    `auth.uid()` and filters by workspace membership.
 6. **Token expiry** — app (or Express) refreshes with
    `supabase.auth.refreshSession()` / `grant_type=refresh_token`, then retries.
-7. **Forgot password** — `supabase.auth.resetPasswordForEmail(email, {
-   redirectTo: 'tickit://reset-password' })`. Supabase emails the link; the app
-   opens, gets a recovery session, and calls `updateUser({ password })`.
+7. **Forgot password** — the app calls `POST /api/auth/forgot-password`, which
+   runs `supabase.auth.resetPasswordForEmail(email, { redirectTo })`
+   (`redirectTo` must be allowlisted in `PASSWORD_RESET_REDIRECT_URLS`). Supabase
+   emails the link; the app opens `/reset-password`, keeps the recovery access
+   token from the URL, and posts it to `POST /api/auth/reset-password`, which
+   calls `updateUser({ password })`.
 8. **Logout** — `supabase.auth.signOut()` revokes the refresh token; Express
    rejects the now-invalid access token.
 
@@ -301,7 +304,7 @@ npx supabase gen types typescript --project-id <ref> > tickit/src/types/database
 
 - Authentication → Providers → Email: enabled.
 - Authentication → URL Configuration: add the app deep link used by the reset
-  email, e.g. `tickit://reset-password` and the local dev URL.
+  email, e.g. `com.tickit.app://reset-password` and the local dev URL.
 - Email templates: customize "Reset password" / "Confirm signup" if needed.
 - Decide whether email confirmation is required before first sign-in.
 

@@ -8,15 +8,19 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
 import { CheckGlyph, ChevronGlyph } from '../components/warm/WarmIcons';
+import { useSession } from '../store/session';
+import { initialFor } from '../utils/profile';
 import { formatDeepMinutes, TODAY_ORDINAL } from '../data/tasks';
 import {
   addFocusMinutes,
   formatFocusClock,
   linkFocusTask,
+  resetFocus,
+  setFocusCadence,
   skipFocusInterval,
-  startFocus,
   toggleFocus,
   useFocus,
 } from '../store/focus';
@@ -24,20 +28,11 @@ import { hydrateTasks, useTasks } from '../store/tasks';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const INTERVAL_DOTS = [0, 1, 2];
-
-const FALLBACK_TASK = {
-  id: 'design-draft',
-  title: 'Draft high-fidelity mobile shells for Tickit',
-  description: 'Deep Work Engine • 1h 30m allocated block',
-  startLabel: '11:00 AM',
-  endLabel: '12:30 PM',
-  kind: 'focus',
-  priority: 'urgent',
-  deepMinutes: 90,
-  workspace: 'Design Core',
-  people: ['S', 'D'],
-  extraPeople: 2,
-};
+const CADENCE_PRESETS = [25, 45, 50];
+const RING_SIZE = 176;
+const RING_STROKE = 11;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 const SUBTASKS = [
   {
@@ -109,7 +104,9 @@ export default function TaskFocusScreen() {
   const running = session.running;
   const intervalIndex = session.intervalIndex;
 
-  const [checked, setChecked] = useState({ 0: true, 1: true, 3: false });
+  const [checked, setChecked] = useState({ 0: true, 1: true, 2: false, 3: false });
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const sessionUser = useSession();
   const [openCollab, setOpenCollab] = useState('marcus');
 
   useEffect(() => {
@@ -127,17 +124,56 @@ export default function TaskFocusScreen() {
         (item) => item.ordinal === TODAY_ORDINAL && item.kind === 'focus',
       ) ??
       tasks[0] ??
-      FALLBACK_TASK,
+      null,
     [id, tasks],
   );
 
+  // Nothing in this workspace to focus on (new account): do not invent a task.
+  if (!task) {
+    return (
+      <View style={styles.root}>
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Nothing to focus on yet</Text>
+          <Text style={styles.emptySub}>
+            Capture a task first, then open it here to start a focus block.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to Today"
+            onPress={() => router.replace('/today')}
+            style={({ pressed }) => [
+              styles.emptyAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.emptyActionText}>Back to Today</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
   const urgent = task.priority === 'urgent';
-  const avatars = task.people?.length ? task.people : ['M', 'L', 'C'];
-  const extraPeople = task.extraPeople ?? 2;
+  // Only show people the task actually has; an empty workspace has one person.
+  const avatars = task.people?.length
+    ? task.people
+    : [initialFor(sessionUser.user)];
+  const extraPeople = task.extraPeople ?? 0;
   const contributors = avatars.length + extraPeople;
-  const doneCount = SUBTASKS.filter(
-    (item, index) => item.state === 'done' || checked[index],
-  ).length;
+  const doneCount = SUBTASKS.filter((_, index) => Boolean(checked[index])).length;
+
+  const isBreak = session.phase === 'break';
+  const progress = session.total > 0 ? Math.max(0, Math.min(1, session.remaining / session.total)) : 0;
+  const ringOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const hasStarted = session.running || session.remaining < session.total || session.intervalIndex > 0 || isBreak;
+  const primaryLabel = session.running ? 'Pause' : hasStarted ? 'Resume' : 'Start';
+  const dockLabel = session.running
+    ? isBreak
+      ? 'Pause Break'
+      : 'Pause Focus'
+    : hasStarted
+      ? 'Resume Focus'
+      : 'Start Focus Session';
 
   const clock = formatFocusClock(session.remaining);
 
@@ -152,7 +188,7 @@ export default function TaskFocusScreen() {
   const toggleSubtask = (index) =>
     setChecked((prev) => ({ ...prev, [index]: !prev[index] }));
 
-  const startSession = () => startFocus(task.id);
+  const handleToggleSession = () => toggleFocus(task.id);
 
   const skipInterval = () => skipFocusInterval();
 
@@ -255,33 +291,85 @@ export default function TaskFocusScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Toggle ambient sound"
+              accessibilityState={{ selected: soundEnabled }}
+              onPress={() => setSoundEnabled((prev) => !prev)}
               style={({ pressed }) => [
                 styles.soundPill,
+                soundEnabled && styles.soundPillActive,
                 pressed && styles.pressed,
               ]}
             >
               <Text style={styles.soundGlyph}>{'♫'}</Text>
-              <Text style={styles.soundText}>Binaural Flow (10Hz)</Text>
+              <Text style={styles.soundText}>
+                {soundEnabled ? 'Binaural On (10Hz)' : 'Binaural Flow (10Hz)'}
+              </Text>
             </Pressable>
 
-            <View style={styles.restPill}>
+            <View style={[styles.restPill, isBreak && styles.restPillActive]}>
               <View style={styles.restDot} />
-              <Text style={styles.restText}>Rest 5m next</Text>
+              <Text style={styles.restText}>
+                {isBreak ? `Break • ${session.breakMinutes}m` : `Rest ${session.breakMinutes}m next`}
+              </Text>
             </View>
           </View>
 
+          <View style={styles.presetRow}>
+            {CADENCE_PRESETS.map((minutes) => {
+              const active = session.focusMinutes === minutes;
+              return (
+                <Pressable
+                  key={minutes}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFocusCadence(minutes)}
+                  style={({ pressed }) => [
+                    styles.presetPill,
+                    active && styles.presetPillActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                    {minutes}m
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <View style={styles.ringWrap}>
-            <View style={styles.ringTrack} />
-            <View
-              style={[
-                styles.ringProgress,
-                running ? styles.ringProgressRunning : styles.ringProgressPaused,
-              ]}
-            />
+            <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg}>
+              <Circle
+                cx={RING_SIZE / 2}
+                cy={RING_SIZE / 2}
+                r={RING_RADIUS}
+                stroke={colors.surfaceContainer}
+                strokeWidth={RING_STROKE}
+                fill="none"
+              />
+              <Circle
+                cx={RING_SIZE / 2}
+                cy={RING_SIZE / 2}
+                r={RING_RADIUS}
+                stroke={
+                  isBreak
+                    ? colors.tertiary
+                    : running
+                      ? colors.primaryContainer
+                      : colors.outlineVariant
+                }
+                strokeWidth={RING_STROKE}
+                strokeLinecap="round"
+                strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                strokeDashoffset={ringOffset}
+                rotation="-90"
+                origin={`${RING_SIZE / 2}, ${RING_SIZE / 2}`}
+                fill="none"
+              />
+            </Svg>
             <View style={styles.ringCenter}>
               <Text style={styles.timerText}>{clock}</Text>
               <Text style={styles.intervalText}>
-                Interval {intervalIndex + 1} of {INTERVAL_DOTS.length}
+                {isBreak ? 'Rest Break' : `Interval ${intervalIndex + 1} of ${INTERVAL_DOTS.length}`}
               </Text>
             </View>
           </View>
@@ -290,7 +378,10 @@ export default function TaskFocusScreen() {
             {INTERVAL_DOTS.map((dot) => (
               <View
                 key={dot}
-                style={[styles.trailDot, dot <= intervalIndex && styles.trailDotActive]}
+                style={[
+                  styles.trailDot,
+                  dot <= intervalIndex && (isBreak ? styles.trailDotBreak : styles.trailDotActive),
+                ]}
               />
             ))}
           </View>
@@ -310,7 +401,7 @@ export default function TaskFocusScreen() {
 
             <Pressable
               accessibilityRole="button"
-              onPress={toggleFocus}
+              onPress={handleToggleSession}
               style={({ pressed }) => [
                 styles.controlBtn,
                 styles.controlPrimary,
@@ -321,7 +412,7 @@ export default function TaskFocusScreen() {
                 {running ? '❚❚' : '▶'}
               </Text>
               <Text style={styles.controlPrimaryText}>
-                {running ? 'Pause' : 'Resume'}
+                {primaryLabel}
               </Text>
             </Pressable>
 
@@ -356,7 +447,7 @@ export default function TaskFocusScreen() {
           <View style={styles.subtaskStack}>
             {SUBTASKS.map((item, index) => {
               const isActive = item.state === 'active';
-              const isDone = item.state === 'done' || checked[index];
+              const isDone = Boolean(checked[index]);
 
               return (
                 <Pressable
@@ -627,25 +718,25 @@ export default function TaskFocusScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Reset timer"
-            onPress={startSession}
+            onPress={resetFocus}
             style={({ pressed }) => [
               styles.dockCircle,
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dockCircleGlyph}>◷</Text>
+            <Text style={styles.dockCircleGlyph}>↺</Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            onPress={startSession}
+            onPress={handleToggleSession}
             style={({ pressed }) => [
               styles.dockPrimary,
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dockPrimaryGlyph}>▶</Text>
-            <Text style={styles.dockPrimaryText}>Start Focus Session</Text>
+            <Text style={styles.dockPrimaryGlyph}>{running ? '❚❚' : '▶'}</Text>
+            <Text style={styles.dockPrimaryText}>{dockLabel}</Text>
           </Pressable>
         </View>
       </View>
@@ -654,6 +745,34 @@ export default function TaskFocusScreen() {
 }
 
 const styles = StyleSheet.create({
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.sm,
+  },
+  emptyTitle: {
+    ...type.headlineSm,
+    color: colors.onSurface,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...type.bodyMd,
+    color: colors.secondary,
+    textAlign: 'center',
+  },
+  emptyAction: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  emptyActionText: {
+    ...type.labelLg,
+    color: colors.onPrimaryContainer,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -876,12 +995,50 @@ const styles = StyleSheet.create({
     color: colors.tertiary,
     textTransform: 'uppercase',
   },
+  soundPillActive: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: colors.primaryContainer,
+  },
+  restPillActive: {
+    backgroundColor: 'rgba(48,200,143,0.34)',
+  },
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: spacing.xs,
+  },
+  presetPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  presetPillActive: {
+    backgroundColor: colors.primaryFixed,
+  },
+  presetText: {
+    ...type.labelSm,
+    fontSize: 11,
+    color: colors.secondary,
+  },
+  presetTextActive: {
+    color: colors.onPrimaryFixed,
+    fontFamily: 'PlusJakartaSans_700Bold',
+  },
   ringWrap: {
-    width: 176,
-    height: 176,
+    width: RING_SIZE,
+    height: RING_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: spacing.md,
+  },
+  ringSvg: {
+    position: 'absolute',
+  },
+  trailDotBreak: {
+    backgroundColor: colors.tertiary,
   },
   ringTrack: {
     position: 'absolute',

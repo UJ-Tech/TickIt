@@ -32,6 +32,15 @@ function createAuthenticateMiddleware(config, options = {}) {
         id: data.user.id,
         email: data.user.email,
         emailConfirmedAt: data.user.email_confirmed_at || null,
+        user_metadata: {
+          full_name: data.user.user_metadata?.full_name ?? null,
+          name: data.user.user_metadata?.name ?? null,
+          title: data.user.user_metadata?.title ?? null,
+          avatar_url:
+            data.user.user_metadata?.avatar_url ??
+            data.user.user_metadata?.picture ??
+            null,
+        },
       };
       req.accessToken = token;
       req.supabase = userClientFactory(config, token);

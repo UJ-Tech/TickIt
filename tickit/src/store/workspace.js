@@ -20,8 +20,8 @@ import { getAccessToken } from '../api/session';
 
 const DEFAULT_WORKSPACE = {
   id: null,
-  name: 'Design Core',
-  mode: 'team', // solo | team
+  name: 'Personal',
+  mode: 'solo', // solo | team
   accent: 'amber',
   cadence: '45', // 25 | 45 | 50
   beacon: true,
@@ -136,8 +136,11 @@ export function hydrateWorkspaces({ force = false } = {}) {
         ready: true,
         syncState: 'synced',
       });
-    } catch {
-      setState({ ready: true, syncState: 'offline' });
+    } catch (error) {
+      // Keep the screen usable offline, but leave a trace: a silent catch here
+      // hides server-side problems (CORS, RLS, missing migrations) completely.
+      console.warn('Workspace sync failed:', error?.message || error);
+      setState({ ready: true, syncState: 'offline', error: error?.message || null });
     } finally {
       hydrating = null;
     }
@@ -196,8 +199,13 @@ export async function createWorkspace(choices = {}) {
       error: null,
     });
   } catch (error) {
+    console.warn('Workspace create failed:', error?.message || error);
     setState({
       syncState: 'offline',
+      // Keep showing the space the user asked for (Personal by default)
+      // instead of a stale name, even though the server write failed.
+      name: state.id ? state.name : local.name,
+      mode: state.id ? state.mode : local.mode,
       error: error?.message || 'Unable to create the workspace.',
     });
   }
@@ -213,7 +221,8 @@ let ensuringPersonal = null;
  * workspace switcher.
  */
 export function ensurePersonalWorkspace() {
-  if (!getAccessToken() || !state.ready || state.syncState !== 'synced') {
+  // Only a real account qualifies; demo sessions keep their seeded space.
+  if (!getAccessToken()) {
     return Promise.resolve(getWorkspaceSnapshot());
   }
 
@@ -317,8 +326,11 @@ export async function saveWorkspaceSettings(patch = {}) {
       ),
       syncState: 'synced',
     });
-  } catch {
-    setState({ syncState: 'offline' });
+  } catch (error) {
+    setState({
+      syncState: 'offline',
+      error: error?.message || 'Unable to save the workspace settings.',
+    });
   }
 
   return getWorkspaceSnapshot();

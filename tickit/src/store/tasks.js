@@ -15,7 +15,7 @@ import {
   TODAY_ORDINAL,
 } from '../data/tasks';
 import { uuidv4 } from '../utils/ids';
-import { enqueueSyncOperation, syncNow } from './sync';
+import { enqueueSyncOperation, registerSyncTaskHandlers, syncNow } from './sync';
 import { getWorkspaceSnapshot } from './workspace';
 
 /**
@@ -28,13 +28,16 @@ import { getWorkspaceSnapshot } from './workspace';
  * "Offline".
  */
 
-const TASKS_CACHE_KEY = 'tickit.tasks.cache.v1';
+const TASKS_CACHE_KEY = 'tickit.tasks.v1';
+const LEGACY_TASKS_CACHE_KEY = 'tickit.tasks.cache.v1';
 
 const cloneTask = (task) => ({ ...task, source: task.source || 'demo' });
 
 async function readTaskCache(workspaceId) {
   try {
-    const raw = await AsyncStorage.getItem(TASKS_CACHE_KEY);
+    const raw =
+      (await AsyncStorage.getItem(TASKS_CACHE_KEY)) ??
+      (await AsyncStorage.getItem(LEGACY_TASKS_CACHE_KEY));
     if (!raw) return null;
 
     const cached = JSON.parse(raw);
@@ -106,6 +109,7 @@ export function resetTasks() {
     workspaceId: null,
   });
   AsyncStorage.removeItem(TASKS_CACHE_KEY).catch(() => {});
+  AsyncStorage.removeItem(LEGACY_TASKS_CACHE_KEY).catch(() => {});
 }
 
 /* ------------------------------------------------------------- Server mapping */
@@ -139,8 +143,11 @@ function mapRemoteTask(task, workspaceName) {
   const due = task.due_at ? new Date(task.due_at) : null;
   const validDue = Boolean(due) && !Number.isNaN(due.getTime());
   const startMinutes = validDue ? due.getHours() * 60 + due.getMinutes() : 540;
-  const end = validDue ? new Date(due.getTime() + 30 * 60 * 1000) : null;
+  const deepMinutes = task.duration_minutes || 30;
+  const end = validDue ? new Date(due.getTime() + deepMinutes * 60 * 1000) : null;
   const priority = task.priority || 'medium';
+  const kind = task.kind || 'focus';
+  const metadata = task.metadata && typeof task.metadata === 'object' ? task.metadata : {};
 
   return {
     id: task.id,
@@ -150,14 +157,18 @@ function mapRemoteTask(task, workspaceName) {
     start: startMinutes,
     startLabel: validDue ? formatTime(due) : 'Anytime',
     endLabel: validDue ? formatTime(end) : '',
-    kind: 'focus',
+    kind,
+    metadata,
+    meetingUrl: metadata.meeting_url || '',
+    location: metadata.location || '',
+    deliverable: metadata.deliverable || '',
     variant: priority === 'urgent' ? 'primary' : 'light',
     status: STATUS_FROM_REMOTE[task.status] || 'scheduled',
     title: task.title || 'Untitled task',
     description: task.description || 'Synced from your Tickit workspace.',
     meta: `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`,
     priority,
-    deepMinutes: 30,
+    deepMinutes,
     assigneeId: task.assignee_id || 'me',
     approverId: task.approver_id || null,
     access: task.access || 'edit',
@@ -165,6 +176,88 @@ function mapRemoteTask(task, workspaceName) {
     createdAt: task.created_at,
     updatedAt: task.updated_at,
   };
+}
+
+/* --------------------------------------------------------------- Remote sync */
+
+/**
+ * Apply pulled sync changes to the task store.
+ *
+ * The change feed carries task rows from other devices, so a task edited
+ * elsewhere appears (or disappears) without waiting for a manual re-hydrate.
+ * The caller persists the store after this returns.
+ */
+/**
+ * A queued offline create gets a client UUID, but the server may assign its own
+ * id when the operation is applied. Point the local row at the saved id so the
+ * pulled change feed updates it instead of adding a duplicate.
+ */
+export function remapTaskId(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return state;
+
+  const existing = state.tasks.find((task) => task.id === fromId);
+  if (!existing) return state;
+
+  const tasks = state.tasks.map((task) =>
+    task.id === fromId ? { ...task, id: toId } : task,
+  );
+
+  setState({ tasks });
+  saveTaskCache(state.workspaceId, tasks);
+  return state;
+}
+
+export function applyRemoteChanges(workspaceId, changes, workspaceName) {
+  if (!workspaceId || state.workspaceId !== workspaceId) return state;
+  if (!Array.isArray(changes) || changes.length === 0) return state;
+
+  let tasks = state.tasks;
+  let changed = false;
+
+  for (const change of changes) {
+    if (change?.entity_type !== 'task' || !change.entity_id) continue;
+
+    const id = change.entity_id;
+
+    if (change.operation === 'delete') {
+      const remaining = tasks.filter((task) => task.id !== id);
+
+      if (remaining.length !== tasks.length) {
+        tasks = remaining;
+        changed = true;
+      }
+
+      continue;
+    }
+
+    if (!change.payload || change.payload.id !== id) continue;
+
+    const mapped = mapRemoteTask(
+      change.payload,
+      workspaceName || getWorkspaceSnapshot().name,
+    );
+    const existing = tasks.find((task) => task.id === id);
+
+    tasks = existing
+      ? tasks.map((task) =>
+          task.id === id
+            ? {
+                ...task,
+                ...mapped,
+                previousStatus: task.previousStatus,
+                deepMinutes: task.deepMinutes ?? mapped.deepMinutes,
+              }
+            : task,
+        )
+      : [mapped, ...tasks];
+    changed = true;
+  }
+
+  if (!changed) return state;
+
+  setState({ tasks, source: 'remote' });
+  saveTaskCache(workspaceId, tasks);
+  return state;
 }
 
 /* ------------------------------------------------------------------ Hydration */
@@ -188,10 +281,12 @@ export function hydrateTasks({ force = false } = {}) {
   hydrating = (async () => {
     if (!remote) {
       setState({
-        tasks: SEED_TASKS.map(cloneTask),
+        // A signed-in account is never shown the seeded demo tasks: no
+        // workspace yet means an empty day, not a showcase.
+        tasks: Boolean(getAccessToken()) ? [] : SEED_TASKS.map(cloneTask),
         ready: true,
         syncState: 'idle',
-        source: 'demo',
+        source: Boolean(getAccessToken()) ? 'remote' : 'demo',
         workspaceId: null,
       });
       hydrating = null;
@@ -221,7 +316,11 @@ export function hydrateTasks({ force = false } = {}) {
       setState({
         tasks:
           cached ??
-          (state.tasks.length ? state.tasks : SEED_TASKS.map(cloneTask)),
+          (Boolean(getAccessToken())
+            ? []
+            : state.tasks.length
+              ? state.tasks
+              : SEED_TASKS.map(cloneTask)),
         ready: true,
         syncState: 'offline',
         source: cached ? 'remote' : state.source,
@@ -384,12 +483,15 @@ export async function addTask({
   start = 540,
   deepMinutes = 30,
   priority = 'normal',
+  kind = 'focus',
+  metadata = {},
   workspace,
 } = {}) {
   localTaskCount += 1;
 
   const { workspaceId } = state;
   const remote = Boolean(workspaceId && getAccessToken());
+  const cleanMetadata = metadata && typeof metadata === 'object' ? metadata : {};
 
   const task = {
     id: remote ? uuidv4() : `local-${Date.now()}-${localTaskCount}`,
@@ -399,12 +501,16 @@ export async function addTask({
     start,
     startLabel: minutesToLabel(start),
     endLabel: minutesToLabel(start + deepMinutes),
-    kind: 'focus',
+    kind,
+    metadata: cleanMetadata,
+    meetingUrl: cleanMetadata.meeting_url || '',
+    location: cleanMetadata.location || '',
+    deliverable: cleanMetadata.deliverable || '',
     variant: priority === 'urgent' ? 'primary' : 'light',
     status: 'scheduled',
     title: (title ?? '').trim() || 'Untitled task',
     description: (description ?? '').trim() || 'Captured from Quick Add.',
-    meta: `${deepMinutes}m focus`,
+    meta: `${deepMinutes}m ${kind}`,
     priority,
     deepMinutes,
     workspace: workspace || getWorkspaceSnapshot().name || 'Personal',
@@ -431,6 +537,9 @@ export async function addTask({
       description: task.description,
       status: 'todo',
       priority: REMOTE_PRIORITY[priority] || 'medium',
+      kind,
+      duration_minutes: deepMinutes,
+      metadata: cleanMetadata,
       due_at: dueAtFor(ordinal, start),
     });
 
@@ -458,6 +567,9 @@ export async function addTask({
         description: task.description,
         status: 'todo',
         priority: REMOTE_PRIORITY[priority] || 'medium',
+        kind,
+        duration_minutes: deepMinutes,
+        metadata: cleanMetadata,
         due_at: dueAtFor(ordinal, start),
       },
     });
@@ -512,6 +624,9 @@ export function updateTask(id, patch) {
     title: next.title,
     description: next.description,
     priority: REMOTE_PRIORITY[next.priority] || 'medium',
+    kind: next.kind || 'focus',
+    duration_minutes: next.deepMinutes || 30,
+    metadata: next.metadata || {},
   })
     .then(() => {
       setState({
@@ -558,3 +673,5 @@ export function snoozeTask(id) {
 
   return Promise.resolve();
 }
+
+registerSyncTaskHandlers({ applyRemoteChanges, remapTaskId });

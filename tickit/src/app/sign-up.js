@@ -9,13 +9,16 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { fetchGoogleOAuthUrl } from '../api/client';
 import { Button, TextField } from '../components/ui';
-import { signUp } from '../store/session';
+import { completeOAuthCallback, signUp } from '../store/session';
 import { hydrateTasks } from '../store/tasks';
 import { ensurePersonalWorkspace, hydrateWorkspaces } from '../store/workspace';
 import { colors, spacing, typography } from '../theme';
+import { getOAuthRedirectUri } from '../utils/oauthRedirect';
 
 export default function SignUpScreen() {
   const router = useRouter();
@@ -25,6 +28,7 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [notice, setNotice] = useState('');
 
   function handleBack() {
     if (router.canGoBack()) {
@@ -34,8 +38,47 @@ export default function SignUpScreen() {
     }
   }
 
+  async function finishGoogleSignUp(callbackUrl) {
+    const result = await completeOAuthCallback(callbackUrl);
+    if (!result.ok) {
+      setErrors({ form: result.message });
+      return;
+    }
+
+    router.replace('/today');
+  }
+
+  async function handleGoogleSignUp() {
+    setErrors({});
+    try {
+      const redirectTo = getOAuthRedirectUri();
+      const { url } = await fetchGoogleOAuthUrl(redirectTo);
+
+      if (Platform.OS === 'web' && globalThis.location?.assign) {
+        globalThis.location.assign(url);
+        return;
+      }
+
+      // Expo Go and native builds: keep the browser in an auth session so the
+      // redirect comes back to us as data instead of relying on a deep link.
+      const session = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+      if (session.type === 'success' && session.url) {
+        await finishGoogleSignUp(session.url);
+      } else if (session.type === 'dismiss') {
+        setErrors({
+          form:
+            'Google sign-up closed before returning to the app. Make sure ' +
+            `${redirectTo} is allowed in Supabase → Authentication → URL Configuration.`,
+        });
+      }
+    } catch (error) {
+      setErrors({ form: error?.message || 'Unable to start Google sign-up.' });
+    }
+  }
+
   async function handleSignUp() {
     const nextErrors = {};
+    setNotice('');
 
     if (!fullName.trim()) {
       nextErrors.fullName = 'Please enter your name.';
@@ -68,9 +111,9 @@ export default function SignUpScreen() {
     }
 
     if (result.requiresEmailVerification) {
-      setErrors({
-        form: 'Account created. Check your email to confirm it, then sign in.',
-      });
+      setNotice(
+        'Account created. Check your email to confirm it, then sign in.',
+      );
       return;
     }
 
@@ -122,21 +165,10 @@ export default function SignUpScreen() {
             <Button
               label="Sign Up with Google"
               variant="secondary"
-              disabled
+              onPress={handleGoogleSignUp}
               leftIcon={<Ionicons name="logo-google" size={18} color={colors.text} />}
             />
-            <Button
-              label="Sign Up with Apple"
-              variant="dark"
-              disabled
-              leftIcon={<Ionicons name="logo-apple" size={20} color={colors.textOnDark} />}
-            />
           </View>
-
-          <Text style={styles.socialNote}>
-            Google and Apple sign-up are not connected yet. Use your email below
-            to create an account.
-          </Text>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
@@ -203,6 +235,10 @@ export default function SignUpScreen() {
               }}
             />
 
+            {notice ? (
+              <Text style={styles.formNotice}>{notice}</Text>
+            ) : null}
+
             {errors.form ? (
               <Text style={styles.formError}>{errors.form}</Text>
             ) : null}
@@ -252,6 +288,11 @@ const styles = StyleSheet.create({
   formError: {
     ...typography.bodySm,
     color: '#ba1a1a',
+    marginBottom: spacing.sm,
+  },
+  formNotice: {
+    ...typography.bodySm,
+    color: colors.tertiary,
     marginBottom: spacing.sm,
   },
   safe: {

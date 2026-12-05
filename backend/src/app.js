@@ -14,7 +14,16 @@ const { createCommentRouter } = require('./routes/comment.routes');
 const { createApprovalRouter } = require('./routes/approval.routes');
 const { createFocusRouter } = require('./routes/focus.routes');
 const { createSyncRouter } = require('./routes/sync.routes');
+const { createDeviceRouter, createNotificationRouter, createChannelRouter } = require('./routes/communication.routes');
+const { createRuleRouter } = require('./routes/rule.routes');
+const {
+  createSearchRouter,
+  createFileRouter,
+  createExportRouter,
+  createDeletionRouter,
+} = require('./routes/findControl.routes');
 const { createAuthService } = require('./services/auth.service');
+const { createMailService } = require('./services/mail.service');
 const { createAuthController } = require('./controllers/auth.controller');
 const { createMeController } = require('./controllers/me.controller');
 const { createWorkspaceController } = require('./controllers/workspace.controller');
@@ -27,8 +36,12 @@ const { createCommentController } = require('./controllers/comment.controller');
 const { createApprovalController } = require('./controllers/approval.controller');
 const { createFocusController } = require('./controllers/focus.controller');
 const { createSyncController } = require('./controllers/sync.controller');
+const { createCommunicationController } = require('./controllers/communication.controller');
+const { createRuleController } = require('./controllers/rule.controller');
+const { createFindControlController } = require('./controllers/findControl.controller');
 const { createAuthenticateMiddleware } = require('./middleware/authenticate');
 const { createRateLimiter } = require('./middleware/rateLimiter');
+const { createCompressionMiddleware } = require('./middleware/compression');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 function createApp(config, options = {}) {
@@ -37,6 +50,7 @@ function createApp(config, options = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(helmet());
+  app.use(createCompressionMiddleware());
 
   const allowedOrigins = new Set(config.allowedOrigins || []);
   app.use(
@@ -64,6 +78,7 @@ function createApp(config, options = {}) {
 
   app.use('/api/health', healthRoutes);
 
+  const mailService = options.mailService || createMailService(config);
   const authService = options.authService || createAuthService(config, options);
   const authController = createAuthController(authService, config);
   const authenticate = options.authenticate || createAuthenticateMiddleware(config, options);
@@ -77,10 +92,16 @@ function createApp(config, options = {}) {
   );
 
   const meController = createMeController(options.meService);
+  const communicationController = createCommunicationController(options.communicationService);
+  const findControlController = createFindControlController(options.findControlService, mailService);
+  app.use('/api/me/devices', createDeviceRouter({ communicationController, authenticate }));
+  app.use('/api/me/notifications', createNotificationRouter({ communicationController, authenticate }));
+  app.use('/api/me/exports', createExportRouter({ findControlController, authenticate }));
+  app.use('/api/me/deletion', createDeletionRouter({ findControlController, authenticate }));
   app.use('/api/me', createMeRouter({ meController, authenticate }));
 
   const workspaceController = createWorkspaceController(options.workspaceService);
-  const inviteController = createInviteController(options.inviteService);
+  const inviteController = createInviteController(options.inviteService, mailService);
   const boardController = createBoardController(options.boardService);
   const taskController = createTaskController(options.taskService);
   const noteController = createNoteController(options.noteService);
@@ -89,6 +110,7 @@ function createApp(config, options = {}) {
   const approvalController = createApprovalController(options.approvalService);
   const focusController = createFocusController(options.focusService);
   const syncController = createSyncController(options.syncService);
+  const ruleController = createRuleController(options.ruleService);
 
   app.use(
     '/api/workspaces',
@@ -103,6 +125,10 @@ function createApp(config, options = {}) {
   app.use('/api/workspaces/:workspaceId/approvals', createApprovalRouter({ approvalController, authenticate }));
   app.use('/api/workspaces/:workspaceId/focus-sessions', createFocusRouter({ focusController, authenticate }));
   app.use('/api/workspaces/:workspaceId/sync', createSyncRouter({ syncController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/channels', createChannelRouter({ communicationController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/rules', createRuleRouter({ ruleController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/search', createSearchRouter({ findControlController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/files', createFileRouter({ findControlController, authenticate }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

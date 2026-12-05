@@ -3,17 +3,23 @@ import {
   Animated,
   Easing,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, radius, spacing, typography } from '../theme';
+import {
+  isPasswordRecoveryUrl,
+  setPendingRecoveryLink,
+} from '../utils/passwordReset';
 
 const THUMB_SIZE = 46;
 const TRACK_PADDING = 6;
@@ -135,6 +141,34 @@ export default function SplashScreen() {
   const [previewIn] = useState(() => new Animated.Value(0));
   const [pulse] = useState(() => new Animated.Value(1));
   const [ring] = useState(() => new Animated.Value(0));
+
+  // A recovery email falls back to the Supabase Site URL when the app redirect
+  // is not allowlisted, so the link can land here instead of on
+  // `/reset-password`. Hand it over rather than showing the landing page.
+  useEffect(() => {
+    let active = true;
+
+    async function forwardRecoveryLink() {
+      const url =
+        Platform.OS === 'web'
+          ? globalThis.location?.href || ''
+          : (await Linking.getInitialURL()) || '';
+
+      if (!isPasswordRecoveryUrl(url)) return;
+
+      setPendingRecoveryLink(url);
+      if (Platform.OS === 'web') {
+        globalThis.history?.replaceState?.(null, '', '/reset-password');
+      }
+      if (active) router.replace('/reset-password');
+    }
+
+    forwardRecoveryLink();
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   useEffect(() => {
     Animated.parallel([

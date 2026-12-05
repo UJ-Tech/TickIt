@@ -167,10 +167,10 @@ export function fetchHealth() {
 
 /* -------------------------------------------------------------------- Auth */
 
-export function signUp({ email, password }) {
+export function signUp({ email, password, name }) {
   return request('/api/auth/signup', {
     method: 'POST',
-    body: json({ email, password }),
+    body: json({ email, password, ...(name ? { name } : null) }),
     auth: false,
   });
 }
@@ -199,7 +199,45 @@ export function fetchCurrentUser() {
   return request('/api/auth/me');
 }
 
+export function fetchGoogleOAuthUrl(redirectTo) {
+  const qs = redirectTo ? `?redirectTo=${encodeURIComponent(redirectTo)}` : '';
+  return request(`/api/auth/oauth/google${qs}`, { auth: false });
+}
+
+/** Ask the API to email a password-recovery link. Always resolves generically. */
+export function requestPasswordReset({ email, redirectTo }) {
+  return request('/api/auth/forgot-password', {
+    method: 'POST',
+    body: json({ email, ...(redirectTo ? { redirectTo } : null) }),
+    auth: false,
+  });
+}
+
+/**
+ * Set a new password using the recovery access token from the emailed link.
+ * The token is passed explicitly: the user is not signed in at this point.
+ */
+export function resetPassword(accessToken, { password }) {
+  return request('/api/auth/reset-password', {
+    method: 'POST',
+    body: json({ password }),
+    token: accessToken,
+  });
+}
+
+/** Change the password of the signed-in account (requires the current one). */
+export function changePassword({ currentPassword, newPassword }) {
+  return request('/api/auth/change-password', {
+    method: 'POST',
+    body: json({ currentPassword, newPassword }),
+  });
+}
+
 /* ------------------------------------------------------------- Preferences */
+
+export function fetchProfile() {
+  return request('/api/me/profile');
+}
 
 export function updateProfile(updates) {
   return request('/api/me/profile', { method: 'PATCH', body: json(updates) });
@@ -214,6 +252,34 @@ export function updatePreferences(updates) {
     method: 'PATCH',
     body: json(updates),
   });
+}
+
+/* ------------------------------------------------- Exports & Deletion */
+
+export function createExport(format = 'json') {
+  return request('/api/me/exports', {
+    method: 'POST',
+    body: json({ format }),
+  });
+}
+
+export function fetchExports() {
+  return request('/api/me/exports');
+}
+
+export function fetchAccountDeletion() {
+  return request('/api/me/deletion');
+}
+
+export function scheduleAccountDeletion({ reason = null } = {}) {
+  return request('/api/me/deletion', {
+    method: 'POST',
+    body: json({ reason }),
+  });
+}
+
+export function cancelAccountDeletion() {
+  return request('/api/me/deletion/cancel', { method: 'POST' });
 }
 
 /* -------------------------------------------------------------- Workspaces */
@@ -257,6 +323,105 @@ export function acceptWorkspaceInvite(token) {
     method: 'POST',
     body: json({ token }),
   });
+}
+
+/* --------------------------------------------------- Devices & Notifications */
+
+export function registerDevice(device) {
+  return request('/api/me/devices', { method: 'POST', body: json(device) });
+}
+
+export function removeDevice(deviceId) {
+  return request(`/api/me/devices/${encodeURIComponent(deviceId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchNotifications({ unread = false } = {}) {
+  return request(
+    `/api/me/notifications${unread ? '?unread=true' : ''}`,
+  );
+}
+
+export function markNotificationRead(notificationId) {
+  return request(
+    `/api/me/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'POST' },
+  );
+}
+
+export function markAllNotificationsRead() {
+  return request('/api/me/notifications/read-all', { method: 'POST' });
+}
+
+/* ---------------------------------------------------- Channels & Messages */
+
+export function fetchChannels(workspaceId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/channels`,
+  );
+}
+
+export function createChannel(workspaceId, channel) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/channels`,
+    { method: 'POST', body: json(channel) },
+  );
+}
+
+export function fetchMessages(workspaceId, channelId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/messages`,
+  );
+}
+
+export function sendMessage(workspaceId, channelId, message) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/messages`,
+    { method: 'POST', body: json(message) },
+  );
+}
+
+/* ------------------------------------------------------------------- Rules */
+
+export function fetchRules(workspaceId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/rules`,
+  );
+}
+
+export function createRule(workspaceId, rule) {
+  return request(`/api/workspaces/${encodeURIComponent(workspaceId)}/rules`, {
+    method: 'POST',
+    body: json(rule),
+  });
+}
+
+export function updateRule(workspaceId, ruleId, updates) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/rules/${encodeURIComponent(ruleId)}`,
+    { method: 'PATCH', body: json(updates) },
+  );
+}
+
+export function deleteRule(workspaceId, ruleId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/rules/${encodeURIComponent(ruleId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function fetchRuleRuns(workspaceId, ruleId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/rules/${encodeURIComponent(ruleId)}/runs`,
+  );
+}
+
+export function runRule(workspaceId, ruleId, payload = {}) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/rules/${encodeURIComponent(ruleId)}/run`,
+    { method: 'POST', body: json(payload) },
+  );
 }
 
 /* ------------------------------------------------------------------ Boards */
@@ -346,6 +511,40 @@ export function deleteNote(workspaceId, noteId) {
   );
 }
 
+/* ------------------------------------------------------------------ Files */
+
+export function fetchFiles(workspaceId) {
+  return request(`/api/workspaces/${encodeURIComponent(workspaceId)}/files`);
+}
+
+export function createFileUploadUrl(workspaceId, fileMeta) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/files/upload-url`,
+    { method: 'POST', body: json(fileMeta) },
+  );
+}
+
+export function getFileDownloadUrl(workspaceId, fileId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/files/${encodeURIComponent(fileId)}/download-url`,
+  );
+}
+
+export function createFile(workspaceId, file) {
+  return request(`/api/workspaces/${encodeURIComponent(workspaceId)}/files`, {
+    method: 'POST',
+    body: json(file),
+  });
+}
+
+/* ----------------------------------------------------------------- Search */
+
+export function searchWorkspace(workspaceId, { q, limit = 20 } = {}) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(limit)}`,
+  );
+}
+
 /* ---------------------------------------------------------------- Comments */
 
 export function fetchTaskComments(workspaceId, taskId) {
@@ -400,6 +599,81 @@ export function resolveSyncConflict(workspaceId, conflictId, payload) {
   return request(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`,
     { method: 'POST', body: json(payload) },
+  );
+}
+
+/* --------------------------------------------------------------- Checklists */
+
+export function fetchChecklists(workspaceId, noteId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/notes/${encodeURIComponent(noteId)}/checklists`,
+  );
+}
+
+export function createChecklistItem(workspaceId, noteId, item) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/notes/${encodeURIComponent(noteId)}/checklists`,
+    { method: 'POST', body: json(item) },
+  );
+}
+
+export function updateChecklistItem(workspaceId, noteId, itemId, updates) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/notes/${encodeURIComponent(noteId)}/checklists/${encodeURIComponent(itemId)}`,
+    { method: 'PATCH', body: json(updates) },
+  );
+}
+
+export function deleteChecklistItem(workspaceId, noteId, itemId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/notes/${encodeURIComponent(noteId)}/checklists/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+/* ---------------------------------------------------------------- Approvals */
+
+export function fetchApprovals(workspaceId, status) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/approvals${qs}`,
+  );
+}
+
+export function createApproval(workspaceId, approval) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/approvals`,
+    { method: 'POST', body: json(approval) },
+  );
+}
+
+export function decideApproval(workspaceId, approvalId, decision) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/approvals/${encodeURIComponent(approvalId)}/decide`,
+    { method: 'POST', body: json(decision) },
+  );
+}
+
+/* ----------------------------------------------------------- Focus Sessions */
+
+export function fetchFocusSessions(workspaceId, { mine = false } = {}) {
+  const qs = mine ? '?mine=true' : '';
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/focus-sessions${qs}`,
+  );
+}
+
+export function createFocusSession(workspaceId, session) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/focus-sessions`,
+    { method: 'POST', body: json(session) },
+  );
+}
+
+export function updateFocusSession(workspaceId, sessionId, updates) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/focus-sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'PATCH', body: json(updates) },
   );
 }
 

@@ -52,6 +52,7 @@ function createMockContext() {
   const profileRow = {
     id: user.id,
     name: 'Ujjwal',
+    job_title: null,
     email: 'u@example.com',
     avatar_url: null,
     time_zone: 'Asia/Kolkata',
@@ -135,6 +136,15 @@ describe('/api/me endpoints (mocked Supabase)', () => {
       });
       assert.equal(patchRes.status, 200);
       assert.equal(patchRes.body.profile.name, 'Ujjwal K');
+
+      const titlePatch = await request(server, {
+        method: 'PATCH',
+        path: '/api/me/profile',
+        headers: { Authorization: 'Bearer valid-token' },
+        body: { job_title: 'Product designer' },
+      });
+      assert.equal(titlePatch.status, 200);
+      assert.equal(titlePatch.body.profile.job_title, 'Product designer');
 
       const badPatch = await request(server, {
         method: 'PATCH',

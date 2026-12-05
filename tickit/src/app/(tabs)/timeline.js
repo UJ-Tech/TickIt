@@ -78,7 +78,6 @@ export default function TimelineScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          profileLabel="S"
           unread
           onSearch={() => setSearchOpen(true)}
         />

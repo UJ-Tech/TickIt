@@ -1,7 +1,7 @@
 const inviteService = require('../services/invite.service');
 const { validateInviteCreate, validateInviteAccept } = require('../validators/invite.validator');
 
-function createInviteController(service = inviteService) {
+function createInviteController(service = inviteService, mailService = null) {
   async function list(req, res) {
     const invites = await service.listInvites(req.supabase, req.params.workspaceId);
     res.status(200).json({ invites });
@@ -13,7 +13,8 @@ function createInviteController(service = inviteService) {
       req.supabase,
       req.params.workspaceId,
       req.user.id,
-      payload
+      payload,
+      mailService
     );
     res.status(201).json(result);
   }
