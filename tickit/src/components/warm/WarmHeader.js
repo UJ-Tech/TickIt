@@ -1,0 +1,174 @@
+import { useRouter } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
+import { BellIcon, SearchIcon } from './WarmIcons';
+
+export default function WarmHeader({
+  workspace = 'Design Core',
+  profileLabel = 'S',
+  unread = true,
+}) {
+  const router = useRouter();
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.left}>
+        <View style={styles.avatarRing}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{profileLabel}</Text>
+          </View>
+          <View style={styles.onlineDot} />
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Switch workspace"
+          onPress={() => router.push('/workspace-switcher')}
+          style={({ pressed }) => [
+            styles.workspaceChip,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View style={styles.workspaceDot} />
+          <Text style={styles.workspaceText} numberOfLines={1}>
+            {workspace}
+          </Text>
+          <Text style={styles.chevron}>{'⌄'}</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.right}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Notifications"
+          onPress={() => router.push('/notifications')}
+          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+        >
+          <BellIcon color={colors.secondary} size={17} />
+          {unread ? <View style={styles.badge} /> : null}
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          onPress={() => router.push('/search')}
+          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+        >
+          <SearchIcon color={colors.secondary} size={17} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.xl,
+  },
+  left: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flexShrink: 1,
+  },
+  avatarRing: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    borderWidth: 2,
+    borderColor: 'rgba(245,158,11,0.4)',
+    padding: 2,
+    ...shadows.chip,
+  },
+  avatar: {
+    flex: 1,
+    borderRadius: radii.pill,
+    backgroundColor: '#ffe4b8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: colors.onPrimaryContainer,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: radii.pill,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  workspaceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
+    maxWidth: 190,
+    flexShrink: 1,
+    ...shadows.chip,
+  },
+  workspaceDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  workspaceText: {
+    ...type.bodySm,
+    color: colors.onSurface,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    flexShrink: 1,
+  },
+  chevron: {
+    color: colors.secondary,
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: -3,
+  },
+  right: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.chip,
+  },
+  badge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+  },
+  pressed: {
+    opacity: 0.68,
+  },
+});
