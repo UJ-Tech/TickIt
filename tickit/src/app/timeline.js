@@ -32,6 +32,7 @@ import {
   weekDaysFor,
 } from '../data/tasks';
 import { approveTask, hydrateTasks, retrySync, useTasks } from '../store/tasks';
+import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const VIEWS = ['Day', 'Week', 'Month'];
@@ -42,6 +43,7 @@ export default function TimelineScreen() {
   const router = useRouter();
 
   const { tasks, syncState } = useTasks();
+  const { name: workspaceName } = useWorkspace();
   const [view, setView] = useState('Day');
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [focusRunning, setFocusRunning] = useState(true);
@@ -76,7 +78,7 @@ export default function TimelineScreen() {
         showsVerticalScrollIndicator={false}
       >
         <WarmHeader
-          workspace="Design Core"
+          workspace={workspaceName}
           profileLabel="S"
           unread
           onSearch={() => setSearchOpen(true)}

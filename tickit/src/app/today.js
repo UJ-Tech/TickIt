@@ -43,6 +43,7 @@ import {
   toggleDone,
   useTasks,
 } from '../store/tasks';
+import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 export default function TodayScreen() {
@@ -50,6 +51,7 @@ export default function TodayScreen() {
   const router = useRouter();
 
   const { tasks, syncState, pending } = useTasks();
+  const { name: workspaceName } = useWorkspace();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
   const [focusRunning, setFocusRunning] = useState(true);
@@ -118,7 +120,7 @@ export default function TodayScreen() {
         showsVerticalScrollIndicator={false}
       >
         <WarmHeader
-          workspace="Design Core"
+          workspace={workspaceName}
           profileLabel="S"
           unread
           onSearch={() => setSearchOpen(true)}
