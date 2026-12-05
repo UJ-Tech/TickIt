@@ -5,7 +5,7 @@ import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { BellIcon, SearchIcon } from './WarmIcons';
 
 export default function WarmHeader({
-  workspace = 'Design Core',
+  workspace = 'Personal',
   profileLabel = 'S',
   unread = true,
   onSearch,

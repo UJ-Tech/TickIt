@@ -12,6 +12,9 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '../components/ui';
+import { signUp } from '../store/session';
+import { hydrateTasks } from '../store/tasks';
+import { ensurePersonalWorkspace, hydrateWorkspaces } from '../store/workspace';
 import { colors, spacing, typography } from '../theme';
 
 export default function SignUpScreen() {
@@ -31,7 +34,7 @@ export default function SignUpScreen() {
     }
   }
 
-  function handleSignUp() {
+  async function handleSignUp() {
     const nextErrors = {};
 
     if (!fullName.trim()) {
@@ -40,8 +43,8 @@ export default function SignUpScreen() {
     if (!email.trim()) {
       nextErrors.email = 'Please enter your email address.';
     }
-    if (password.length < 6) {
-      nextErrors.password = 'Password must be at least 6 characters.';
+    if (password.length < 8) {
+      nextErrors.password = 'Password must be at least 8 characters.';
     }
     if (confirmPassword !== password) {
       nextErrors.confirmPassword = 'Passwords do not match.';
@@ -53,7 +56,28 @@ export default function SignUpScreen() {
     }
 
     setErrors({});
-    router.push('/workspace-setup');
+    const result = await signUp({
+      email: email.trim(),
+      password,
+      fullName: fullName.trim(),
+    });
+
+    if (!result.ok) {
+      setErrors({ form: result.message });
+      return;
+    }
+
+    if (result.requiresEmailVerification) {
+      setErrors({
+        form: 'Account created. Check your email to confirm it, then sign in.',
+      });
+      return;
+    }
+
+    await hydrateWorkspaces({ force: true });
+    await ensurePersonalWorkspace();
+    await hydrateTasks({ force: true });
+    router.replace('/today');
   }
 
   return (
@@ -89,7 +113,7 @@ export default function SignUpScreen() {
               Start calm work with <Text style={styles.headlineAccent}>Tickit</Text>
             </Text>
             <Text style={styles.subtitle}>
-              Create your account first, then set up your personal or team workspace.
+              Start with a personal space — no team or setup step required.
             </Text>
           </View>
 
@@ -98,16 +122,21 @@ export default function SignUpScreen() {
             <Button
               label="Sign Up with Google"
               variant="secondary"
+              disabled
               leftIcon={<Ionicons name="logo-google" size={18} color={colors.text} />}
-              onPress={() => router.push('/workspace-setup')}
             />
             <Button
               label="Sign Up with Apple"
               variant="dark"
+              disabled
               leftIcon={<Ionicons name="logo-apple" size={20} color={colors.textOnDark} />}
-              onPress={() => router.push('/workspace-setup')}
             />
           </View>
+
+          <Text style={styles.socialNote}>
+            Google and Apple sign-up are not connected yet. Use your email below
+            to create an account.
+          </Text>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
@@ -149,7 +178,7 @@ export default function SignUpScreen() {
             <TextField
               label="Password"
               icon="lock-closed-outline"
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
               secureTextEntry
               value={password}
               error={errors.password}
@@ -173,6 +202,10 @@ export default function SignUpScreen() {
                 }
               }}
             />
+
+            {errors.form ? (
+              <Text style={styles.formError}>{errors.form}</Text>
+            ) : null}
 
             <Button
               label="Create Account"
@@ -209,6 +242,18 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
+  socialNote: {
+    ...typography.bodySm,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: -spacing.md,
+    marginBottom: spacing.lg,
+  },
+  formError: {
+    ...typography.bodySm,
+    color: '#ba1a1a',
+    marginBottom: spacing.sm,
+  },
   safe: {
     flex: 1,
     backgroundColor: colors.background,

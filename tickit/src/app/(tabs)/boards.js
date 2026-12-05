@@ -1,0 +1,1119 @@
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import {
+  CheckGlyph,
+  MoonGlyph,
+  ScreenFade,
+  WarmBottomBar,
+  WarmHeader,
+} from '../../components/warm';
+import {
+  groupByColumn,
+  prioritizedTasks,
+  quadrantsFor,
+  tasksForBoard,
+} from '../../data/boards';
+import { isDoneStatus, TODAY_ORDINAL } from '../../data/tasks';
+import { useTasks } from '../../store/tasks';
+import { useWorkspace } from '../../store/workspace';
+import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
+
+const VIEWS = [
+  { key: 'kanban', label: 'Kanban', glyph: '▥' },
+  { key: 'eisenhower', label: 'Eisenhower', glyph: '⊞' },
+  { key: 'list', label: 'List & Notes', glyph: '▤' },
+];
+
+const MEMO_ITEMS = [
+  { id: 'memo-1', text: 'Replace all sharp modals with generous 32px pill sheets', done: true },
+  { id: 'memo-2', text: 'Verify bottom floating dock safe margin (pb-36)', done: true },
+  { id: 'memo-3', text: 'Integrate tactile haptic click on Kanban column card drop', done: false },
+];
+
+const PRIORITY_LABEL = { urgent: 'P0', high: 'P1', normal: 'P2', low: 'P3' };
+
+export default function BoardsScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const { tasks } = useTasks();
+  const { name: workspaceName } = useWorkspace();
+  const [view, setView] = useState('list');
+  const [query, setQuery] = useState('');
+  const [urgentOnly, setUrgentOnly] = useState(false);
+  const [memo, setMemo] = useState(MEMO_ITEMS);
+
+  const boardTasks = useMemo(() => {
+    const windowTasks = tasksForBoard(tasks, {
+      from: TODAY_ORDINAL - 1,
+      to: TODAY_ORDINAL + 7,
+    });
+    const needle = query.trim().toLowerCase();
+
+    return windowTasks.filter((task) => {
+      if (urgentOnly && task.priority !== 'urgent') return false;
+      if (!needle) return true;
+      return `${task.title} ${task.description || ''} ${task.workspace || ''}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [tasks, query, urgentOnly]);
+
+  const openTask = (task) =>
+    router.push({ pathname: '/task-focus', params: { id: task.id } });
+
+  return (
+    <ScreenFade style={styles.root}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top + 10,
+            paddingBottom: 208 + insets.bottom,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <WarmHeader
+          workspace={workspaceName}
+          profileLabel="S"
+          onSearch={() => router.push('/search')}
+        />
+
+        <View style={styles.titleRow}>
+          <View>
+            <Text style={styles.title}>Boards</Text>
+            <Text style={styles.subtitle}>
+              {boardTasks.length} cards in this workspace
+            </Text>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Toggle urgent filter"
+            accessibilityState={{ selected: urgentOnly }}
+            onPress={() => setUrgentOnly((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.filterBtn,
+              urgentOnly && styles.filterBtnActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text
+              style={[
+                styles.filterGlyph,
+                urgentOnly && styles.filterGlyphActive,
+              ]}
+            >
+              ☰
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.searchBar}>
+          <Text style={styles.searchGlyph}>⌕</Text>
+          <TextInput
+            accessibilityLabel="Search cards"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search cards, tags, or notes…"
+            placeholderTextColor={colors.secondary}
+            style={styles.searchInput}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Urgent filter"
+            onPress={() => setUrgentOnly((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.searchFilter,
+              urgentOnly && styles.searchFilterActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.searchFilterText}>
+              {urgentOnly ? 'Urgent' : 'Filter'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.segmented}>
+          {VIEWS.map((item) => {
+            const active = item.key === view;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setView(item.key)}
+                style={({ pressed }) => [
+                  styles.segment,
+                  active && styles.segmentActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentGlyph,
+                    active && styles.segmentGlyphActive,
+                  ]}
+                >
+                  {item.glyph}
+                </Text>
+                <Text
+                  style={[
+                    styles.segmentText,
+                    active && styles.segmentTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {view === 'kanban' ? (
+          <KanbanView tasks={boardTasks} onOpenTask={openTask} />
+        ) : null}
+
+        {view === 'eisenhower' ? (
+          <EisenhowerView tasks={boardTasks} onOpenTask={openTask} />
+        ) : null}
+
+        {view === 'list' ? (
+          <ListView
+            tasks={boardTasks}
+            memo={memo}
+            onToggleMemo={(id) =>
+              setMemo((prev) =>
+                prev.map((item) =>
+                  item.id === id ? { ...item, done: !item.done } : item,
+                ),
+              )
+            }
+            onOpenTask={openTask}
+            onNewCard={() => router.push('/quick-add')}
+          />
+        ) : null}
+      </ScrollView>
+
+      <View
+        style={[
+          styles.bottomWrap,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+        pointerEvents="box-none"
+      >
+        <WarmBottomBar active="Boards" />
+      </View>
+    </ScreenFade>
+  );
+}
+
+/* ----------------------------------------------------------------- Kanban */
+
+function KanbanView({ tasks, onOpenTask }) {
+  const columns = groupByColumn(tasks);
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.kanban}
+    >
+      {columns.map((column) => (
+        <View key={column.key} style={styles.column}>
+          <View style={styles.columnHeader}>
+            <View style={styles.columnTitleRow}>
+              <Text style={styles.columnTitle}>{column.label}</Text>
+              <View style={styles.columnCount}>
+                <Text style={styles.columnCountText}>{column.items.length}</Text>
+              </View>
+            </View>
+            <Text style={styles.columnHint} numberOfLines={1}>
+              {column.hint}
+            </Text>
+          </View>
+
+          {column.items.length === 0 ? (
+            <View style={styles.columnEmpty}>
+              <Text style={styles.columnEmptyText}>Nothing here</Text>
+            </View>
+          ) : (
+            column.items.map((task) => (
+              <KanbanCard key={task.id} task={task} onPress={() => onOpenTask(task)} />
+            ))
+          )}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function KanbanCard({ task, onPress }) {
+  const urgent = task.priority === 'urgent';
+  const done = isDoneStatus(task.status);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={task.title}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.kanbanCard,
+        pressed && styles.cardPressed,
+      ]}
+    >
+      <View style={styles.kanbanTop}>
+        <View
+          style={[
+            styles.priorityDot,
+            urgent && styles.priorityDotUrgent,
+            done && styles.priorityDotDone,
+          ]}
+        />
+        <Text style={styles.kanbanTime}>{task.startLabel}</Text>
+        <View style={styles.priorityPill}>
+          <Text style={styles.priorityPillText}>
+            {PRIORITY_LABEL[task.priority] || 'P2'}
+          </Text>
+        </View>
+      </View>
+
+      <Text
+        style={[styles.kanbanTitle, done && styles.doneText]}
+        numberOfLines={3}
+      >
+        {task.title}
+      </Text>
+
+      <Text style={styles.kanbanMeta} numberOfLines={1}>
+        {task.workspace} · {task.meta}
+      </Text>
+    </Pressable>
+  );
+}
+
+/* ------------------------------------------------------------- Eisenhower */
+
+function EisenhowerView({ tasks, onOpenTask }) {
+  const quadrants = quadrantsFor(tasks);
+
+  return (
+    <View style={styles.matrix}>
+      {quadrants.map((quadrant, index) => (
+        <View
+          key={quadrant.key}
+          style={[
+            styles.quadrant,
+            index === 0 && styles.quadrantUrgent,
+            index === 1 && styles.quadrantSchedule,
+            index === 2 && styles.quadrantClosed,
+            index === 3 && styles.quadrantLater,
+          ]}
+        >
+          <Text style={styles.quadrantLabel}>{quadrant.label}</Text>
+          <Text style={styles.quadrantHint}>{quadrant.hint}</Text>
+
+          <View style={styles.quadrantItems}>
+            {quadrant.items.slice(0, 3).map((task) => (
+              <Pressable
+                key={task.id}
+                accessibilityRole="button"
+                accessibilityLabel={task.title}
+                onPress={() => onOpenTask(task)}
+                style={({ pressed }) => [
+                  styles.quadrantItem,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.quadrantItemText} numberOfLines={2}>
+                  {task.title}
+                </Text>
+              </Pressable>
+            ))}
+
+            {quadrant.items.length === 0 ? (
+              <Text style={styles.quadrantEmpty}>Clear</Text>
+            ) : null}
+
+            {quadrant.items.length > 3 ? (
+              <Text style={styles.quadrantMore}>
+                +{quadrant.items.length - 3} more
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/* --------------------------------------------------------- List & Notes */
+
+function ListView({ tasks, memo, onToggleMemo, onOpenTask, onNewCard }) {
+  const prioritized = prioritizedTasks(tasks).slice(0, 6);
+  const memoDone = memo.filter((item) => item.done).length;
+
+  return (
+    <View style={styles.listWrap}>
+      <View style={styles.canvasCard}>
+        <View style={styles.canvasTop}>
+          <View style={styles.canvasIcon}>
+            <Text style={styles.canvasGlyph}>▤</Text>
+          </View>
+          <View style={styles.canvasCopy}>
+            <Text style={styles.canvasTitle}>Structured Thought Canvas</Text>
+            <Text style={styles.canvasMeta}>Updated 12m ago</Text>
+          </View>
+        </View>
+
+        <View style={styles.canvasTiles}>
+          {[
+            { label: 'Focus', tone: '#ffd9a8' },
+            { label: 'Flow', tone: '#ffe8c7' },
+            { label: 'Review', tone: '#f4d3c4' },
+          ].map((tile, index) => (
+            <View
+              key={tile.label}
+              style={[styles.canvasTile, { backgroundColor: tile.tone }]}
+            >
+              <Text style={styles.canvasTileKicker}>
+                {index === 0 ? 'POMODORO' : 'FOCUS'}
+              </Text>
+              <Text style={styles.canvasTileTitle}>{tile.label}</Text>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.canvasCaption} numberOfLines={2}>
+          Sprint 14 retrospective & high priority checklist
+        </Text>
+      </View>
+
+      <View style={styles.memoCard}>
+        <View style={styles.memoHeader}>
+          <Text style={styles.memoLabel}>⚑ PINNED MEMO</Text>
+          <Text style={styles.memoTime}>
+            {memoDone}/{memo.length} done
+          </Text>
+        </View>
+
+        <Text style={styles.memoTitle}>Sprint 14 Retrospective Notes</Text>
+        <Text style={styles.memoBody}>
+          Core takeaways from the cross-functional mobile UX audit and touch
+          target reviews:
+        </Text>
+
+        <View style={styles.memoList}>
+          {memo.map((item) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: item.done }}
+              accessibilityLabel={item.text}
+              onPress={() => onToggleMemo(item.id)}
+              style={({ pressed }) => [
+                styles.memoRow,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View
+                style={[styles.checkbox, item.done && styles.checkboxDone]}
+              >
+                {item.done ? (
+                  <CheckGlyph color={colors.white} size={10} />
+                ) : null}
+              </View>
+              <Text
+                style={[styles.memoRowText, item.done && styles.memoRowDone]}
+              >
+                {item.text}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.memoFooter}>
+          <View style={styles.memoTags}>
+            <View style={styles.memoTag}>
+              <Text style={styles.memoTagText}>#sprint</Text>
+            </View>
+            <View style={styles.memoTag}>
+              <Text style={styles.memoTagText}>#retro</Text>
+            </View>
+          </View>
+          <Text style={styles.memoExpand}>Expand Note ›</Text>
+        </View>
+      </View>
+
+      <View style={styles.listHeader}>
+        <Text style={styles.listTitle}>Prioritized Tasks</Text>
+        <Text style={styles.listSort}>Sorted by Urgency</Text>
+      </View>
+
+      {prioritized.length === 0 ? (
+        <View style={styles.listEmpty}>
+          <MoonGlyph size={18} />
+          <Text style={styles.listEmptyText}>No cards match this search</Text>
+        </View>
+      ) : (
+        prioritized.map((task) => {
+          const done = isDoneStatus(task.status);
+          return (
+            <Pressable
+              key={task.id}
+              accessibilityRole="button"
+              accessibilityLabel={task.title}
+              onPress={() => onOpenTask(task)}
+              style={({ pressed }) => [
+                styles.taskRow,
+                pressed && styles.cardPressed,
+              ]}
+            >
+              <View style={[styles.taskCheck, done && styles.taskCheckDone]}>
+                {done ? <CheckGlyph color={colors.emerald} size={11} /> : null}
+              </View>
+
+              <View style={styles.taskCopy}>
+                <Text
+                  style={[styles.taskTitle, done && styles.doneText]}
+                  numberOfLines={1}
+                >
+                  {task.title}
+                </Text>
+                <Text style={styles.taskMeta} numberOfLines={1}>
+                  {task.startLabel} · {task.workspace}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.taskPriority,
+                  task.priority === 'urgent' && styles.taskPriorityUrgent,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.taskPriorityText,
+                    task.priority === 'urgent' && styles.taskPriorityTextUrgent,
+                  ]}
+                >
+                  {PRIORITY_LABEL[task.priority] || 'P2'}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New card"
+        onPress={onNewCard}
+        style={({ pressed }) => [
+          styles.newCard,
+          pressed && styles.btnPressed,
+        ]}
+      >
+        <Text style={styles.newCardPlus}>+</Text>
+        <Text style={styles.newCardText}>New Card</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: spacing.xl,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.lg,
+  },
+  title: {
+    ...type.headlineMobile,
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  subtitle: {
+    ...type.bodySm,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  filterBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.chip,
+  },
+  filterBtnActive: {
+    backgroundColor: colors.inverseSurface,
+    borderColor: colors.inverseSurface,
+  },
+  filterGlyph: {
+    fontSize: 15,
+    color: colors.onSurface,
+  },
+  filterGlyphActive: {
+    color: colors.white,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
+    marginBottom: spacing.lg,
+    ...shadows.chip,
+  },
+  searchGlyph: {
+    fontSize: 17,
+    color: colors.secondary,
+  },
+  searchInput: {
+    flex: 1,
+    ...type.bodySm,
+    fontSize: 12.5,
+    color: colors.onSurface,
+    paddingVertical: 8,
+  },
+  searchFilter: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  searchFilterActive: {
+    backgroundColor: colors.primaryContainer,
+  },
+  searchFilterText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
+  },
+  segmented: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLow,
+    marginBottom: spacing.xl,
+  },
+  segment: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
+  },
+  segmentActive: {
+    backgroundColor: colors.inverseSurface,
+    ...shadows.chip,
+  },
+  segmentGlyph: {
+    fontSize: 12,
+    color: colors.secondary,
+  },
+  segmentGlyphActive: {
+    color: colors.white,
+  },
+  segmentText: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: colors.secondary,
+  },
+  segmentTextActive: {
+    color: colors.white,
+  },
+
+  /* Kanban */
+  kanban: {
+    gap: spacing.md,
+    paddingRight: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  column: {
+    width: 236,
+    gap: spacing.sm,
+  },
+  columnHeader: {
+    paddingHorizontal: 2,
+    marginBottom: 2,
+  },
+  columnTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  columnTitle: {
+    ...type.labelLg,
+    fontSize: 13,
+  },
+  columnCount: {
+    minWidth: 20,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+  },
+  columnCountText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.onSecondaryContainer,
+  },
+  columnHint: {
+    ...type.bodySm,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  columnEmpty: {
+    paddingVertical: spacing.xl,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.outlineFaint,
+    alignItems: 'center',
+  },
+  columnEmptyText: {
+    ...type.bodySm,
+    fontSize: 10.5,
+  },
+  kanbanCard: {
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    gap: 6,
+    ...shadows.chip,
+  },
+  kanbanTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  priorityDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  priorityDotUrgent: {
+    backgroundColor: '#ef4444',
+  },
+  priorityDotDone: {
+    backgroundColor: colors.emerald,
+  },
+  kanbanTime: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
+    flex: 1,
+  },
+  priorityPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  priorityPillText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.onSecondaryContainer,
+  },
+  kanbanTitle: {
+    ...type.labelLg,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  kanbanMeta: {
+    ...type.bodySm,
+    fontSize: 9.5,
+    color: colors.secondary,
+  },
+
+  /* Eisenhower */
+  matrix: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  quadrant: {
+    width: '47.7%',
+    minHeight: 158,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    padding: spacing.md,
+    gap: 2,
+  },
+  quadrantUrgent: {
+    backgroundColor: '#fff4e3',
+  },
+  quadrantSchedule: {
+    backgroundColor: '#eef7f2',
+  },
+  quadrantClosed: {
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  quadrantLater: {
+    backgroundColor: colors.surfaceContainerLowest,
+  },
+  quadrantLabel: {
+    ...type.labelLg,
+    fontSize: 12,
+  },
+  quadrantHint: {
+    ...type.bodySm,
+    fontSize: 9.5,
+  },
+  quadrantItems: {
+    marginTop: spacing.sm,
+    gap: 5,
+  },
+  quadrantItem: {
+    paddingVertical: 6,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+  },
+  quadrantItemText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    lineHeight: 14,
+    color: colors.onSurface,
+  },
+  quadrantEmpty: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: colors.secondary,
+  },
+  quadrantMore: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
+  },
+
+  /* List */
+  listWrap: {
+    gap: spacing.lg,
+  },
+  canvasCard: {
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    padding: spacing.lg,
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  canvasTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  canvasIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  canvasGlyph: {
+    fontSize: 14,
+    color: colors.onPrimaryFixed,
+  },
+  canvasCopy: {
+    flex: 1,
+  },
+  canvasTitle: {
+    ...type.labelLg,
+    fontSize: 12.5,
+  },
+  canvasMeta: {
+    ...type.bodySm,
+    fontSize: 9.5,
+  },
+  canvasTiles: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  canvasTile: {
+    flex: 1,
+    height: 74,
+    borderRadius: radii.md,
+    padding: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  canvasTileKicker: {
+    ...type.labelSm,
+    fontSize: 7,
+    color: 'rgba(42,23,0,0.5)',
+  },
+  canvasTileTitle: {
+    ...type.labelLg,
+    fontSize: 11,
+    color: 'rgba(42,23,0,0.8)',
+  },
+  canvasCaption: {
+    ...type.labelLg,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  memoCard: {
+    borderRadius: radii.xl,
+    backgroundColor: '#fdf3e4',
+    borderWidth: 1,
+    borderColor: '#f2dfc0',
+    padding: spacing.lg,
+    gap: spacing.sm,
+    ...shadows.chip,
+  },
+  memoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  memoLabel: {
+    ...type.labelSm,
+    fontSize: 9,
+    letterSpacing: 0.8,
+    color: '#8a5a00',
+  },
+  memoTime: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: '#8a5a00',
+  },
+  memoTitle: {
+    ...type.headlineSm,
+    fontSize: 16,
+  },
+  memoBody: {
+    ...type.bodySm,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.onSecondaryContainer,
+  },
+  memoList: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  memoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#c9a86a',
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkboxDone: {
+    backgroundColor: colors.primaryContainer,
+    borderColor: colors.primaryContainer,
+  },
+  memoRowText: {
+    flex: 1,
+    ...type.bodySm,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.onSurface,
+  },
+  memoRowDone: {
+    textDecorationLine: 'line-through',
+    color: colors.secondary,
+  },
+  memoFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xs,
+  },
+  memoTags: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  memoTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+  },
+  memoTagText: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: '#8a5a00',
+  },
+  memoExpand: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: colors.primary,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xs,
+  },
+  listTitle: {
+    ...type.headlineSm,
+    fontSize: 16,
+  },
+  listSort: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
+  },
+  listEmpty: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  listEmptyText: {
+    ...type.bodySm,
+    fontSize: 11,
+  },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...shadows.chip,
+  },
+  taskCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  taskCheckDone: {
+    backgroundColor: colors.emeraldSoft,
+  },
+  taskCopy: {
+    flex: 1,
+  },
+  taskTitle: {
+    ...type.labelLg,
+    fontSize: 12,
+  },
+  taskMeta: {
+    ...type.bodySm,
+    fontSize: 9.5,
+    marginTop: 1,
+  },
+  doneText: {
+    textDecorationLine: 'line-through',
+    color: colors.secondary,
+  },
+  taskPriority: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  taskPriorityUrgent: {
+    backgroundColor: '#fde2e2',
+  },
+  taskPriorityText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.onSecondaryContainer,
+  },
+  taskPriorityTextUrgent: {
+    color: '#b91c1c',
+  },
+  newCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    marginTop: spacing.xs,
+    ...shadows.accent,
+  },
+  newCardPlus: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.onPrimaryFixed,
+  },
+  newCardText: {
+    ...type.labelLg,
+    fontSize: 12,
+    color: colors.onPrimaryFixed,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  cardPressed: {
+    transform: [{ scale: 0.995 }],
+    opacity: 0.95,
+  },
+  btnPressed: {
+    transform: [{ scale: 0.97 }],
+  },
+  bottomWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+  },
+});

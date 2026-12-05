@@ -1,54 +1,1462 @@
-import { Text } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ActionLink, ActionText, ComponentSlot, Screen } from '../components';
+import { CheckGlyph, ChevronGlyph } from '../components/warm/WarmIcons';
+import { formatDeepMinutes, TODAY_ORDINAL } from '../data/tasks';
+import {
+  addFocusMinutes,
+  formatFocusClock,
+  linkFocusTask,
+  skipFocusInterval,
+  startFocus,
+  toggleFocus,
+  useFocus,
+} from '../store/focus';
+import { hydrateTasks, useTasks } from '../store/tasks';
+import { colors, radii, shadows, spacing, type } from '../theme/tokens';
+
+const INTERVAL_DOTS = [0, 1, 2];
+
+const FALLBACK_TASK = {
+  id: 'design-draft',
+  title: 'Draft high-fidelity mobile shells for Tickit',
+  description: 'Deep Work Engine • 1h 30m allocated block',
+  startLabel: '11:00 AM',
+  endLabel: '12:30 PM',
+  kind: 'focus',
+  priority: 'urgent',
+  deepMinutes: 90,
+  workspace: 'Design Core',
+  people: ['S', 'D'],
+  extraPeople: 2,
+};
+
+const SUBTASKS = [
+  {
+    label: 'Audit existing layout grids & typography tokens',
+    note: 'Finished at 10:14 AM',
+    state: 'done',
+  },
+  {
+    label: 'Define 20px viewport gutters and bottom dock buffer',
+    note: 'Finished at 10:48 AM',
+    state: 'done',
+  },
+  {
+    label: 'Design Task Focus & Details interactive timer sheet',
+    note: 'Current Focus • 15 min left',
+    state: 'active',
+  },
+  {
+    label: 'Review edge cases with Ops B sync',
+    note: 'Scheduled for 12:15 PM',
+    state: 'pending',
+  },
+];
+
+const COLLABORATORS = [
+  {
+    id: 'marcus',
+    initials: 'MC',
+    name: 'Marcus Chen',
+    role: 'Sync Engine',
+    badge: '85% done',
+    badgeTone: 'amber',
+    tint: '#f9c98a',
+    progress: 85,
+    details: [
+      { label: 'WebSocket reconnect logic & backoff', done: true },
+      { label: 'Local SQLite state reconciliation', done: true },
+      { label: 'Benchmarking under 3G throttling', done: false },
+    ],
+  },
+  {
+    id: 'elena',
+    initials: 'EV',
+    name: 'Elena Vance',
+    role: 'Asset Export',
+    badge: 'In Review',
+    badgeTone: 'emerald',
+    tint: '#a7e8cc',
+  },
+  {
+    id: 'rubel',
+    initials: 'RH',
+    name: 'Rubel Hossain',
+    role: 'QA Testing',
+    badge: '2/3 passed',
+    badgeTone: 'neutral',
+    tint: '#cdbff5',
+  },
+];
 
 export default function TaskFocusScreen() {
-  return (
-    <Screen
-      title="Task Focus"
-      route="/task-focus"
-      purpose="Give one task a calm, single-purpose space."
-      backHref="/today"
-      backLabel="Close to Today"
-    >
-      <ComponentSlot name="TaskHeader" note="task title and close action" />
-      <ComponentSlot
-        name="TaskTags"
-        note="urgent and design tags"
-      />
-      <ComponentSlot
-        name="TaskTimeAllocation"
-        note="time planned for this task"
-      />
-      <ComponentSlot
-        name="ContributorList"
-        note="people working on the task"
-      />
-      <ComponentSlot
-        name="FocusTimer"
-        note="countdown and session state"
-      />
-      <ComponentSlot
-        name="FocusControls"
-        note="+5 Min, Pause / Play, Skip"
-      />
-      <ComponentSlot
-        name="BinauralFlowToggle"
-        note="Binaural Flow (10Hz)"
-      />
-      <ComponentSlot
-        name="StartFocusSessionButton"
-        note="starts a focus session"
-      />
-      <ComponentSlot
-        name="CollaboratorWorkDetails"
-        note="assignment details from collaborators"
-      />
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { id } = useLocalSearchParams();
+  const { tasks } = useTasks();
 
-      <Text>{'\n'}Navigation:</Text>
-      <ActionLink href="/today">[ACTION] Close — return to Today</ActionLink>
-      <ActionLink href="/timeline">[ACTION] See this task on Timeline</ActionLink>
-      <ActionText>[ACTION] Start Focus Session — placeholder</ActionText>
-    </Screen>
+  // One shared session for the whole app: this screen only reads it.
+  const session = useFocus();
+  const running = session.running;
+  const intervalIndex = session.intervalIndex;
+
+  const [checked, setChecked] = useState({ 0: true, 1: true, 3: false });
+  const [openCollab, setOpenCollab] = useState('marcus');
+
+  useEffect(() => {
+    hydrateTasks();
+  }, []);
+
+  useEffect(() => {
+    if (id) linkFocusTask(String(id));
+  }, [id]);
+
+  const task = useMemo(
+    () =>
+      tasks.find((item) => item.id === id) ??
+      tasks.find(
+        (item) => item.ordinal === TODAY_ORDINAL && item.kind === 'focus',
+      ) ??
+      tasks[0] ??
+      FALLBACK_TASK,
+    [id, tasks],
+  );
+
+  const urgent = task.priority === 'urgent';
+  const avatars = task.people?.length ? task.people : ['M', 'L', 'C'];
+  const extraPeople = task.extraPeople ?? 2;
+  const contributors = avatars.length + extraPeople;
+  const doneCount = SUBTASKS.filter(
+    (item, index) => item.state === 'done' || checked[index],
+  ).length;
+
+  const clock = formatFocusClock(session.remaining);
+
+  const close = () => {
+    if (router.canGoBack?.()) {
+      router.back();
+    } else {
+      router.replace('/today');
+    }
+  };
+
+  const toggleSubtask = (index) =>
+    setChecked((prev) => ({ ...prev, [index]: !prev[index] }));
+
+  const startSession = () => startFocus(task.id);
+
+  const skipInterval = () => skipFocusInterval();
+
+  return (
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: 132 + insets.bottom,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close task focus"
+            onPress={close}
+            style={({ pressed }) => [
+              styles.headerCircle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.closeGlyph}>{'✕'}</Text>
+          </Pressable>
+
+          <Text style={styles.headerTitle}>Task Focus</Text>
+
+          <View style={styles.headerCircle}>
+            <Text style={styles.moreGlyph}>{'⋯'}</Text>
+          </View>
+        </View>
+
+        {/* Hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroOrb} />
+
+          <View style={styles.heroTags}>
+            <View style={styles.heroTag}>
+              <Text style={[styles.heroTagGlyph, urgent && styles.urgentGlyph]}>
+                {urgent ? '!' : '•'}
+              </Text>
+              <Text style={styles.heroTagText}>
+                {urgent ? 'Urgent' : task.kind === 'meeting' ? 'Meeting' : 'Focus'}
+                {' • '}
+                {task.startLabel}
+              </Text>
+            </View>
+            <View style={[styles.heroTag, styles.heroWorkspaceTag]}>
+              <Text style={styles.heroWorkspaceText}>{task.workspace}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.heroTitle}>{task.title}</Text>
+          <Text style={styles.heroSub}>
+            {formatDeepMinutes(task.deepMinutes || 30)} total allocated • 25m
+            Pomodoro rhythm
+          </Text>
+
+          <View style={styles.heroFooter}>
+            <View style={styles.avatarRow}>
+              {avatars.map((label, index) => (
+                <View
+                  key={`${label}-${index}`}
+                  style={[
+                    styles.avatar,
+                    index > 0 && styles.avatarOverlap,
+                    {
+                      backgroundColor: ['#f9c98a', '#a7e8cc', '#cdbff5', '#ffd6a5'][
+                        index % 4
+                      ],
+                    },
+                  ]}
+                >
+                  <Text style={styles.avatarText}>{label}</Text>
+                </View>
+              ))}
+              {extraPeople ? (
+                <View style={[styles.avatar, styles.avatarOverlap, styles.avatarExtra]}>
+                  <Text style={styles.avatarExtraText}>{`+${extraPeople}`}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.contributorPill}>
+              <Text style={styles.contributorGlyph}>{'◉'}</Text>
+              <Text style={styles.contributorText}>
+                {contributors} contributors
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Focus timer */}
+        <View style={styles.timerCard}>
+          <View style={styles.timerTopRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Toggle ambient sound"
+              style={({ pressed }) => [
+                styles.soundPill,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.soundGlyph}>{'♫'}</Text>
+              <Text style={styles.soundText}>Binaural Flow (10Hz)</Text>
+            </Pressable>
+
+            <View style={styles.restPill}>
+              <View style={styles.restDot} />
+              <Text style={styles.restText}>Rest 5m next</Text>
+            </View>
+          </View>
+
+          <View style={styles.ringWrap}>
+            <View style={styles.ringTrack} />
+            <View
+              style={[
+                styles.ringProgress,
+                running ? styles.ringProgressRunning : styles.ringProgressPaused,
+              ]}
+            />
+            <View style={styles.ringCenter}>
+              <Text style={styles.timerText}>{clock}</Text>
+              <Text style={styles.intervalText}>
+                Interval {intervalIndex + 1} of {INTERVAL_DOTS.length}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.dotTrail}>
+            {INTERVAL_DOTS.map((dot) => (
+              <View
+                key={dot}
+                style={[styles.trailDot, dot <= intervalIndex && styles.trailDotActive]}
+              />
+            ))}
+          </View>
+
+          <View style={styles.controls}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => addFocusMinutes(5)}
+              style={({ pressed }) => [
+                styles.controlBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.controlGlyph}>{'⟳'}</Text>
+              <Text style={styles.controlText}>+5 Min</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={toggleFocus}
+              style={({ pressed }) => [
+                styles.controlBtn,
+                styles.controlPrimary,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.controlPrimaryGlyph}>
+                {running ? '❚❚' : '▶'}
+              </Text>
+              <Text style={styles.controlPrimaryText}>
+                {running ? 'Pause' : 'Resume'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={skipInterval}
+              style={({ pressed }) => [
+                styles.controlBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.controlGlyph}>{'▶▶'}</Text>
+              <Text style={styles.controlText}>Skip</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Milestones */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Milestones & Subtasks</Text>
+              <Text style={styles.sectionCount}>
+                ({doneCount} of {SUBTASKS.length} done)
+              </Text>
+            </View>
+            <View style={styles.addCircle}>
+              <Text style={styles.addGlyph}>+</Text>
+            </View>
+          </View>
+
+          <View style={styles.subtaskStack}>
+            {SUBTASKS.map((item, index) => {
+              const isActive = item.state === 'active';
+              const isDone = item.state === 'done' || checked[index];
+
+              return (
+                <Pressable
+                  key={item.label}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isDone }}
+                  disabled={isActive}
+                  onPress={() => toggleSubtask(index)}
+                  style={({ pressed }) => [
+                    styles.subtask,
+                    isActive && styles.subtaskActive,
+                    pressed && !isActive && styles.pressed,
+                  ]}
+                >
+                  {isActive ? <View style={styles.activeRail} /> : null}
+
+                  <View
+                    style={[
+                      styles.subtaskCheck,
+                      isDone && styles.subtaskCheckDone,
+                      isActive && styles.subtaskCheckActive,
+                    ]}
+                  >
+                    {isDone ? (
+                      <CheckGlyph color={colors.tertiary} size={13} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.subtaskDot,
+                          isActive && styles.subtaskDotActive,
+                        ]}
+                      />
+                    )}
+                  </View>
+
+                  <View style={styles.subtaskBody}>
+                    <Text
+                      style={[
+                        styles.subtaskLabel,
+                        isDone && styles.subtaskLabelDone,
+                        isActive && styles.subtaskLabelActive,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {index === 2 ? `${item.label} — ${task.title}` : item.label}
+                    </Text>
+
+                    {isActive ? (
+                      <View style={styles.subtaskMetaRow}>
+                        <View style={styles.currentFocusPill}>
+                          <Text style={styles.currentFocusText}>Current Focus</Text>
+                        </View>
+                        <Text style={styles.subtaskNote}>• 15 min left</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.subtaskNote}>{item.note}</Text>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Collaborators */}
+        <View style={styles.panel}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Collaborator Activity</Text>
+              <View style={styles.activeNowPill}>
+                <Text style={styles.activeNowText}>3 Active Now</Text>
+              </View>
+            </View>
+            <View style={styles.addCircle}>
+              <Text style={styles.addGlyph}>{'◉'}</Text>
+            </View>
+          </View>
+
+          <View style={styles.velocityBox}>
+            <View style={styles.velocityRow}>
+              <Text style={styles.velocityLabel}>Team Velocity</Text>
+              <Text style={styles.velocityValue}>68% Overall</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: '68%' }]} />
+            </View>
+          </View>
+
+          {COLLABORATORS.map((person) => {
+            const open = openCollab === person.id;
+
+            return (
+              <View key={person.id} style={styles.collabCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  onPress={() => setOpenCollab(open ? null : person.id)}
+                  style={({ pressed }) => [
+                    styles.collabRow,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View
+                    style={[styles.collabAvatar, { backgroundColor: person.tint }]}
+                  >
+                    <Text style={styles.collabInitials}>{person.initials}</Text>
+                  </View>
+
+                  <View style={styles.collabBody}>
+                    <Text style={styles.collabName} numberOfLines={1}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.collabRole} numberOfLines={1}>
+                      {person.role}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.collabBadge,
+                      person.badgeTone === 'emerald' && styles.collabBadgeEmerald,
+                      person.badgeTone === 'neutral' && styles.collabBadgeNeutral,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.collabBadgeText,
+                        person.badgeTone === 'emerald' &&
+                          styles.collabBadgeTextEmerald,
+                        person.badgeTone === 'neutral' &&
+                          styles.collabBadgeTextNeutral,
+                      ]}
+                    >
+                      {person.badge}
+                    </Text>
+                  </View>
+
+                  <View style={open ? styles.chevronOpen : null}>
+                    <ChevronGlyph
+                      direction="down"
+                      color={colors.secondary}
+                      size={11}
+                    />
+                  </View>
+                </Pressable>
+
+                {open && person.details ? (
+                  <View style={styles.collabDetails}>
+                    <View style={styles.collabProgressRow}>
+                      <Text style={styles.collabProgressLabel}>
+                        Subtask Progress
+                      </Text>
+                      <Text style={styles.collabProgressEta}>
+                        Est. finish ~12:45 PM
+                      </Text>
+                    </View>
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          { width: `${person.progress}%` },
+                        ]}
+                      />
+                    </View>
+
+                    {person.details.map((detail) => (
+                      <View key={detail.label} style={styles.detailRow}>
+                        <View
+                          style={[
+                            styles.detailDot,
+                            detail.done
+                              ? styles.detailDotDone
+                              : styles.detailDotActive,
+                          ]}
+                        >
+                          {detail.done ? (
+                            <CheckGlyph color={colors.tertiary} size={10} />
+                          ) : null}
+                        </View>
+                        <View style={styles.detailBody}>
+                          <Text
+                            style={[
+                              styles.detailLabel,
+                              detail.done && styles.detailLabelDone,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {detail.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.detailState,
+                              !detail.done && styles.detailStateActive,
+                            ]}
+                          >
+                            {detail.done
+                              ? 'Completed'
+                              : 'In Progress • 15m remaining'}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Energy */}
+        <View style={styles.energyCard}>
+          <View style={styles.energyIcon}>
+            <Text style={styles.energyGlyph}>ϟ</Text>
+          </View>
+          <View style={styles.energyBody}>
+            <Text style={styles.energyLabel}>ENERGY & FRICTION PROFILE</Text>
+            <Text style={styles.energyValue}>High Energy • Low Friction</Text>
+          </View>
+          <Text style={styles.infoGlyph}>i</Text>
+        </View>
+
+        {/* Resources */}
+        <View style={styles.resources}>
+          <Text style={styles.resourcesLabel}>ATTACHED RESOURCES</Text>
+
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.resourceRow, pressed && styles.pressed]}
+          >
+            <View style={styles.resourceIcon}>
+              <Text style={styles.resourceGlyph}>{'▤'}</Text>
+            </View>
+            <View style={styles.resourceBody}>
+              <Text style={styles.resourceName} numberOfLines={1}>
+                Design_Tokens_v2.md
+              </Text>
+              <Text style={styles.resourceMeta}>4.2 KB • Updated 2h ago</Text>
+            </View>
+            <Text style={styles.resourceAction}>{'↓'}</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.resourceRow, pressed && styles.pressed]}
+          >
+            <View style={[styles.resourceIcon, styles.resourceIconAmber]}>
+              <Text style={styles.resourceGlyphAmber}>↗</Text>
+            </View>
+            <View style={styles.resourceBody}>
+              <Text style={styles.resourceName} numberOfLines={1}>
+                Figma / Mobile-Shells-Spec
+              </Text>
+              <Text style={styles.resourceMeta}>Live Workspace • 3 active</Text>
+            </View>
+            <Text style={styles.resourceAction}>↗</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <View
+        style={[
+          styles.dockWrap,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.dock}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Reset timer"
+            onPress={startSession}
+            style={({ pressed }) => [
+              styles.dockCircle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.dockCircleGlyph}>◷</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={startSession}
+            style={({ pressed }) => [
+              styles.dockPrimary,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.dockPrimaryGlyph}>▶</Text>
+            <Text style={styles.dockPrimaryText}>Start Focus Session</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: spacing.xl,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
+  headerCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  closeGlyph: {
+    fontSize: 15,
+    color: colors.onSurface,
+    fontFamily: 'PlusJakartaSans_700Bold',
+  },
+  moreGlyph: {
+    fontSize: 18,
+    color: colors.onSurface,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  headerTitle: {
+    ...type.headlineSm,
+    fontSize: 18,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+
+  /* Hero */
+  hero: {
+    backgroundColor: '#fff3d6',
+    borderRadius: radii.xl,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
+    overflow: 'hidden',
+    ...shadows.card,
+  },
+  heroOrb: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    right: -46,
+    top: -54,
+    backgroundColor: 'rgba(245,158,11,0.20)',
+  },
+  heroTags: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: spacing.md,
+  },
+  heroTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+  },
+  heroTagGlyph: {
+    fontSize: 11,
+    color: colors.primary,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  urgentGlyph: {
+    color: '#ba1a1a',
+  },
+  heroTagText: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.onSurface,
+    textTransform: 'uppercase',
+  },
+  heroWorkspaceTag: {
+    backgroundColor: '#faecd0',
+  },
+  heroWorkspaceText: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: '#7c4300',
+    textTransform: 'uppercase',
+  },
+  heroTitle: {
+    ...type.headlineMobile,
+    fontSize: 25,
+    lineHeight: 32,
+    color: '#2b1700',
+  },
+  heroSub: {
+    ...type.bodySm,
+    marginTop: 6,
+    color: '#786145',
+  },
+  heroFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(240,222,190,0.7)',
+    gap: spacing.sm,
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.white,
+  },
+  avatarOverlap: {
+    marginLeft: -9,
+  },
+  avatarText: {
+    fontSize: 10,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: 'rgba(26,27,34,0.75)',
+  },
+  avatarExtra: {
+    backgroundColor: colors.inverseSurface,
+  },
+  avatarExtraText: {
+    fontSize: 9,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: colors.inverseOnSurface,
+  },
+  contributorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  contributorGlyph: {
+    fontSize: 11,
+    color: '#786145',
+  },
+  contributorText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: '#786145',
+  },
+
+  /* Timer */
+  timerCard: {
+    backgroundColor: colors.surfaceContainerLowest,
+    borderRadius: radii.xl,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
+    alignItems: 'center',
+    ...shadows.card,
+  },
+  timerTopRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  soundPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    flexShrink: 1,
+  },
+  soundGlyph: {
+    fontSize: 12,
+    color: colors.primary,
+  },
+  soundText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: colors.onSurface,
+    flexShrink: 1,
+  },
+  restPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(48,200,143,0.22)',
+  },
+  restDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.tertiary,
+  },
+  restText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.tertiary,
+    textTransform: 'uppercase',
+  },
+  ringWrap: {
+    width: 176,
+    height: 176,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: spacing.md,
+  },
+  ringTrack: {
+    position: 'absolute',
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+    borderWidth: 11,
+    borderColor: colors.surfaceContainer,
+  },
+  ringProgress: {
+    position: 'absolute',
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+    borderWidth: 11,
+    borderColor: 'transparent',
+  },
+  ringProgressRunning: {
+    borderTopColor: colors.primaryContainer,
+    borderRightColor: colors.primaryContainer,
+    transform: [{ rotate: '-45deg' }],
+  },
+  ringProgressPaused: {
+    borderTopColor: colors.outlineVariant,
+    borderRightColor: colors.outlineVariant,
+    transform: [{ rotate: '-45deg' }],
+  },
+  ringCenter: {
+    alignItems: 'center',
+  },
+  timerText: {
+    ...type.display,
+    fontSize: 42,
+    lineHeight: 48,
+    letterSpacing: -1.5,
+  },
+  intervalText: {
+    ...type.labelSm,
+    fontSize: 9,
+    marginTop: 2,
+    textTransform: 'uppercase',
+    color: colors.secondary,
+  },
+  dotTrail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: spacing.lg,
+  },
+  trailDot: {
+    width: 26,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  trailDotActive: {
+    backgroundColor: colors.primaryContainer,
+  },
+  controls: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  controlBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 5,
+  },
+  controlPrimary: {
+    backgroundColor: colors.inverseSurface,
+  },
+  controlGlyph: {
+    fontSize: 12,
+    color: colors.onSurface,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  controlText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
+  },
+  controlPrimaryGlyph: {
+    fontSize: 10,
+    color: colors.primaryContainer,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  controlPrimaryText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.white,
+  },
+
+  /* Sections */
+  section: {
+    marginBottom: spacing.lg,
+  },
+  panel: {
+    backgroundColor: colors.surfaceContainerLowest,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+    ...shadows.card,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    flexShrink: 1,
+    flexWrap: 'wrap',
+  },
+  sectionTitle: {
+    ...type.headlineSm,
+    fontSize: 17,
+  },
+  sectionCount: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.secondary,
+  },
+  addCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addGlyph: {
+    fontSize: 14,
+    color: colors.onSurface,
+    fontFamily: 'PlusJakartaSans_700Bold',
+  },
+
+  /* Subtasks */
+  subtaskStack: {
+    gap: 8,
+  },
+  subtask: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    overflow: 'hidden',
+    ...shadows.chip,
+  },
+  subtaskActive: {
+    ...shadows.card,
+  },
+  activeRail: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: colors.primaryContainer,
+  },
+  subtaskCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  subtaskCheckDone: {
+    backgroundColor: 'rgba(48,200,143,0.22)',
+  },
+  subtaskCheckActive: {
+    backgroundColor: colors.primaryFixed,
+  },
+  subtaskDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.outlineVariant,
+  },
+  subtaskDotActive: {
+    width: 9,
+    height: 9,
+    backgroundColor: colors.primaryContainer,
+  },
+  subtaskBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  subtaskLabel: {
+    ...type.bodyMd,
+    color: colors.secondary,
+  },
+  subtaskLabelDone: {
+    textDecorationLine: 'line-through',
+    color: colors.secondary,
+  },
+  subtaskLabelActive: {
+    ...type.bodyMd,
+    color: colors.onSurface,
+    fontFamily: 'PlusJakartaSans_600SemiBold',
+  },
+  subtaskMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 5,
+    flexWrap: 'wrap',
+  },
+  currentFocusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryFixed,
+  },
+  currentFocusText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: '#653e00',
+  },
+  subtaskNote: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    marginTop: 4,
+    color: colors.outline,
+  },
+
+  /* Collaborators */
+  activeNowPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(48,200,143,0.22)',
+  },
+  activeNowText: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.tertiary,
+    textTransform: 'uppercase',
+  },
+  velocityBox: {
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: '#fffaea',
+    borderWidth: 1,
+    borderColor: 'rgba(240,222,190,0.6)',
+    marginBottom: spacing.md,
+  },
+  velocityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 7,
+  },
+  velocityLabel: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: '#786145',
+  },
+  velocityValue: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: '#2b1700',
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  progressTrack: {
+    height: 7,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  collabCard: {
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    overflow: 'hidden',
+    marginBottom: spacing.sm,
+  },
+  collabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  collabAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collabInitials: {
+    fontSize: 10,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: 'rgba(26,27,34,0.75)',
+  },
+  collabBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  collabName: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: colors.onSurface,
+  },
+  collabRole: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    marginTop: 1,
+    color: colors.secondary,
+  },
+  collabBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryFixed,
+  },
+  collabBadgeEmerald: {
+    backgroundColor: 'rgba(48,200,143,0.22)',
+  },
+  collabBadgeNeutral: {
+    backgroundColor: colors.surfaceContainer,
+  },
+  collabBadgeText: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.onPrimaryFixed,
+  },
+  collabBadgeTextEmerald: {
+    color: colors.tertiary,
+  },
+  collabBadgeTextNeutral: {
+    color: colors.secondary,
+  },
+  chevronOpen: {
+    transform: [{ rotate: '180deg' }],
+  },
+  collabDetails: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  collabProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  collabProgressLabel: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
+    textTransform: 'uppercase',
+  },
+  collabProgressEta: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.secondary,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 5,
+  },
+  detailDot: {
+    width: 19,
+    height: 19,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailDotDone: {
+    backgroundColor: 'rgba(48,200,143,0.22)',
+  },
+  detailDotActive: {
+    backgroundColor: colors.primaryFixed,
+    borderWidth: 2,
+    borderColor: colors.primaryContainer,
+  },
+  detailBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailLabel: {
+    ...type.bodySm,
+    fontSize: 11,
+    color: colors.onSurface,
+  },
+  detailLabelDone: {
+    textDecorationLine: 'line-through',
+    color: colors.secondary,
+  },
+  detailState: {
+    ...type.labelSm,
+    fontSize: 8,
+    marginTop: 1,
+    color: colors.tertiary,
+  },
+  detailStateActive: {
+    color: colors.primary,
+  },
+
+  /* Energy + resources */
+  energyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    marginBottom: spacing.lg,
+    ...shadows.chip,
+  },
+  energyIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryFixed,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  energyGlyph: {
+    fontSize: 16,
+    color: colors.primaryContainer,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  energyBody: {
+    flex: 1,
+  },
+  energyLabel: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.secondary,
+    textTransform: 'uppercase',
+  },
+  energyValue: {
+    ...type.labelMd,
+    fontSize: 11,
+    marginTop: 2,
+    color: colors.onSurface,
+  },
+  infoGlyph: {
+    fontSize: 11,
+    color: colors.secondary,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    borderWidth: 1,
+    borderColor: colors.secondary,
+    borderRadius: radii.pill,
+    width: 17,
+    height: 17,
+    textAlign: 'center',
+    lineHeight: 15,
+  },
+  resources: {
+    gap: spacing.sm,
+  },
+  resourcesLabel: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.secondary,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  resourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    ...shadows.chip,
+  },
+  resourceIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resourceIconAmber: {
+    backgroundColor: '#faecd0',
+  },
+  resourceGlyph: {
+    fontSize: 15,
+    color: colors.onSurface,
+  },
+  resourceGlyphAmber: {
+    fontSize: 15,
+    color: '#7c4300',
+  },
+  resourceBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  resourceName: {
+    ...type.labelMd,
+    fontSize: 11.5,
+    color: colors.onSurface,
+  },
+  resourceMeta: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    marginTop: 2,
+    color: colors.secondary,
+  },
+  resourceAction: {
+    fontSize: 14,
+    color: colors.secondary,
+  },
+
+  /* Dock */
+  dockWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+  },
+  dock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    ...shadows.floating,
+  },
+  dockCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dockCircleGlyph: {
+    fontSize: 17,
+    color: colors.onSurface,
+  },
+  dockPrimary: {
+    flex: 1,
+    height: 44,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 7,
+  },
+  dockPrimaryGlyph: {
+    fontSize: 11,
+    color: colors.onPrimaryFixed,
+  },
+  dockPrimaryText: {
+    ...type.labelLg,
+    fontSize: 12.5,
+    color: colors.onPrimaryFixed,
+  },
+});

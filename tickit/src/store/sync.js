@@ -1,0 +1,307 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
+
+import {
+  fetchSyncConflicts,
+  pullSync,
+  pushSync,
+  resolveSyncConflict,
+} from '../api/client';
+import { getAccessToken } from '../api/session';
+import { uuidv4 } from '../utils/ids';
+import { getWorkspaceSnapshot } from './workspace';
+
+/**
+ * Offline-first sync queue.
+ *
+ * Every failed workspace write is stored here with an idempotency key and the
+ * version it was based on. The queue is persisted with AsyncStorage, pushed in
+ * batches when the app comes back online, and any version mismatch returns a
+ * conflict that the Review screen can resolve.
+ */
+const STORAGE_KEY = 'tickit.sync.v1';
+const MAX_BATCH = 100;
+
+const DEFAULT_STATE = {
+  ready: false,
+  outbox: [],
+  conflicts: [],
+  cursor: 0,
+  syncState: 'idle', // idle | syncing | synced | offline
+  lastSyncedAt: null,
+  error: null,
+};
+
+let state = { ...DEFAULT_STATE };
+const listeners = new Set();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function setState(patch) {
+  state = { ...state, ...patch };
+  emit();
+}
+
+export function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getSyncSnapshot() {
+  return state;
+}
+
+export function useSync() {
+  return useSyncExternalStore(subscribe, getSyncSnapshot, getSyncSnapshot);
+}
+
+async function persistState() {
+  try {
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ outbox: state.outbox, cursor: state.cursor }),
+    );
+  } catch {
+    // The in-memory queue still works for this session.
+  }
+}
+
+/** Restore the queue after an app restart. */
+export async function loadSyncState() {
+  if (state.ready) return state;
+
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const stored = raw ? JSON.parse(raw) : null;
+
+    setState({
+      ready: true,
+      outbox: Array.isArray(stored?.outbox) ? stored.outbox : [],
+      cursor: Number(stored?.cursor) || 0,
+    });
+  } catch {
+    setState({ ready: true });
+  }
+
+  return state;
+}
+
+/** Queue a write for the sync endpoint. Repeated edits collapse into one op. */
+export function enqueueSyncOperation({
+  workspaceId,
+  entityType,
+  entityId = null,
+  operation = 'upsert',
+  baseVersion,
+  payload,
+}) {
+  if (!workspaceId || !getAccessToken()) return null;
+
+  const outbox = [...state.outbox];
+  const existingIndex =
+    operation === 'upsert'
+      ? outbox.findIndex(
+          (item) =>
+            item.workspaceId === workspaceId &&
+            item.entityId === entityId &&
+            item.operation === 'upsert',
+        )
+      : -1;
+
+  const entry = {
+    id: uuidv4(),
+    idempotencyKey: uuidv4(),
+    workspaceId,
+    entityType,
+    entityId,
+    operation,
+    baseVersion,
+    payload: payload || {},
+    createdAt: Date.now(),
+  };
+
+  if (existingIndex >= 0) {
+    const existing = outbox[existingIndex];
+    outbox[existingIndex] = {
+      ...existing,
+      payload: { ...existing.payload, ...entry.payload },
+      updatedAt: Date.now(),
+    };
+  } else {
+    outbox.push(entry);
+  }
+
+  setState({ outbox });
+  persistState();
+  return entry;
+}
+
+function toPushOperation(item) {
+  return {
+    idempotency_key: item.idempotencyKey,
+    entity_type: item.entityType,
+    ...(item.entityId ? { entity_id: item.entityId } : {}),
+    operation: item.operation,
+    ...(item.baseVersion ? { base_version: item.baseVersion } : {}),
+    payload: item.payload || {},
+  };
+}
+
+let syncing = null;
+
+/** Push queued edits, then pull the workspace change feed. */
+export function syncNow() {
+  if (syncing) return syncing;
+
+  syncing = (async () => {
+    const workspace = getWorkspaceSnapshot();
+    const workspaceId = workspace.id;
+
+    if (!workspaceId || !getAccessToken()) {
+      setState({ syncState: 'idle', error: null });
+      return { ok: false, message: 'Sign in to sync this workspace.' };
+    }
+
+    setState({ syncState: 'syncing', error: null });
+
+    const foundConflicts = [];
+    let pending = state.outbox.filter(
+      (item) => item.workspaceId === workspaceId,
+    );
+
+    try {
+      while (pending.length > 0) {
+        const batch = pending.slice(0, MAX_BATCH);
+        const data = await pushSync(workspaceId, batch.map(toPushOperation));
+        const results = data?.results ?? [];
+
+        if (results.length === 0) break;
+
+        const acknowledged = new Set(
+          results.map((result) => result.idempotency_key),
+        );
+
+        for (const result of results) {
+          if (result.status === 'conflict' && result.conflict) {
+            foundConflicts.push(result.conflict);
+          }
+        }
+
+        pending = pending.filter(
+          (item) => !acknowledged.has(item.idempotencyKey),
+        );
+
+        setState({
+          outbox: state.outbox.filter(
+            (item) => !acknowledged.has(item.idempotencyKey),
+          ),
+        });
+        await persistState();
+      }
+
+      const pulled = await pullSync(workspaceId, { cursor: state.cursor });
+
+      setState({
+        cursor: pulled?.nextCursor ?? state.cursor,
+        syncState: 'synced',
+        lastSyncedAt: Date.now(),
+        error: null,
+      });
+
+      if (foundConflicts.length > 0) {
+        await refreshConflicts({ silent: true });
+      }
+
+      return { ok: true, conflicts: foundConflicts };
+    } catch (error) {
+      setState({
+        syncState: 'offline',
+        error: error?.message || 'Unable to sync right now.',
+      });
+      return { ok: false, message: state.error };
+    } finally {
+      syncing = null;
+    }
+  })();
+
+  return syncing;
+}
+
+/** Load open conflicts for the active workspace. */
+export async function refreshConflicts({ silent = false } = {}) {
+  const workspace = getWorkspaceSnapshot();
+
+  if (!workspace.id || !getAccessToken()) {
+    if (!silent) setState({ conflicts: [] });
+    return [];
+  }
+
+  try {
+    const data = await fetchSyncConflicts(workspace.id, 'open');
+    const conflicts = data?.conflicts ?? [];
+    setState({ conflicts, error: silent ? state.error : null });
+    return conflicts;
+  } catch (error) {
+    setState({ error: error?.message || 'Unable to load conflicts.' });
+    return state.conflicts;
+  }
+}
+
+/** Resolve one conflict with keep_mine, keep_theirs, or keep_both. */
+export async function resolveConflict(
+  conflictId,
+  resolution,
+  mergedPayload = undefined,
+) {
+  const workspace = getWorkspaceSnapshot();
+
+  if (!workspace.id) {
+    return { ok: false, message: 'No active workspace.' };
+  }
+
+  try {
+    await resolveSyncConflict(workspace.id, conflictId, {
+      resolution,
+      ...(mergedPayload ? { merged_payload: mergedPayload } : {}),
+    });
+
+    setState({
+      conflicts: state.conflicts.filter((item) => item.id !== conflictId),
+      error: null,
+    });
+
+    return { ok: true };
+  } catch (error) {
+    const message = error?.message || 'Unable to resolve the conflict.';
+    setState({ error: message });
+    return { ok: false, message };
+  }
+}
+
+let watchingConnectivity = false;
+
+/** Retry the queue when the app is foregrounded or the browser reconnects. */
+export function watchSyncConnectivity() {
+  if (watchingConnectivity) return;
+  watchingConnectivity = true;
+
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      syncNow();
+    });
+  }
+
+  AppState.addEventListener('change', (nextState) => {
+    if (nextState === 'active') syncNow();
+  });
+}
+
+/** Clear the queue when the account changes. */
+export function resetSync() {
+  state = { ...DEFAULT_STATE, ready: true };
+  emit();
+  AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+}

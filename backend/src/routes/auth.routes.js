@@ -9,6 +9,7 @@ function createAuthRouter({ authController, authenticate, authRateLimiter }) {
 
   router.post('/signup', limiter, asyncHandler(authController.signup));
   router.post('/login', limiter, asyncHandler(authController.login));
+  router.post('/refresh', limiter, asyncHandler(authController.refresh));
   router.post('/forgot-password', limiter, asyncHandler(authController.forgotPassword));
 
   router.post('/logout', authenticate, asyncHandler(authController.logout));

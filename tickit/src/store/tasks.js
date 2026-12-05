@@ -1,18 +1,64 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { fetchTaskUpdates, patchTaskStatus } from '../api/client';
-import { isDoneStatus, SEED_TASKS } from '../data/tasks';
+import {
+  createTask,
+  fetchTasks,
+  updateTask as patchRemoteTask,
+} from '../api/client';
+import { getAccessToken } from '../api/session';
+import {
+  isDoneStatus,
+  ordinalForDate,
+  ordinalToDateInfo,
+  SEED_TASKS,
+  TODAY_ORDINAL,
+} from '../data/tasks';
+import { uuidv4 } from '../utils/ids';
+import { enqueueSyncOperation, syncNow } from './sync';
+import { getWorkspaceSnapshot } from './workspace';
 
 /**
- * Tiny session store for tasks.
+ * Task store.
  *
- * Screens read the same source of truth, so marking a task done on Today is
- * reflected on Timeline (and in search) immediately. Mutations are optimistic
- * and persisted to the temp API; if the API is unreachable the change still
- * sticks for the session and the UI shows an "Offline" sync pill.
+ * Tasks come from the backend (`/api/workspaces/:id/tasks`) when a session and
+ * workspace are available, and fall back to the seeded demo data otherwise.
+ * Mutations are optimistic: the UI updates immediately, then the change is
+ * persisted. Server failures keep the local change and flip the sync pill to
+ * "Offline".
  */
 
-const cloneTask = (task) => ({ ...task });
+const TASKS_CACHE_KEY = 'tickit.tasks.cache.v1';
+
+const cloneTask = (task) => ({ ...task, source: task.source || 'demo' });
+
+async function readTaskCache(workspaceId) {
+  try {
+    const raw = await AsyncStorage.getItem(TASKS_CACHE_KEY);
+    if (!raw) return null;
+
+    const cached = JSON.parse(raw);
+    if (cached?.workspaceId !== workspaceId || !Array.isArray(cached.tasks)) {
+      return null;
+    }
+
+    return cached.tasks.map((task) => ({
+      ...task,
+      source: task.source || 'remote',
+    }));
+  } catch {
+    return null;
+  }
+}
+
+function saveTaskCache(workspaceId, tasks) {
+  if (!workspaceId) return;
+
+  AsyncStorage.setItem(
+    TASKS_CACHE_KEY,
+    JSON.stringify({ workspaceId, tasks }),
+  ).catch(() => {});
+}
 
 let state = {
   tasks: SEED_TASKS.map(cloneTask),
@@ -20,6 +66,8 @@ let state = {
   syncState: 'idle', // idle | syncing | synced | offline
   pending: {},
   lastSyncedAt: null,
+  source: 'demo', // demo | remote
+  workspaceId: null,
 };
 
 const listeners = new Set();
@@ -46,36 +94,139 @@ export function useTasks() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+/** Drop account-scoped tasks when signing out or switching to demo. */
+export function resetTasks() {
+  setState({
+    tasks: SEED_TASKS.map(cloneTask),
+    ready: false,
+    syncState: 'idle',
+    pending: {},
+    lastSyncedAt: null,
+    source: 'demo',
+    workspaceId: null,
+  });
+  AsyncStorage.removeItem(TASKS_CACHE_KEY).catch(() => {});
+}
+
+/* ------------------------------------------------------------- Server mapping */
+
+const STATUS_FROM_REMOTE = {
+  inbox: 'draft',
+  todo: 'scheduled',
+  in_progress: 'joined',
+  done: 'done',
+  archived: 'done',
+};
+
+function toRemoteStatus(status) {
+  if (status === 'done' || status === 'approved') return 'done';
+  if (status === 'joined') return 'in_progress';
+  return 'todo';
+}
+
+const pad = (value) => String(value).padStart(2, '0');
+
+function formatTime(date) {
+  if (!date || Number.isNaN(date.getTime())) return 'Anytime';
+  let hours = date.getHours();
+  const minutes = pad(date.getMinutes());
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${pad(hours)}:${minutes} ${suffix}`;
+}
+
+function mapRemoteTask(task, workspaceName) {
+  const due = task.due_at ? new Date(task.due_at) : null;
+  const validDue = Boolean(due) && !Number.isNaN(due.getTime());
+  const startMinutes = validDue ? due.getHours() * 60 + due.getMinutes() : 540;
+  const end = validDue ? new Date(due.getTime() + 30 * 60 * 1000) : null;
+  const priority = task.priority || 'medium';
+
+  return {
+    id: task.id,
+    version: task.version ?? 1,
+    source: 'remote',
+    ordinal: validDue ? ordinalForDate(due) : TODAY_ORDINAL,
+    start: startMinutes,
+    startLabel: validDue ? formatTime(due) : 'Anytime',
+    endLabel: validDue ? formatTime(end) : '',
+    kind: 'focus',
+    variant: priority === 'urgent' ? 'primary' : 'light',
+    status: STATUS_FROM_REMOTE[task.status] || 'scheduled',
+    title: task.title || 'Untitled task',
+    description: task.description || 'Synced from your Tickit workspace.',
+    meta: `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`,
+    priority,
+    deepMinutes: 30,
+    assigneeId: task.assignee_id || 'me',
+    approverId: task.approver_id || null,
+    access: task.access || 'edit',
+    workspace: workspaceName || 'Workspace',
+    createdAt: task.created_at,
+    updatedAt: task.updated_at,
+  };
+}
+
+/* ------------------------------------------------------------------ Hydration */
+
 let hydrating = null;
 
-/** Pull persisted statuses from the temp API once per session. */
+/** Pull tasks for the active workspace (or keep the local demo data). */
 export function hydrateTasks({ force = false } = {}) {
   if (hydrating && !force) return hydrating;
   if (state.ready && !force) return Promise.resolve(state);
 
+  const workspace = getWorkspaceSnapshot();
+  const workspaceId = workspace.id;
+  const remote = Boolean(workspaceId && getAccessToken());
+
   setState({
     ...(force ? { ready: false } : null),
-    syncState: 'syncing',
+    syncState: remote ? 'syncing' : 'idle',
   });
 
   hydrating = (async () => {
+    if (!remote) {
+      setState({
+        tasks: SEED_TASKS.map(cloneTask),
+        ready: true,
+        syncState: 'idle',
+        source: 'demo',
+        workspaceId: null,
+      });
+      hydrating = null;
+      return state;
+    }
+
     try {
-      const data = await fetchTaskUpdates();
-      const updates = data?.updates ?? {};
-      const tasks = state.tasks.map((task) =>
-        updates[task.id]?.status
-          ? { ...task, status: updates[task.id].status }
-          : task,
+      const data = await fetchTasks(workspaceId);
+      const remoteTasks = (data?.tasks ?? []).map((task) =>
+        mapRemoteTask(task, workspace.name),
       );
 
+      // A real workspace owns its task list: when it has no tasks yet the day
+      // is genuinely empty, so the seeded demo data is never mixed back in.
       setState({
-        tasks,
+        tasks: remoteTasks,
         ready: true,
         syncState: 'synced',
+        source: 'remote',
+        workspaceId,
         lastSyncedAt: Date.now(),
       });
+      saveTaskCache(workspaceId, remoteTasks);
     } catch {
-      setState({ ready: true, syncState: 'offline' });
+      const cached = await readTaskCache(workspaceId);
+
+      setState({
+        tasks:
+          cached ??
+          (state.tasks.length ? state.tasks : SEED_TASKS.map(cloneTask)),
+        ready: true,
+        syncState: 'offline',
+        source: cached ? 'remote' : state.source,
+        workspaceId,
+      });
     } finally {
       hydrating = null;
     }
@@ -86,6 +237,8 @@ export function hydrateTasks({ force = false } = {}) {
   return hydrating;
 }
 
+/* ----------------------------------------------------------------- Mutations */
+
 function withoutKey(map, id) {
   const next = { ...map };
   delete next[id];
@@ -93,16 +246,37 @@ function withoutKey(map, id) {
 }
 
 async function persistStatus(id, status) {
+  const task = state.tasks.find((item) => item.id === id);
+  if (!task) return Promise.resolve();
+
+  const { workspaceId } = state;
+
+  if (task.source !== 'remote' || !workspaceId) {
+    setState({ syncState: 'idle' });
+    return Promise.resolve();
+  }
+
   setState({ pending: { ...state.pending, [id]: true } });
 
   try {
-    await patchTaskStatus(id, status);
+    await patchRemoteTask(workspaceId, id, {
+      status: toRemoteStatus(status),
+    });
     setState({
       pending: withoutKey(state.pending, id),
       syncState: 'synced',
       lastSyncedAt: Date.now(),
     });
   } catch {
+    enqueueSyncOperation({
+      workspaceId,
+      entityType: 'task',
+      entityId: id,
+      operation: 'upsert',
+      baseVersion: task.version,
+      payload: { status: toRemoteStatus(status) },
+    });
+
     setState({
       pending: withoutKey(state.pending, id),
       syncState: 'offline',
@@ -121,6 +295,7 @@ function applyStatus(id, status) {
   );
 
   setState({ tasks });
+  saveTaskCache(state.workspaceId, tasks);
   return persistStatus(id, status);
 }
 
@@ -157,28 +332,229 @@ export function toggleDone(id) {
   return applyStatus(id, isDoneStatus(task.status) ? 'scheduled' : 'done');
 }
 
-/** Re-run persistence for every locally-modified task (offline recovery). */
+/** Push any queued edits, then re-pull from the server. */
 export async function retrySync() {
-  setState({ syncState: 'syncing' });
-  const pendingIds = Object.keys(
-    state.tasks.reduce((acc, task) => {
-      if (task.previousStatus && task.previousStatus !== task.status) {
-        acc[task.id] = true;
-      }
-      return acc;
-    }, {}),
-  );
+  const result = await syncNow();
 
-  if (!pendingIds.length) {
-    return hydrateTasks({ force: true });
+  if (!result?.ok) return state;
+
+  return hydrateTasks({ force: true });
+}
+
+/* ------------------------------------------------------------- Local writes */
+
+const minutesToLabel = (minutes) => {
+  const hours24 = Math.floor(minutes / 60) % 24;
+  const mins = minutes % 60;
+  const suffix = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 || 12;
+  return `${pad(hours12)}:${pad(mins)} ${suffix}`;
+};
+
+let localTaskCount = 0;
+
+const REMOTE_PRIORITY = {
+  low: 'low',
+  normal: 'medium',
+  medium: 'medium',
+  high: 'high',
+  urgent: 'urgent',
+};
+
+/** ISO timestamp for "ordinal at HH:MM", aligned with the day grid. */
+function dueAtFor(ordinal, start) {
+  const info = ordinalToDateInfo(ordinal);
+  const date = new Date(info.year, info.month - 1, info.day, 0, 0, 0, 0);
+  date.setMinutes(start || 0);
+  return date.toISOString();
+}
+
+/**
+ * Capture a task.
+ *
+ * The task is inserted into the shared store immediately so Quick Add can
+ * close without waiting, then persisted through the create endpoint when the
+ * workspace is remote. A failed write keeps the task locally and flips the
+ * sync pill to "Offline".
+ */
+export async function addTask({
+  title,
+  description,
+  ordinal = TODAY_ORDINAL,
+  start = 540,
+  deepMinutes = 30,
+  priority = 'normal',
+  workspace,
+} = {}) {
+  localTaskCount += 1;
+
+  const { workspaceId } = state;
+  const remote = Boolean(workspaceId && getAccessToken());
+
+  const task = {
+    id: remote ? uuidv4() : `local-${Date.now()}-${localTaskCount}`,
+    version: remote ? 1 : undefined,
+    source: 'demo',
+    ordinal,
+    start,
+    startLabel: minutesToLabel(start),
+    endLabel: minutesToLabel(start + deepMinutes),
+    kind: 'focus',
+    variant: priority === 'urgent' ? 'primary' : 'light',
+    status: 'scheduled',
+    title: (title ?? '').trim() || 'Untitled task',
+    description: (description ?? '').trim() || 'Captured from Quick Add.',
+    meta: `${deepMinutes}m focus`,
+    priority,
+    deepMinutes,
+    workspace: workspace || getWorkspaceSnapshot().name || 'Personal',
+  };
+
+  setState({ tasks: [task, ...state.tasks] });
+  saveTaskCache(state.workspaceId, state.tasks);
+
+  const activeWorkspace = getWorkspaceSnapshot();
+
+  if (!workspaceId || !getAccessToken()) {
+    setState({ syncState: 'idle' });
+    return task;
   }
 
-  await Promise.all(
-    pendingIds.map((id) => {
-      const task = state.tasks.find((item) => item.id === id);
-      return task ? persistStatus(id, task.status) : null;
-    }),
-  );
+  setState({
+    pending: { ...state.pending, [task.id]: true },
+    syncState: 'syncing',
+  });
 
-  return state;
+  try {
+    const data = await createTask(workspaceId, {
+      title: task.title,
+      description: task.description,
+      status: 'todo',
+      priority: REMOTE_PRIORITY[priority] || 'medium',
+      due_at: dueAtFor(ordinal, start),
+    });
+
+    const saved = data?.task
+      ? mapRemoteTask(data.task, activeWorkspace.name)
+      : { ...task, source: 'remote' };
+
+    setState({
+      tasks: state.tasks.map((item) => (item.id === task.id ? saved : item)),
+      pending: withoutKey(state.pending, task.id),
+      syncState: 'synced',
+      lastSyncedAt: Date.now(),
+    });
+    saveTaskCache(state.workspaceId, state.tasks);
+
+    return saved;
+  } catch {
+    enqueueSyncOperation({
+      workspaceId,
+      entityType: 'task',
+      entityId: task.id,
+      operation: 'upsert',
+      payload: {
+        title: task.title,
+        description: task.description,
+        status: 'todo',
+        priority: REMOTE_PRIORITY[priority] || 'medium',
+        due_at: dueAtFor(ordinal, start),
+      },
+    });
+
+    const queued = { ...task, source: 'remote' };
+    setState({
+      tasks: state.tasks.map((item) =>
+        item.id === task.id ? queued : item,
+      ),
+      pending: withoutKey(state.pending, task.id),
+      syncState: 'offline',
+    });
+    saveTaskCache(state.workspaceId, state.tasks);
+    return queued;
+  }
+}
+
+/**
+ * Edit a task from the swipe action / edit screen.
+ *
+ * Local (demo) tasks are only updated on device. Remote tasks are patched to
+ * the server too; a failed write keeps the local edit and flags the sync pill.
+ */
+export function updateTask(id, patch) {
+  const current = state.tasks.find((task) => task.id === id);
+  if (!current) return Promise.resolve();
+
+  const next = { ...current, ...patch, updatedAt: Date.now() };
+
+  if (patch.deepMinutes != null) {
+    next.endLabel = minutesToLabel((next.start ?? 0) + patch.deepMinutes);
+  }
+
+  setState({
+    tasks: state.tasks.map((task) => (task.id === id ? next : task)),
+  });
+  saveTaskCache(state.workspaceId, state.tasks);
+
+  const { workspaceId } = state;
+
+  if (current.source !== 'remote' || !workspaceId) {
+    setState({ syncState: 'idle' });
+    return Promise.resolve(next);
+  }
+
+  setState({
+    pending: { ...state.pending, [id]: true },
+    syncState: 'syncing',
+  });
+
+  return patchRemoteTask(workspaceId, id, {
+    title: next.title,
+    description: next.description,
+    priority: REMOTE_PRIORITY[next.priority] || 'medium',
+  })
+    .then(() => {
+      setState({
+        pending: withoutKey(state.pending, id),
+        syncState: 'synced',
+        lastSyncedAt: Date.now(),
+      });
+      return next;
+    })
+    .catch(() => {
+      enqueueSyncOperation({
+        workspaceId,
+        entityType: 'task',
+        entityId: id,
+        operation: 'upsert',
+        baseVersion: current.version,
+        payload: {
+          title: next.title,
+          description: next.description,
+          priority: REMOTE_PRIORITY[next.priority] || 'medium',
+        },
+      });
+
+      setState({
+        pending: withoutKey(state.pending, id),
+        syncState: 'offline',
+      });
+      return next;
+    });
+}
+
+/** Move a tray item to tomorrow. Local only, so no server write is attempted. */
+export function snoozeTask(id) {
+  const task = state.tasks.find((item) => item.id === id);
+  if (!task) return Promise.resolve();
+
+  setState({
+    tasks: state.tasks.map((item) =>
+      item.id === id
+        ? { ...item, ordinal: item.ordinal + 1, snoozedAt: Date.now() }
+        : item,
+    ),
+  });
+
+  return Promise.resolve();
 }

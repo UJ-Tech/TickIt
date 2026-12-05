@@ -1,6 +1,7 @@
-import { Link } from 'expo-router';
-import { Text, View } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
 
+import { navigateTab } from '../navigation/tabs';
 import { wireframe } from '../styles/wireframe';
 import QuickAddButton from './QuickAddButton';
 
@@ -13,13 +14,25 @@ const NAV_ITEMS = [
 ];
 
 export default function MainNav({ active }) {
+  const router = useRouter();
+  const pathname = usePathname();
+
   return (
     <View style={wireframe.nav}>
       <Text>[COMPONENT] MainNav (floating bottom dock)</Text>
       {NAV_ITEMS.map((item) => (
-        <Link key={item.href} href={item.href} style={wireframe.navItem}>
-          {active === item.label ? `[current] ${item.label}` : item.label}
-        </Link>
+        <Pressable
+          key={item.href}
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          accessibilityState={{ selected: active === item.label }}
+          onPress={() => navigateTab(router, pathname, item.href)}
+          style={wireframe.navItem}
+        >
+          <Text>
+            {active === item.label ? `[current] ${item.label}` : item.label}
+          </Text>
+        </Pressable>
       ))}
       <QuickAddButton />
     </View>

@@ -14,26 +14,31 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenFade } from '../components/warm';
-import { completeWorkspaceSetup } from '../store/workspace';
+import { hydrateTasks } from '../store/tasks';
+import {
+  completeWorkspaceSetup,
+  hydrateWorkspaces,
+  useWorkspace,
+} from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const MODES = [
   {
     id: 'solo',
-    title: 'Solo Flow',
+    title: 'Personal',
     icon: 'person-outline',
     iconActive: 'person',
+    recommended: true,
     description:
-      'Personal productivity, daily focus sprints, and private habit streaks.',
+      'Just you: tasks, focus sprints, and streaks in one private space.',
   },
   {
     id: 'team',
-    title: 'Team Studio',
+    title: 'Team',
     icon: 'people-outline',
     iconActive: 'people',
-    recommended: true,
     description:
-      'Shared boards, live teammate focus presence, and milestone reports.',
+      'Shared boards, live focus presence, and reviews for people you invite.',
   },
 ];
 
@@ -51,78 +56,19 @@ const CADENCES = [
   { id: '50', label: '50m Flow', breakLabel: '10m Short Break • 25m Long Break' },
 ];
 
-const DEFAULT_INVITES = ['Maya Chen', 'Eli Park', 'Noah Reed', 'Ivy Sol', 'Leo Kim'];
-
-const initialOf = (value) => value.trim().charAt(0).toUpperCase() || '?';
-
-const prettyName = (value) => {
-  const clean = value.trim();
-  if (!clean) return 'Teammate';
-  if (!clean.includes('@')) return clean;
-
-  const local = clean.split('@')[0].replace(/[._-]+/g, ' ').trim();
-  return (
-    local.replace(/\b\w/g, (character) => character.toUpperCase()) || clean
-  );
-};
-
-function MemberStack({ invites, cardBg }) {
-  const visible = invites.slice(0, 2);
-  const extra = invites.length - visible.length;
-  const tones = [
-    { bg: colors.primaryFixed, fg: colors.onPrimaryFixed },
-    { bg: colors.tertiaryFixed, fg: colors.onTertiaryFixed },
-  ];
-
-  return (
-    <View style={styles.stack}>
-      {visible.map((invite, index) => {
-        const tone = tones[index % tones.length];
-        return (
-          <View
-            key={`${invite}-${index}`}
-            style={[
-              styles.member,
-              index > 0 && styles.memberOverlap,
-              { backgroundColor: tone.bg, borderColor: cardBg },
-            ]}
-          >
-            <Text style={[styles.memberText, { color: tone.fg }]}>
-              {initialOf(invite)}
-            </Text>
-          </View>
-        );
-      })}
-      {extra > 0 ? (
-        <View
-          style={[
-            styles.member,
-            styles.memberOverlap,
-            styles.memberExtra,
-            { borderColor: cardBg },
-          ]}
-        >
-          <Text style={[styles.memberText, { color: colors.onSurface }]}>
-            +{extra}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 export default function WorkspaceSetupScreen() {
   const router = useRouter();
 
-  const [mode, setMode] = useState('team');
-  const [name, setName] = useState('Acme Design Studio');
-  const [accent, setAccent] = useState('amber');
-  const [cadence, setCadence] = useState('45');
-  const [beacon, setBeacon] = useState(true);
-  const [invites, setInvites] = useState(DEFAULT_INVITES);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteDraft, setInviteDraft] = useState('');
+  // Reached from the workspace switcher to tune the active space, so every
+  // field starts from what the account already stored.
+  const workspace = useWorkspace();
+  const [mode, setMode] = useState(workspace.mode === 'team' ? 'team' : 'solo');
+  const [name, setName] = useState(workspace.name);
+  const [accent, setAccent] = useState(workspace.accent);
+  const [cadence, setCadence] = useState(String(workspace.cadence || '45'));
+  const [beacon, setBeacon] = useState(Boolean(workspace.beacon));
   const [nameError, setNameError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const activeCadence =
     CADENCES.find((item) => item.id === cadence) ?? CADENCES[1];
@@ -131,29 +77,34 @@ export default function WorkspaceSetupScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/sign-up');
+      router.replace('/today');
     }
   }
 
-  function handleAddInvite() {
-    const value = inviteDraft.trim();
-    if (!value) return;
+  async function persist(configured) {
+    if (saving) return;
+    setSaving(true);
 
-    setInvites((current) => [...current, prettyName(value)]);
-    setInviteDraft('');
-    setInviteOpen(false);
-  }
-
-  function persist(configured) {
-    completeWorkspaceSetup({
+    // The personal space already exists by default; this patches whichever
+    // space is active, then re-reads the row so the app shows what was stored.
+    const snapshot = await completeWorkspaceSetup({
       name: name.trim() || 'Design Core',
       mode,
       accent,
       cadence,
       beacon,
-      invites,
       configured,
     });
+
+    if (snapshot?.error) {
+      setSaving(false);
+      setNameError(snapshot.error);
+      return;
+    }
+
+    await hydrateWorkspaces({ force: true });
+    hydrateTasks({ force: true });
+
     router.replace('/today');
   }
 
@@ -182,7 +133,7 @@ export default function WorkspaceSetupScreen() {
                 onPress={handleBack}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel="Back to sign up"
+                accessibilityLabel="Back"
                 style={({ pressed }) => [
                   styles.backButton,
                   pressed && styles.pressedSoft,
@@ -195,38 +146,25 @@ export default function WorkspaceSetupScreen() {
                 />
               </Pressable>
 
-              <View style={styles.topRight}>
-                <View style={styles.stepPill}>
-                  <View style={styles.stepDot} />
-                  <Text style={styles.stepText} numberOfLines={1}>
-                    Step 2 of 3 • Workspace
-                  </Text>
-                </View>
-                <View style={styles.progress}>
-                  <View style={[styles.progressSeg, styles.progressSegActive]} />
-                  <View
-                    style={[
-                      styles.progressSeg,
-                      styles.progressSegWide,
-                      styles.progressSegActive,
-                    ]}
-                  />
-                  <View style={styles.progressSeg} />
-                </View>
+              <View style={styles.stepPill}>
+                <View style={styles.stepDot} />
+                <Text style={styles.stepText} numberOfLines={1}>
+                  Optional · Space settings
+                </Text>
               </View>
             </View>
 
             <View style={styles.hero}>
-              <Text style={styles.headline}>Set up your focus space</Text>
+              <Text style={styles.headline}>Tune your personal space</Text>
               <Text style={styles.subtitle}>
-                Customize Tickit to match how you think, plan, and collaborate
-                with your circle.
+                Tickit works out of the box for one person. Adjust the details
+                here, or add a team space only when you want to share work.
               </Text>
             </View>
 
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Workspace Mode</Text>
+                <Text style={styles.sectionTitle}>Who shares this space</Text>
                 <Text style={styles.sectionHint}>Switch anytime</Text>
               </View>
 
@@ -285,21 +223,6 @@ export default function WorkspaceSetupScreen() {
                             {item.description}
                           </Text>
 
-                          {item.id === 'team' ? (
-                            <View style={styles.memberRow}>
-                              <MemberStack
-                                invites={invites}
-                                cardBg={
-                                  active
-                                    ? colors.amberSoft
-                                    : colors.surfaceContainerLowest
-                                }
-                              />
-                              <Text style={styles.memberLabel}>
-                                Invites ready
-                              </Text>
-                            </View>
-                          ) : null}
                         </View>
                       </View>
 
@@ -320,70 +243,31 @@ export default function WorkspaceSetupScreen() {
               </View>
 
               {mode === 'team' ? (
-                <>
-                  <Pressable
-                    onPress={() => setInviteOpen((open) => !open)}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      inviteOpen ? 'Close invite form' : 'Invite teammates'
-                    }
-                    style={({ pressed }) => [
-                      styles.inviteRow,
-                      pressed && styles.pressedSoft,
-                    ]}
-                  >
-                    <View style={styles.inviteRowLeft}>
-                      <View style={styles.inviteIcon}>
-                        <Ionicons
-                          name="person-add-outline"
-                          size={16}
-                          color={colors.primary}
-                        />
-                      </View>
-                      <Text style={styles.inviteLabel}>Invite teammates</Text>
-                    </View>
-                    <View style={styles.inviteCountPill}>
-                      <Text style={styles.inviteCountText}>
-                        {invites.length} ready
-                      </Text>
-                    </View>
-                  </Pressable>
-
-                  {inviteOpen ? (
-                    <View style={styles.inviteInputRow}>
-                      <TextInput
-                        value={inviteDraft}
-                        onChangeText={setInviteDraft}
-                        onSubmitEditing={handleAddInvite}
-                        placeholder="teammate@studio.com"
-                        placeholderTextColor="rgba(95,94,97,0.55)"
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        returnKeyType="done"
-                        accessibilityLabel="Teammate email"
-                        style={styles.inviteInput}
+                <Pressable
+                  onPress={() => router.push('/workspace-invites')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Invite teammates"
+                  style={({ pressed }) => [
+                    styles.inviteRow,
+                    pressed && styles.pressedSoft,
+                  ]}
+                >
+                  <View style={styles.inviteRowLeft}>
+                    <View style={styles.inviteIcon}>
+                      <Ionicons
+                        name="person-add-outline"
+                        size={16}
+                        color={colors.primary}
                       />
-                      <Pressable
-                        onPress={handleAddInvite}
-                        accessibilityRole="button"
-                        accessibilityLabel="Add teammate"
-                        disabled={!inviteDraft.trim()}
-                        style={({ pressed }) => [
-                          styles.inviteAdd,
-                          !inviteDraft.trim() && styles.inviteAddDisabled,
-                          pressed && styles.pressedSoft,
-                        ]}
-                      >
-                        <Ionicons
-                          name="arrow-forward"
-                          size={18}
-                          color={colors.onPrimaryContainer}
-                        />
-                      </Pressable>
                     </View>
-                  ) : null}
-                </>
+                    <Text style={styles.inviteLabel}>Invite teammates</Text>
+                  </View>
+                  <View style={styles.inviteCountPill}>
+                    <Text style={styles.inviteCountText}>
+                      {workspace.mode === 'team' ? 'Manage' : 'Save as team'}
+                    </Text>
+                  </View>
+                </Pressable>
               ) : null}
             </View>
 
@@ -598,15 +482,17 @@ export default function WorkspaceSetupScreen() {
             <View style={styles.actions}>
               <Pressable
                 onPress={handleComplete}
+                disabled={saving}
                 accessibilityRole="button"
-                accessibilityLabel="Complete setup and enter Tickit"
+                accessibilityLabel="Save workspace settings"
+                accessibilityState={{ disabled: saving, busy: saving }}
                 style={({ pressed }) => [
                   styles.cta,
                   pressed && styles.ctaPressed,
                 ]}
               >
                 <Text style={styles.ctaText}>
-                  {'Complete Setup & Enter'}
+                  {saving ? 'Saving…' : 'Save changes'}
                 </Text>
                 <Ionicons
                   name="arrow-forward"
@@ -623,9 +509,7 @@ export default function WorkspaceSetupScreen() {
                   pressed && styles.pressedSoft,
                 ]}
               >
-                <Text style={styles.skipText}>
-                  {"I'll configure this later"}
-                </Text>
+                <Text style={styles.skipText}>Maybe later</Text>
               </Pressable>
             </View>
           </ScrollView>

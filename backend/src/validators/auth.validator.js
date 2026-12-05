@@ -33,10 +33,17 @@ function validateSignup(body) {
   if (!body || typeof body !== 'object') {
     throw new AppError(400, 'bad_request', 'Request body must be a JSON object.');
   }
-  return {
+  const result = {
     email: validateEmail(body.email),
     password: validatePassword(body.password),
   };
+  if (body.name !== undefined && body.name !== null) {
+    if (typeof body.name !== 'string' || body.name.trim().length < 1 || body.name.trim().length > 80) {
+      throw new AppError(422, 'validation_failed', 'name must be a string between 1 and 80 characters.');
+    }
+    result.name = body.name.trim();
+  }
+  return result;
 }
 
 function validateLogin(body) {
@@ -85,9 +92,22 @@ function validateResetPassword(body) {
   };
 }
 
+function validateRefresh(body) {
+  if (!body || typeof body !== 'object') {
+    throw new AppError(400, 'bad_request', 'Request body must be a JSON object.');
+  }
+  if (typeof body.refreshToken !== 'string' || body.refreshToken.trim() === '') {
+    throw new AppError(422, 'validation_failed', 'refreshToken is required.');
+  }
+  return {
+    refreshToken: body.refreshToken.trim(),
+  };
+}
+
 module.exports = {
   validateSignup,
   validateLogin,
+  validateRefresh,
   validateForgotPassword,
   validateResetPassword,
 };

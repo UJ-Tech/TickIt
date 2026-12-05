@@ -1,127 +1,12 @@
 /**
  * Shared demo data for Today + Timeline.
  *
- * The prototype is October 2024, arranged so that the 24th is a Tuesday:
- * October 1 is a Sunday and weekday index = ordinal % 7 (Sun = 0).
- * Ordinals keep date math simple across the October/November boundary.
+ * Dates live in ./calendar and are anchored to the real current day, so the
+ * highlighted day always matches the device date. Ordinals stay for simple
+ * math: ordinal 23 is today, 0 is three weeks back, 60 is five weeks ahead.
  */
 
-export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const WEEKDAY_LONG = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
-export const WEEKDAY_MIN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-export const SAMPLE_MONTH = {
-  year: 2024,
-  monthIndex: 9,
-  label: 'October 2024',
-  short: 'Oct',
-};
-
-const pad = (value) => String(value).padStart(2, '0');
-
-/** Month metadata keyed by calendar month number. */
-export const MONTH_META = {
-  10: {
-    month: 10,
-    label: SAMPLE_MONTH.label,
-    short: SAMPLE_MONTH.short,
-    firstOrdinal: 0,
-    days: 31,
-  },
-  11: {
-    month: 11,
-    label: 'November 2024',
-    short: 'Nov',
-    firstOrdinal: 31,
-    days: 30,
-  },
-  12: {
-    month: 12,
-    label: 'December 2024',
-    short: 'Dec',
-    firstOrdinal: 61,
-    days: 31,
-  },
-};
-
-/** Convert a day ordinal (Oct 1 = 0) into display metadata. */
-export function ordinalToDateInfo(ordinal) {
-  const meta =
-    ordinal < 31
-      ? MONTH_META[10]
-      : ordinal < 61
-        ? MONTH_META[11]
-        : MONTH_META[12];
-
-  const day = ordinal - meta.firstOrdinal + 1;
-
-  return {
-    ordinal,
-    day,
-    month: meta.month,
-    monthLabel: meta.label,
-    monthShort: meta.short,
-    key: `2024-${pad(meta.month)}-${pad(day)}`,
-    weekdayIndex: ordinal % 7,
-  };
-}
-
-export function dateInfoFor(day, month = 10) {
-  const meta = MONTH_META[month] ?? MONTH_META[10];
-  return ordinalToDateInfo(meta.firstOrdinal + day - 1);
-}
-
-/** Oct 24 is the "today" used by the prototype. */
-export const TODAY_ORDINAL = 23;
-
-/** Carousel range: the whole prototype window (Oct 1 → Nov 30). */
-export const CAROUSEL_DAYS = Array.from({ length: 61 }, (_, index) =>
-  ordinalToDateInfo(index),
-);
-
-/** The 7 days of the week that contains `ordinal` (Sunday first). */
-export function weekDaysFor(ordinal) {
-  const start = ordinal - (ordinal % 7);
-  return Array.from({ length: 7 }, (_, index) =>
-    ordinalToDateInfo(start + index),
-  );
-}
-
-/** Build a Sunday-first calendar grid for October or November. */
-export function monthCellsFor(month = 10) {
-  const meta = MONTH_META[month] ?? MONTH_META[10];
-  const leading = ordinalToDateInfo(meta.firstOrdinal).weekdayIndex;
-  const cells = [];
-
-  for (let index = 0; index < leading; index += 1) {
-    cells.push({ blank: true, key: `blank-${month}-start-${index}` });
-  }
-
-  for (let index = 0; index < meta.days; index += 1) {
-    cells.push({
-      ...ordinalToDateInfo(meta.firstOrdinal + index),
-      blank: false,
-    });
-  }
-
-  const trailing = (7 - (cells.length % 7)) % 7;
-  for (let index = 0; index < trailing; index += 1) {
-    cells.push({ blank: true, key: `blank-${month}-end-${index}` });
-  }
-
-  return cells;
-}
-
-/** October grid, Sunday first. Padded to a clean 5 × 7 grid. */
-export const MONTH_CELLS = monthCellsFor(10);
+export * from './calendar';
 
 export const SEED_TASKS = [
   {
@@ -134,6 +19,10 @@ export const SEED_TASKS = [
     variant: 'tertiary',
     status: 'joined',
     title: 'Product Design Sync',
+    assigneeId: 'me',
+    access: 'view',
+    accessReason:
+      'This block is managed by Google Calendar. Edit it in the calendar.',
     description:
       'Reviewing design tokens, core layout alignment, and sprint commitments.',
     meta: 'Google Meet • 45m',
@@ -187,6 +76,8 @@ export const SEED_TASKS = [
     variant: 'light',
     status: 'ready',
     title: 'Client A Sprint Signoff',
+    assigneeId: 'E',
+    approverId: 'me',
     description:
       'Presenting completed navigation architecture and live interactive prototypes.',
     meta: 'Design Review • 45m',
@@ -205,6 +96,9 @@ export const SEED_TASKS = [
     variant: 'light',
     status: 'draft',
     title: 'Review Cross-Workspace Recipe trigger',
+    assigneeId: 'me',
+    approverId: 'M',
+    approverName: 'Marcus Chen',
     description:
       'Verify webhook automations between workspace dispatch and developer boards.',
     meta: 'Client A → Ops B • 30m',

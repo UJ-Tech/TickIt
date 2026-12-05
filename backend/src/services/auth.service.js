@@ -29,8 +29,11 @@ function sanitizeSession(session) {
 function createAuthService(config, options = {}) {
   const anonClient = options.anonClient || createAnonClient(config);
 
-  async function signup({ email, password }) {
-    const { data, error } = await anonClient.auth.signUp({ email, password });
+  async function signup({ email, password, name }) {
+    const signUpPayload = name
+      ? { email, password, options: { data: { name } } }
+      : { email, password };
+    const { data, error } = await anonClient.auth.signUp(signUpPayload);
 
     if (error) {
       logger.warn('Supabase signup failed', { status: error.status, code: error.code });
@@ -54,6 +57,20 @@ function createAuthService(config, options = {}) {
     if (error || !data || !data.session || !data.user) {
       logger.warn('Supabase login failed', { status: error ? error.status : 401 });
       throw new AppError(401, 'invalid_credentials', 'Invalid email or password.');
+    }
+
+    return {
+      user: sanitizeUser(data.user),
+      session: sanitizeSession(data.session),
+    };
+  }
+
+  async function refresh({ refreshToken }) {
+    const { data, error } = await anonClient.auth.refreshSession({ refresh_token: refreshToken });
+
+    if (error || !data || !data.session || !data.user) {
+      logger.warn('Supabase refresh failed', { status: error ? error.status : 401 });
+      throw new AppError(401, 'invalid_token', 'Invalid or expired refresh token.');
     }
 
     return {
@@ -104,6 +121,7 @@ function createAuthService(config, options = {}) {
   return {
     signup,
     login,
+    refresh,
     logout,
     forgotPassword,
     resetPassword,

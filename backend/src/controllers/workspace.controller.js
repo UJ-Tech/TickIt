@@ -1,4 +1,8 @@
 const workspaceService = require('../services/workspace.service');
+const {
+  validateWorkspaceCreate,
+  validateWorkspacePatch,
+} = require('../validators/workspace.validator');
 
 function createWorkspaceController(service = workspaceService) {
   async function list(req, res) {
@@ -17,9 +21,31 @@ function createWorkspaceController(service = workspaceService) {
     });
   }
 
+  async function create(req, res) {
+    const payload = validateWorkspaceCreate(req.body);
+    const workspace = await service.createWorkspace(
+      req.supabase,
+      req.user.id,
+      payload
+    );
+    res.status(201).json({ workspace });
+  }
+
+  async function update(req, res) {
+    const updates = validateWorkspacePatch(req.body);
+    const workspace = await service.updateWorkspace(
+      req.supabase,
+      req.params.workspaceId,
+      updates
+    );
+    res.status(200).json({ workspace });
+  }
+
   return {
     list,
     getById,
+    create,
+    update,
   };
 }
 

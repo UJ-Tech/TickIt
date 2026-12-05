@@ -1,9 +1,11 @@
 /* eslint-disable react-hooks/refs -- PanResponder callbacks read the ref only
    from gesture events (never during render); this is the supported imperative
    Animated/PanResponder pattern. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
+  Easing,
   PanResponder,
   Platform,
   StyleSheet,
@@ -13,9 +15,9 @@ import {
 
 import { colors, radii } from '../../theme/tokens';
 
-const ACTION_WIDTH = 96;
-const THRESHOLD = 78;
-const MAX_DRAG = 132;
+const ACTION_WIDTH = 88;
+const THRESHOLD = 62;
+const MAX_DRAG = ACTION_WIDTH;
 /** Movement (px) before a press is treated as a swipe, not a tap. */
 const DRAG_SLOP = 4;
 /** Web has no native animated module; JS-driven animation avoids the warning. */
@@ -24,13 +26,24 @@ const NATIVE_DRIVER = Platform.OS !== 'web';
 /**
  * Horizontal swipe wrapper.
  *
- *   swipe left  → Approve  (green panel on the right)
- *   swipe right → Edit     (amber panel on the left)
+ *   swipe left  → Approve  (green panel revealed on the right)
+ *   swipe right → Edit     (amber panel revealed on the left)
  *
- * Uses the built-in PanResponder so it works without extra gesture libraries,
- * and only claims the gesture when the drag is clearly horizontal (so vertical
- * scrolling still feels normal). The gesture is claimed during the capture
- * phase, which cancels the card's own press so a swipe never navigates.
+ * The panels sit flush behind the card at full row height, exactly like
+ * Gmail's swipe actions: no floating pills, no header above the card, no
+ * coloured gutter at rest. The card itself is opaque and drawn on top, so
+ * nothing shows until the row is actually dragged; the wrapper clips
+ * everything to the card radius. Swiping past the threshold animates the
+ * card fully open and runs the action (Edit opens the task editor), then
+ * springs the card back.
+ *
+ * Each side takes a state:
+ *   'ready'  → coloured panel, action runs
+ *   'locked' → neutral panel with a lock, the row springs back instead
+ *   'hidden' → no panel and the swipe is ignored on that side
+ *
+ * Callers derive these from the task permissions, so a read-only task or a
+ * request that someone else has to approve cannot be acted on by accident.
  */
 export default function SwipeableRow({
   children,
@@ -38,6 +51,10 @@ export default function SwipeableRow({
   onEdit,
   approveLabel = 'Approve',
   editLabel = 'Edit',
+  approveLockedLabel = 'Locked',
+  editLockedLabel = 'View only',
+  approveState = onApprove ? 'ready' : 'hidden',
+  editState = onEdit ? 'ready' : 'hidden',
   enabled = true,
   radius = radii.xl,
   style,
@@ -48,15 +65,23 @@ export default function SwipeableRow({
   const lastDx = useRef(0);
   const releaseTimer = useRef(null);
   const wrapRef = useRef(null);
-  // The action controls are mounted only while a drag is in progress, so they
-  // can never show through or reserve space when the card is at rest.
-  const [active, setActive] = useState(false);
-  const [clipping, setClipping] = useState(false);
-  const latest = useRef({ enabled, onApprove, onEdit });
+  const latest = useRef({
+    enabled,
+    onApprove,
+    onEdit,
+    approveState,
+    editState,
+  });
 
   useEffect(() => {
-    latest.current = { enabled, onApprove, onEdit };
-  }, [enabled, onApprove, onEdit]);
+    latest.current = {
+      enabled,
+      onApprove,
+      onEdit,
+      approveState,
+      editState,
+    };
+  }, [enabled, onApprove, onEdit, approveState, editState]);
 
   // Browsers emit a click after a drag. Swallow that click in the capture
   // phase so the underlying card's onPress can't navigate mid-swipe.
@@ -101,19 +126,46 @@ export default function SwipeableRow({
     Animated.spring(translateX, {
       toValue: 0,
       useNativeDriver: NATIVE_DRIVER,
-      friction: 7,
-      tension: 70,
-    }).start(() => {
-      setClipping(false);
-      setActive(false);
-    });
+      friction: 8,
+      tension: 80,
+    }).start();
   }, [translateX]);
+
+  const commit = useCallback(
+    (direction) => {
+      const { approveState: approve, editState: edit } = latest.current;
+      const state = direction < 0 ? approve : edit;
+      const action =
+        direction < 0 ? latest.current.onApprove : latest.current.onEdit;
+
+      busy.current = true;
+      armDragReset();
+
+      Animated.timing(translateX, {
+        toValue: direction * MAX_DRAG,
+        duration: 130,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: NATIVE_DRIVER,
+      }).start(() => {
+        // A locked panel is visible feedback only; the action never runs.
+        if (state === 'ready') action?.();
+        settle();
+        busy.current = false;
+      });
+    },
+    [translateX, settle, armDragReset],
+  );
 
   const responder = useMemo(() => {
     const shouldClaim = (_event, gesture) => {
-      const { enabled: isEnabled } = latest.current;
+      const {
+        enabled: isEnabled,
+        approveState: approve,
+        editState: edit,
+      } = latest.current;
       return (
         isEnabled &&
+        (approve !== 'hidden' || edit !== 'hidden') &&
         !busy.current &&
         Math.abs(gesture.dx) > 9 &&
         Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3
@@ -126,9 +178,6 @@ export default function SwipeableRow({
       onPanResponderGrant: () => {
         dragged.current = true;
         lastDx.current = 0;
-        setActive(true);
-        // Clip only while the card is in motion so its resting shadow shows.
-        setClipping(true);
       },
       onPanResponderMove: (_event, gesture) => {
         if (Math.abs(gesture.dx) > DRAG_SLOP) {
@@ -139,36 +188,21 @@ export default function SwipeableRow({
         translateX.setValue(dx);
       },
       onPanResponderRelease: () => {
-        const { onApprove: approve, onEdit: edit } = latest.current;
+        const {
+          approveState: approve,
+          editState: edit,
+          onApprove,
+          onEdit: editAction,
+        } = latest.current;
         const dx = lastDx.current;
 
-        if (dx <= -THRESHOLD && approve) {
-          busy.current = true;
-          armDragReset();
-          Animated.timing(translateX, {
-            toValue: -ACTION_WIDTH,
-            duration: 110,
-            useNativeDriver: NATIVE_DRIVER,
-          }).start(() => {
-            approve();
-            settle();
-            busy.current = false;
-          });
+        if (dx <= -THRESHOLD && approve !== 'hidden' && onApprove) {
+          commit(-1);
           return;
         }
 
-        if (dx >= THRESHOLD && edit) {
-          busy.current = true;
-          armDragReset();
-          Animated.timing(translateX, {
-            toValue: ACTION_WIDTH,
-            duration: 110,
-            useNativeDriver: NATIVE_DRIVER,
-          }).start(() => {
-            edit();
-            settle();
-            busy.current = false;
-          });
+        if (dx >= THRESHOLD && edit !== 'hidden' && editAction) {
+          commit(1);
           return;
         }
 
@@ -180,12 +214,14 @@ export default function SwipeableRow({
         armDragReset();
       },
     });
-  }, [translateX, settle, armDragReset]);
+  }, [translateX, settle, armDragReset, commit]);
 
+  // Panels fade in almost immediately once the card starts moving, so the
+  // icon reads as one solid surface with the row instead of a ghost.
   const editOpacity = useMemo(
     () =>
       translateX.interpolate({
-        inputRange: [0, THRESHOLD],
+        inputRange: [0, 24],
         outputRange: [0, 1],
         extrapolate: 'clamp',
       }),
@@ -195,7 +231,7 @@ export default function SwipeableRow({
   const approveOpacity = useMemo(
     () =>
       translateX.interpolate({
-        inputRange: [-THRESHOLD, 0],
+        inputRange: [-24, 0],
         outputRange: [1, 0],
         extrapolate: 'clamp',
       }),
@@ -208,38 +244,73 @@ export default function SwipeableRow({
       style={[
         {
           borderRadius: radius,
-          overflow: clipping ? 'hidden' : 'visible',
+          overflow: 'hidden',
         },
         style,
       ]}
     >
-      {active ? (
-        <View style={styles.actions} pointerEvents="none">
+      <View style={styles.actions} pointerEvents="none">
+        {editState !== 'hidden' ? (
           <Animated.View
             style={[
-              styles.actionPill,
-              styles.editAction,
+              styles.actionPanel,
+              editState === 'ready' ? styles.editAction : styles.lockedAction,
               { opacity: editOpacity },
             ]}
           >
-            <Text style={styles.editGlyph}>{'✎'}</Text>
-            <Text style={styles.editLabel}>{editLabel}</Text>
+            {editState === 'ready' ? (
+              <Text style={styles.editGlyph}>{'✎'}</Text>
+            ) : (
+              <Ionicons
+                name="lock-closed"
+                size={14}
+                color={colors.secondary}
+              />
+            )}
+            <Text
+              style={
+                editState === 'ready' ? styles.editLabel : styles.lockedLabel
+              }
+            >
+              {editState === 'ready' ? editLabel : editLockedLabel}
+            </Text>
           </Animated.View>
+        ) : null}
+
+        {approveState !== 'hidden' ? (
           <Animated.View
             style={[
-              styles.actionPill,
-              styles.approveAction,
+              styles.actionPanel,
+              approveState === 'ready'
+                ? styles.approveAction
+                : styles.lockedAction,
               { opacity: approveOpacity },
             ]}
           >
-            <Text style={styles.approveGlyph}>{'✓'}</Text>
-            <Text style={styles.approveLabel}>{approveLabel}</Text>
+            {approveState === 'ready' ? (
+              <Text style={styles.approveGlyph}>{'✓'}</Text>
+            ) : (
+              <Ionicons
+                name="lock-closed"
+                size={14}
+                color={colors.secondary}
+              />
+            )}
+            <Text
+              style={
+                approveState === 'ready'
+                  ? styles.approveLabel
+                  : styles.lockedLabel
+              }
+            >
+              {approveState === 'ready' ? approveLabel : approveLockedLabel}
+            </Text>
           </Animated.View>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
 
       <Animated.View
-        style={{ transform: [{ translateX }] }}
+        style={[styles.card, { transform: [{ translateX }] }]}
         {...responder.panHandlers}
       >
         {children}
@@ -249,20 +320,29 @@ export default function SwipeableRow({
 }
 
 const styles = StyleSheet.create({
+  // Full-height panels flush with the row, exactly like Gmail. The wrapper
+  // clips them to the card radius, so they read as part of the row instead of
+  // buttons floating on top of it.
   actions: {
-    ...StyleSheet.absoluteFillObject,
+    // `StyleSheet.absoluteFillObject` was removed from React Native 0.88, so
+    // it is undefined on native (web still ships a shim). Spell the insets out
+    // or the action layer falls into normal flow above the card on Android.
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 0,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     justifyContent: 'space-between',
-    paddingHorizontal: 6,
   },
-  actionPill: {
-    width: ACTION_WIDTH - 20,
-    height: 54,
+  actionPanel: {
+    width: ACTION_WIDTH,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
-    borderRadius: radii.pill,
+    gap: 3,
   },
   editAction: {
     backgroundColor: '#fde8c8',
@@ -270,12 +350,19 @@ const styles = StyleSheet.create({
   approveAction: {
     backgroundColor: colors.emeraldSoft,
   },
+  lockedAction: {
+    backgroundColor: colors.surfaceContainer,
+  },
+  lockedLabel: {
+    fontSize: 10,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    color: colors.secondary,
+  },
   editGlyph: {
     fontSize: 18,
     color: colors.onPrimaryContainer,
   },
   editLabel: {
-    marginTop: 2,
     fontSize: 10,
     fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.onPrimaryContainer,
@@ -286,9 +373,11 @@ const styles = StyleSheet.create({
     color: colors.emerald,
   },
   approveLabel: {
-    marginTop: 2,
     fontSize: 10,
     fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.emerald,
+  },
+  card: {
+    zIndex: 1,
   },
 });

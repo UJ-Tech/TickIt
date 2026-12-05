@@ -1,6 +1,7 @@
 const {
   validateSignup,
   validateLogin,
+  validateRefresh,
   validateForgotPassword,
   validateResetPassword,
 } = require('../validators/auth.validator');
@@ -15,6 +16,12 @@ function createAuthController(authService, config) {
   async function login(req, res) {
     const credentials = validateLogin(req.body);
     const result = await authService.login(credentials);
+    res.status(200).json(result);
+  }
+
+  async function refresh(req, res) {
+    const payload = validateRefresh(req.body);
+    const result = await authService.refresh(payload);
     res.status(200).json(result);
   }
 
@@ -42,6 +49,7 @@ function createAuthController(authService, config) {
   return {
     signup,
     login,
+    refresh,
     logout,
     me,
     forgotPassword,

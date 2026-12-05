@@ -12,13 +12,10 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '../components/ui';
+import { signIn, startDemoSession } from '../store/session';
+import { hydrateTasks } from '../store/tasks';
+import { ensurePersonalWorkspace, hydrateWorkspaces } from '../store/workspace';
 import { colors, radius, spacing, typography } from '../theme';
-
-/** Seed account for local demos until auth is wired up. */
-const DEMO_ACCOUNT = {
-  email: 'sarah@studio.com',
-  password: 'TickitDemo123!',
-};
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -36,13 +33,13 @@ export default function SignInScreen() {
     }
   }
 
-  function handleUseDemo() {
-    setEmail(DEMO_ACCOUNT.email);
-    setPassword(DEMO_ACCOUNT.password);
-    setErrors({});
+  async function handleUseDemo() {
+    await startDemoSession();
+    await hydrateTasks({ force: true });
+    router.replace('/today');
   }
 
-  function handleSignIn() {
+  async function handleSignIn() {
     const nextErrors = {};
     if (!email.trim()) {
       nextErrors.email = 'Please enter your email address.';
@@ -57,7 +54,19 @@ export default function SignInScreen() {
     }
 
     setErrors({});
-    router.push('/today');
+    const result = await signIn({ email: email.trim(), password });
+
+    if (!result.ok) {
+      setErrors({ form: result.message });
+      return;
+    }
+
+    await hydrateWorkspaces({ force: true });
+    await ensurePersonalWorkspace();
+    await hydrateTasks({ force: true });
+
+    // Personal first: a fresh account lands on Today with a personal space.
+    router.replace('/today');
   }
 
   return (
@@ -91,7 +100,7 @@ export default function SignInScreen() {
               Welcome back to <Text style={styles.headlineAccent}>Tickit</Text>
              </Text>
              <Text style={styles.subtitle}>
-              Synchronize your focus blocks, deep work sprints, and mindful workspace seamlessly.
+              Pick up your tasks, focus blocks, and personal space right where you left off.
              </Text>
           </View>
 
@@ -100,16 +109,21 @@ export default function SignInScreen() {
             <Button
               label="Continue with Google"
               variant="secondary"
+              disabled
               leftIcon={<Ionicons name="logo-google" size={18} color={colors.text} />}
-              onPress={() => router.push('/today')}
             />
             <Button
               label="Continue with Apple"
               variant="dark"
+              disabled
               leftIcon={<Ionicons name="logo-apple" size={20} color={colors.textOnDark} />}
-              onPress={() => router.push('/today')}
             />
           </View>
+
+          <Text style={styles.socialNote}>
+            Google and Apple sign-in are not connected yet. Use email below or
+            the demo account.
+          </Text>
 
           {/* Divider */}
           <View style={styles.dividerRow}>
@@ -154,7 +168,7 @@ export default function SignInScreen() {
             <Pressable
               onPress={handleUseDemo}
               accessibilityRole="button"
-              accessibilityLabel="Use demo account"
+              accessibilityLabel="Explore without an account"
               style={({ pressed }) => [
                 styles.demoRow,
                 pressed && styles.demoPressed,
@@ -163,9 +177,9 @@ export default function SignInScreen() {
               <View style={styles.demoDot} />
               <View style={styles.demoCopy}>
                 <Text style={styles.demoLabel}>Use demo account</Text>
-                <Text style={styles.demoValue}>{DEMO_ACCOUNT.email}</Text>
+                <Text style={styles.demoValue}>Local sample data</Text>
               </View>
-              <Text style={styles.demoAction}>Fill</Text>
+              <Text style={styles.demoAction}>Start</Text>
             </Pressable>
 
             {/* Remember checkbox */}
@@ -183,8 +197,12 @@ export default function SignInScreen() {
               <Text style={styles.checkboxLabel}>Remember this device for 30 days</Text>
             </Pressable>
 
+            {errors.form ? (
+              <Text style={styles.formError}>{errors.form}</Text>
+            ) : null}
+
             <Button
-              label="Sign In to Workspace"
+              label="Sign In"
               variant="primary"
               rightIcon={<Ionicons name="arrow-forward" size={18} color={colors.dark} />}
               onPress={handleSignIn}
@@ -213,7 +231,7 @@ export default function SignInScreen() {
           {/* Footer */}
           <View style={styles.footer}>
             <View style={styles.signupRow}>
-              <Text style={styles.signupPrompt}>Don&apos;t have a Tickit workspace? </Text>
+              <Text style={styles.signupPrompt}>New to Tickit? </Text>
               <Pressable onPress={() => router.push('/sign-up')} hitSlop={8}>
                 <Text style={styles.signupLink}>Create an account</Text>
               </Pressable>
@@ -236,6 +254,18 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
+  socialNote: {
+    ...typography.bodySm,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: -spacing.md,
+    marginBottom: spacing.lg,
+  },
+  formError: {
+    ...typography.bodySm,
+    color: '#ba1a1a',
+    marginBottom: spacing.sm,
+  },
   safe: {
     flex: 1,
     backgroundColor: colors.background,

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
+  Easing,
   PanResponder,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,58 +11,20 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import { colors, radius, spacing, typography } from '../theme';
 
-const SPRINT_SLIDES = [
-  {
-    title: 'Pomodoro Sprint',
-    task: 'Landing Page Architecture',
-    timer: '25:00',
-    day: 'Today',
-    priority: 'High',
-  },
-  {
-    title: 'Deep Work Block',
-    task: 'Draft High-Fidelity Shells',
-    timer: '45:00',
-    day: 'Today',
-    priority: 'Focus',
-  },
-  {
-    title: 'Team Sync Prep',
-    task: 'Client A Signoff Notes',
-    timer: '15:00',
-    day: 'Today',
-    priority: 'Medium',
-  },
-];
+const THUMB_SIZE = 46;
+const TRACK_PADDING = 6;
 
-const DARK_FOCUS_SLIDES = [
-  {
-    badge: 'CURRENT FOCUS',
-    timer: '24:18',
-    title: 'Draft high-fidelity shells',
-    meta: '11:00 AM · 1h 30m · Deep work',
-    progress: 68,
-  },
-  {
-    badge: 'TEAM STUDIO',
-    timer: '18:45',
-    title: 'API contract walkthrough',
-    meta: '12:30 PM · 45m · Live sync',
-    progress: 40,
-  },
-  {
-    badge: 'SOLO FLOW',
-    timer: '09:12',
-    title: 'Polish onboarding tokens',
-    meta: '02:00 PM · 30m · Quiet block',
-    progress: 88,
-  },
-];
+const RING_SIZE = 116;
+const RING_STROKE = 7;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const RING_PROGRESS = 0.68;
 
-const THUMB_SIZE = 44;
-const TRACK_PADDING = 8;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function SlideToStart({ onComplete }) {
   const [slideX] = useState(() => new Animated.Value(0));
@@ -115,13 +77,17 @@ function SlideToStart({ onComplete }) {
 
   const fillOpacity = slideX.interpolate({
     inputRange: [0, maxSlide],
-    outputRange: [0.15, 0.92],
+    outputRange: [0, 0.9],
     extrapolate: 'clamp',
   });
 
   return (
     <View
       style={styles.sliderTrack}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel="Slide to begin"
+      accessibilityHint="Drag the flame to the right to continue"
       onLayout={(e) => {
         setTrackWidth(e.nativeEvent.layout.width);
       }}
@@ -141,7 +107,7 @@ function SlideToStart({ onComplete }) {
         selectable={false}
         style={[styles.sliderLabel, { opacity: labelOpacity }]}
       >
-        Slide to Get Started
+        Slide to begin
       </Animated.Text>
 
       <Ionicons
@@ -153,12 +119,9 @@ function SlideToStart({ onComplete }) {
 
       <Animated.View
         {...panResponder.panHandlers}
-        style={[
-          styles.sliderThumb,
-          { transform: [{ translateX: slideX }] },
-        ]}
+        style={[styles.sliderThumb, { transform: [{ translateX: slideX }] }]}
       >
-        <Ionicons name="flame-outline" size={20} color={colors.dark} />
+        <Ionicons name="flame" size={20} color={colors.dark} />
       </Animated.View>
     </View>
   );
@@ -166,491 +129,221 @@ function SlideToStart({ onComplete }) {
 
 export default function SplashScreen() {
   const router = useRouter();
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [darkIndex, setDarkIndex] = useState(0);
+  const insets = useSafeAreaInsets();
 
-  const [pulseAnim] = useState(() => new Animated.Value(1));
-  const [sprintFade] = useState(() => new Animated.Value(1));
-  const [sprintLift] = useState(() => new Animated.Value(0));
+  const [entrance] = useState(() => new Animated.Value(0));
+  const [previewIn] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(1));
+  const [ring] = useState(() => new Animated.Value(0));
 
-  const [timelineFade] = useState(() => new Animated.Value(0));
-  const [timelineLift] = useState(() => new Animated.Value(18));
-  const [badgeFloat] = useState(() => new Animated.Value(0));
-  const [progressAnim] = useState(() => new Animated.Value(0));
-
-  const [darkFade] = useState(() => new Animated.Value(1));
-  const [darkLift] = useState(() => new Animated.Value(0));
-  const [playScale] = useState(() => new Animated.Value(1));
-
-  // Entrance + initial progress bar fill for the Timeline card
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(timelineFade, {
+      Animated.timing(entrance, {
         toValue: 1,
-        duration: 500,
+        duration: 520,
         useNativeDriver: false,
       }),
-      Animated.timing(timelineLift, {
-        toValue: 0,
-        duration: 500,
-        useNativeDriver: false,
-      }),
-      Animated.timing(progressAnim, {
-        toValue: DARK_FOCUS_SLIDES[0].progress,
-        duration: 900,
+      Animated.timing(previewIn, {
+        toValue: 1,
+        duration: 560,
+        delay: 140,
         useNativeDriver: false,
       }),
     ]).start();
-  }, [timelineFade, timelineLift, progressAnim]);
+  }, [entrance, previewIn]);
 
-  // Subtle floating motion for the 2 urgent & Offline safe badges
+  // Draw the session ring once, the way a timer fills.
   useEffect(() => {
-    const floatLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(badgeFloat, {
-          toValue: -4,
-          duration: 1400,
-          useNativeDriver: false,
-        }),
-        Animated.timing(badgeFloat, {
-          toValue: 0,
-          duration: 1400,
-          useNativeDriver: false,
-        }),
-      ])
-    );
-    floatLoop.start();
-    return () => floatLoop.stop();
-  }, [badgeFloat]);
+    Animated.timing(ring, {
+      toValue: 1,
+      duration: 1200,
+      delay: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [ring]);
 
-  // Continuous pulse on the FOCUS MODE dot
+  // A single, quiet breathing dot — the only looping motion on the screen.
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, {
+        Animated.timing(pulse, {
           toValue: 0.35,
-          duration: 800,
+          duration: 900,
           useNativeDriver: false,
         }),
-        Animated.timing(pulseAnim, {
+        Animated.timing(pulse, {
           toValue: 1,
-          duration: 800,
+          duration: 900,
           useNativeDriver: false,
         }),
       ])
     );
     loop.start();
     return () => loop.stop();
-  }, [pulseAnim]);
+  }, [pulse]);
 
-  // Auto-cycle Pomodoro Sprint content every 3.5 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      Animated.parallel([
-        Animated.timing(sprintFade, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: false,
-        }),
-        Animated.timing(sprintLift, {
-          toValue: -8,
-          duration: 220,
-          useNativeDriver: false,
-        }),
-      ]).start(() => {
-        setSlideIndex((prev) => (prev + 1) % SPRINT_SLIDES.length);
-        sprintLift.setValue(8);
-        Animated.parallel([
-          Animated.timing(sprintFade, {
-            toValue: 1,
-            duration: 260,
-            useNativeDriver: false,
-          }),
-          Animated.timing(sprintLift, {
-            toValue: 0,
-            duration: 260,
-            useNativeDriver: false,
-          }),
-        ]).start();
-      });
-    }, 3500);
-
-    return () => clearInterval(interval);
-  }, [sprintFade, sprintLift]);
-
-  // Auto-cycle black Focus card every 4.2 seconds + animate progress bar
-  useEffect(() => {
-    const interval = setInterval(() => {
-      Animated.parallel([
-        Animated.timing(darkFade, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: false,
-        }),
-        Animated.timing(darkLift, {
-          toValue: -8,
-          duration: 220,
-          useNativeDriver: false,
-        }),
-      ]).start(() => {
-        setDarkIndex((prev) => {
-          const next = (prev + 1) % DARK_FOCUS_SLIDES.length;
-          Animated.timing(progressAnim, {
-            toValue: DARK_FOCUS_SLIDES[next].progress,
-            duration: 500,
-            useNativeDriver: false,
-          }).start();
-          return next;
-        });
-
-        darkLift.setValue(8);
-        Animated.parallel([
-          Animated.timing(darkFade, {
-            toValue: 1,
-            duration: 260,
-            useNativeDriver: false,
-          }),
-          Animated.timing(darkLift, {
-            toValue: 0,
-            duration: 260,
-            useNativeDriver: false,
-          }),
-        ]).start();
-      });
-    }, 4200);
-
-    return () => clearInterval(interval);
-  }, [darkFade, darkLift, progressAnim]);
-
-  // Subtle pulse on the amber play button
-  useEffect(() => {
-    const playLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(playScale, {
-          toValue: 1.12,
-          duration: 900,
-          useNativeDriver: false,
-        }),
-        Animated.timing(playScale, {
-          toValue: 1,
-          duration: 900,
-          useNativeDriver: false,
-        }),
-      ])
-    );
-    playLoop.start();
-    return () => playLoop.stop();
-  }, [playScale]);
-
-  const activeSprint = SPRINT_SLIDES[slideIndex];
-  const activeDarkFocus = DARK_FOCUS_SLIDES[darkIndex];
-  const progressWidth = progressAnim.interpolate({
-    inputRange: [0, 100],
-    outputRange: ['0%', '100%'],
+  const heroLift = entrance.interpolate({
+    inputRange: [0, 1],
+    outputRange: [12, 0],
   });
 
+  const previewLift = previewIn.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+
+  const ringOffset = ring.interpolate({
+    inputRange: [0, 1],
+    outputRange: [
+      RING_CIRCUMFERENCE,
+      RING_CIRCUMFERENCE * (1 - RING_PROGRESS),
+    ],
+  });
+
+  const goToSignIn = () => router.push('/sign-in');
+
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={styles.safe}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + spacing.sm,
+            paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.md,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
-          {/* Top Bar */}
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <View style={styles.logoWrap}>
                 <View style={styles.logoSquare}>
-                  <Ionicons name="timer-outline" size={24} color={colors.card} />
+                  <Ionicons name="timer-outline" size={22} color={colors.card} />
                 </View>
                 <View style={styles.logoCheck}>
                   <Ionicons name="checkmark" size={10} color={colors.card} />
                 </View>
               </View>
 
-              <View>
+              <View style={styles.brandCopy}>
                 <Text style={styles.brandName}>Tickit</Text>
-                <Text style={styles.brandTagline}>Intentional productivity &amp; rhythm</Text>
+                <Text style={styles.brandTagline}>
+                  Intentional productivity
+                </Text>
               </View>
             </View>
 
             <Pressable
-              onPress={() => router.push('/sign-in')}
-              hitSlop={8}
-              style={({ pressed }) => [styles.skipPill, pressed && styles.pressed]}
+              onPress={goToSignIn}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Skip to sign in"
+              style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
             >
               <Text style={styles.skipText}>Skip</Text>
-              <Ionicons name="arrow-forward" size={14} color={colors.text} />
+              <Ionicons
+                name="arrow-forward"
+                size={14}
+                color={colors.textMuted}
+              />
             </Pressable>
           </View>
 
-          {/* Hero */}
-          <View style={styles.hero}>
+          <Animated.View
+            style={[styles.hero, { transform: [{ translateY: heroLift }] }]}
+          >
+            <View style={styles.eyebrowPill}>
+              <View style={styles.eyebrowDot} />
+              <Text style={styles.eyebrowText}>ONE BLOCK AT A TIME</Text>
+            </View>
+
             <Text style={styles.headline}>
-              Stay Focused,{'\n'}
-              <Text style={styles.headlineAccent}>One Pomodoro</Text> at a Time.
+              Focus feels better{'\n'}
+              when it&apos;s this simple.
             </Text>
 
             <Text style={styles.subtitle}>
-              Flow effortlessly through deep work sessions and restful intervals without distraction.
+              One timer, one task, one honest block of deep work.
             </Text>
-          </View>
+          </Animated.View>
 
-          {/* Main Pomodoro Sprint Card */}
-          <View style={styles.sprintCard}>
-            <View style={styles.sprintTopRow}>
-              <View style={styles.focusModePill}>
-                <Animated.View style={[styles.focusModeDot, { opacity: pulseAnim }]} />
-                <Text style={styles.focusModeText}>FOCUS MODE</Text>
-              </View>
-
-              <Pressable
-                onPress={() => router.push('/sign-in')}
-                hitSlop={8}
-                style={styles.expandBtn}
-              >
-                <Ionicons
-                  name="arrow-up-outline"
-                  size={16}
-                  color={colors.text}
-                  style={styles.diagonalArrow}
-                />
-              </Pressable>
-            </View>
-
-            <Animated.View
-              style={{
-                opacity: sprintFade,
-                transform: [{ translateY: sprintLift }],
-                gap: spacing.md,
-              }}
-            >
-              <View style={styles.sprintMiddleRow}>
-                <View style={styles.sprintTextWrap}>
-                  <Text style={styles.sprintTitle}>{activeSprint.title}</Text>
-                  <Text style={styles.sprintSubtitle}>{activeSprint.task}</Text>
-                </View>
-
-                <View style={styles.timerPill}>
-                  <Text style={styles.timerText}>{activeSprint.timer}</Text>
-                </View>
-              </View>
-
-              <View style={styles.sprintBottomRow}>
-                <View style={styles.tagRow}>
-                  <View style={styles.metaPill}>
-                    <Ionicons name="calendar-outline" size={12} color={colors.textMuted} />
-                    <Text style={styles.metaPillText}>{activeSprint.day}</Text>
-                  </View>
-
-                  <View style={styles.metaPill}>
-                    <Ionicons name="flash-outline" size={12} color={colors.textMuted} />
-                    <Text style={styles.metaPillText}>{activeSprint.priority}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.avatarGroup}>
-                  <View style={[styles.miniAvatar, { backgroundColor: '#FED7AA' }]}>
-                    <Text style={styles.miniAvatarText}>M</Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.miniAvatar,
-                      styles.miniAvatarOverlap,
-                      { backgroundColor: '#6EE7B7' },
-                    ]}
-                  >
-                    <Text style={styles.miniAvatarText}>E</Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.miniAvatar,
-                      styles.miniAvatarOverlap,
-                      styles.miniAvatarCount,
-                    ]}
-                  >
-                    <Text style={styles.miniAvatarCountText}>+3</Text>
-                  </View>
-                </View>
-              </View>
-            </Animated.View>
-
-            <View style={styles.slideDots}>
-              {SPRINT_SLIDES.map((item, idx) => (
-                <View
-                  key={item.title}
-                  style={[
-                    styles.slideDot,
-                    idx === slideIndex && styles.slideDotActive,
-                  ]}
-                />
-              ))}
-            </View>
-          </View>
-
-          {/* Compact Clarity Strip */}
-          <View style={styles.clarityStrip}>
-            <View style={styles.clarityLeft}>
-              <View style={styles.clarityIconWrap}>
-                <Ionicons name="sparkles-outline" size={16} color={colors.dark} />
-              </View>
-              <View>
-                <Text style={styles.clarityStat}>4 / 6 Sessions Completed</Text>
-                <Text style={styles.clarityLabel}>Daily rhythm on track</Text>
-              </View>
-            </View>
-
-            <View style={styles.clarityBadge}>
-              <Text style={styles.clarityBadgeText}>CLARITY</Text>
-            </View>
-          </View>
-
-          {/* Animated Today Timeline Preview Card */}
           <Animated.View
-            style={[
-              styles.timelineCard,
-              {
-                opacity: timelineFade,
-                transform: [{ translateY: timelineLift }],
-              },
-            ]}
+            pointerEvents="none"
+            style={[styles.preview, { transform: [{ translateY: previewLift }] }]}
           >
-            <View style={styles.timelineHeader}>
-              <View style={styles.datePill}>
-                <View style={styles.dateDot} />
-                <Text style={styles.dateText}>TODAY • TUE 24</Text>
+            <View style={styles.previewTop}>
+              <View style={styles.sessionPill}>
+                <Animated.View style={[styles.sessionDot, { opacity: pulse }]} />
+                <Text style={styles.sessionText}>FOCUS SESSION</Text>
               </View>
-
-              <Text style={styles.alignedText}>
-                <Text style={styles.alignedPercent}>82%</Text> aligned
-              </Text>
+              <Text style={styles.sessionEnds}>68% done</Text>
             </View>
 
-            {/* Morning Task */}
-            <View style={styles.taskRow}>
-              <Text style={styles.taskTime}>09:30</Text>
-              <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
-              <Text style={styles.taskTitle} numberOfLines={1}>
-                Product Design Sync
-              </Text>
-              <Ionicons name="checkmark" size={16} color={colors.success} />
-            </View>
+            <View style={styles.previewBody}>
+              <View style={styles.ringWrap}>
+                <Svg width={RING_SIZE} height={RING_SIZE}>
+                  <Circle
+                    cx={RING_SIZE / 2}
+                    cy={RING_SIZE / 2}
+                    r={RING_RADIUS}
+                    stroke="rgba(255, 255, 255, 0.14)"
+                    strokeWidth={RING_STROKE}
+                    fill="none"
+                  />
+                  <AnimatedCircle
+                    cx={RING_SIZE / 2}
+                    cy={RING_SIZE / 2}
+                    r={RING_RADIUS}
+                    stroke={colors.primary}
+                    strokeWidth={RING_STROKE}
+                    strokeLinecap="round"
+                    fill="none"
+                    strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+                    strokeDashoffset={ringOffset}
+                    transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+                  />
+                </Svg>
 
-            {/* Active Dark Focus Block */}
-            <View style={styles.focusCardWrap}>
-              <Animated.View
-                style={[
-                  styles.urgentPill,
-                  { transform: [{ translateY: badgeFloat }] },
-                ]}
-              >
-                <Ionicons name="flash" size={12} color={colors.primary} />
-                <Text style={styles.urgentText}>2 urgent</Text>
-              </Animated.View>
-
-              <View style={styles.focusCard}>
-                <Animated.View
-                  style={{
-                    opacity: darkFade,
-                    transform: [{ translateY: darkLift }],
-                    gap: 6,
-                  }}
-                >
-                  <View style={styles.focusTopRow}>
-                    <View style={styles.focusBadge}>
-                      <Text style={styles.focusBadgeText}>
-                        {activeDarkFocus.badge}
-                      </Text>
-                    </View>
-                    <Text style={styles.focusTimer}>{activeDarkFocus.timer}</Text>
-                  </View>
-
-                  <Text style={styles.focusTitle}>{activeDarkFocus.title}</Text>
-                  <Text style={styles.focusMeta}>{activeDarkFocus.meta}</Text>
-                </Animated.View>
-
-                <View style={styles.focusBottomRow}>
-                  <View style={styles.avatarGroup}>
-                    <View style={[styles.darkAvatar, { backgroundColor: '#FED7AA' }]}>
-                      <Text style={styles.miniAvatarText}>M</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.darkAvatar,
-                        styles.miniAvatarOverlap,
-                        { backgroundColor: '#6EE7B7' },
-                      ]}
-                    >
-                      <Text style={styles.miniAvatarText}>E</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.darkAvatar,
-                        styles.miniAvatarOverlap,
-                        styles.darkAvatarCount,
-                      ]}
-                    >
-                      <Text style={styles.miniAvatarCountText}>+2</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.progressTrack}>
-                    <Animated.View
-                      style={[styles.progressFill, { width: progressWidth }]}
-                    />
-                  </View>
-
-                  <Animated.View
-                    style={[
-                      styles.playCircle,
-                      { transform: [{ scale: playScale }] },
-                    ]}
-                  >
-                    <Ionicons name="play" size={12} color={colors.dark} />
-                  </Animated.View>
+                <View style={styles.ringCenter}>
+                  <Text style={styles.previewTimer}>24:18</Text>
                 </View>
               </View>
 
-              <Animated.View
-                style={[
-                  styles.offlinePill,
-                  { transform: [{ translateY: badgeFloat }] },
-                ]}
-              >
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={13}
-                  color={colors.primaryDark}
-                />
-                <Text style={styles.offlineText}>Offline safe</Text>
-              </Animated.View>
-            </View>
-
-            {/* Afternoon Task */}
-            <View style={styles.afternoonRow}>
-              <Text style={styles.taskTime}>14:00</Text>
-              <View style={[styles.statusDot, { backgroundColor: colors.primary }]} />
-              <Text style={styles.taskTitle} numberOfLines={1}>
-                Client A signoff
-              </Text>
-              <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
+              <View style={styles.previewCopy}>
+                <Text style={styles.previewTitle}>
+                  Draft high-fidelity mobile shells
+                </Text>
+                <Text style={styles.previewCaption}>
+                  {Math.round(RING_PROGRESS * 100)}% of this block complete
+                </Text>
+                <Text style={styles.previewCaption}>
+                  Session ends at 11:30
+                </Text>
+              </View>
             </View>
           </Animated.View>
 
-          {/* Bottom Actions */}
           <View style={styles.actions}>
-            <SlideToStart onComplete={() => router.push('/sign-in')} />
+            <SlideToStart onComplete={goToSignIn} />
 
             <View style={styles.signinRow}>
-              <Text style={styles.signinPrompt}>Already have an account? </Text>
-              <Pressable onPress={() => router.push('/sign-in')} hitSlop={8}>
+              <Text style={styles.signinPrompt}>Already have an account?</Text>
+              <Pressable
+                onPress={goToSignIn}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Sign in"
+                style={({ pressed }) => pressed && styles.pressed}
+              >
                 <Text style={styles.signinLink}>Sign in</Text>
               </Pressable>
             </View>
           </View>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -664,17 +357,20 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
     flexGrow: 1,
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.md,
+    paddingHorizontal: 22,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.xxl,
   },
   pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
+    opacity: 0.7,
   },
+
+  /* Header */
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -683,15 +379,15 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 4,
+    gap: spacing.md,
   },
   logoWrap: {
     position: 'relative',
   },
   logoSquare: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -709,6 +405,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  brandCopy: {
+    gap: 1,
+  },
   brandName: {
     ...typography.headlineSm,
     color: colors.text,
@@ -717,414 +416,137 @@ const styles = StyleSheet.create({
     ...typography.bodySm,
     color: colors.textMuted,
   },
-  skipPill: {
+  skipBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
+    gap: 4,
+    paddingVertical: spacing.sm,
   },
   skipText: {
     ...typography.labelMd,
-    color: colors.text,
-  },
-  hero: {
-    gap: spacing.sm,
-  },
-  headline: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontFamily: typography.headlineLg.fontFamily,
-    fontWeight: '700',
-    color: colors.text,
-    letterSpacing: -0.5,
-  },
-  headlineAccent: {
-    color: colors.primary,
-  },
-  subtitle: {
-    ...typography.bodyMd,
     color: colors.textMuted,
-    lineHeight: 22,
   },
-  sprintCard: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md + 4,
+
+  /* Hero */
+  hero: {
     gap: spacing.md,
   },
-  sprintTopRow: {
+  eyebrowPill: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  focusModePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.dark,
+    gap: 7,
+    backgroundColor: colors.cardTinted,
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radius.full,
-  },
-  focusModeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-  },
-  focusModeText: {
-    ...typography.labelSm,
-    color: colors.textOnDark,
-    letterSpacing: 0.5,
-  },
-  expandBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.full,
-    backgroundColor: colors.cardTinted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  diagonalArrow: {
-    transform: [{ rotate: '45deg' }],
-  },
-  sprintMiddleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  sprintTextWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  sprintTitle: {
-    ...typography.headlineSm,
-    color: colors.text,
-  },
-  sprintSubtitle: {
-    ...typography.bodySm,
-    color: colors.textMuted,
-  },
-  timerPill: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-  },
-  timerText: {
-    ...typography.labelLg,
-    color: colors.dark,
-  },
-  sprintBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  tagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-  },
-  metaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.cardTinted,
-    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.full,
   },
-  metaPillText: {
-    ...typography.labelSm,
-    color: colors.textMuted,
-  },
-  avatarGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  miniAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    borderColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniAvatarOverlap: {
-    marginLeft: -8,
-  },
-  miniAvatarText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.dark,
-  },
-  miniAvatarCount: {
-    backgroundColor: colors.dark,
-  },
-  miniAvatarCountText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textOnDark,
-  },
-  slideDots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  slideDot: {
-    width: 5,
-    height: 5,
-    borderRadius: radius.full,
-    backgroundColor: colors.border,
-  },
-  slideDotActive: {
-    width: 16,
-    backgroundColor: colors.primary,
-  },
-  clarityStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.primary,
-    borderRadius: 20,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
-  },
-  clarityLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-  },
-  clarityIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(255, 255, 255, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clarityStat: {
-    ...typography.labelLg,
-    color: colors.dark,
-  },
-  clarityLabel: {
-    ...typography.bodySm,
-    color: colors.dark,
-  },
-  clarityBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.35)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-  },
-  clarityBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.dark,
-    letterSpacing: 0.4,
-  },
-  timelineCard: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    gap: spacing.sm + 4,
-  },
-  timelineHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  datePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.cardTinted,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-  },
-  dateDot: {
+  eyebrowDot: {
     width: 6,
     height: 6,
     borderRadius: radius.full,
     backgroundColor: colors.primary,
   },
-  dateText: {
+  eyebrowText: {
     ...typography.labelSm,
     color: colors.textMuted,
+    letterSpacing: 0.8,
   },
-  alignedText: {
-    ...typography.bodySm,
-    color: colors.textMuted,
-  },
-  alignedPercent: {
-    ...typography.labelMd,
-    color: colors.success,
-  },
-  taskRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 4,
-  },
-  taskTime: {
-    ...typography.bodySm,
-    color: colors.textMuted,
-    width: 40,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.full,
-  },
-  taskTitle: {
-    flex: 1,
-    ...typography.labelMd,
+  headline: {
+    ...typography.headlineLg,
+    fontSize: 32,
+    lineHeight: 40,
+    letterSpacing: -0.8,
     color: colors.text,
   },
-  focusCardWrap: {
-    position: 'relative',
-    marginTop: 6,
-    marginBottom: 10,
+  subtitle: {
+    ...typography.bodyLg,
+    color: colors.textMuted,
+    maxWidth: 320,
   },
-  urgentPill: {
-    position: 'absolute',
-    top: -12,
-    left: -6,
-    zIndex: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-  },
-  urgentText: {
-    ...typography.labelSm,
-    color: colors.text,
-  },
-  focusCard: {
+
+  /* Preview card */
+  preview: {
     backgroundColor: colors.dark,
-    borderRadius: 18,
-    paddingHorizontal: spacing.md,
-    paddingTop: 22,
-    paddingBottom: spacing.md,
-    gap: 6,
+    borderRadius: radius.lg + 4,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.lg,
   },
-  focusTopRow: {
+  previewBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  ringWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringCenter: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  previewTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  focusBadge: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+  sessionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: radius.full,
   },
-  focusBadgeText: {
+  sessionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  sessionText: {
     ...typography.labelSm,
-    color: colors.dark,
-    letterSpacing: 0.4,
-  },
-  focusTimer: {
-    ...typography.labelMd,
-    color: colors.primaryLight,
-  },
-  focusTitle: {
-    ...typography.headlineSm,
     color: colors.textOnDark,
-    marginTop: 2,
+    letterSpacing: 0.7,
   },
-  focusMeta: {
+  sessionEnds: {
     ...typography.bodySm,
     color: colors.textLight,
   },
-  focusBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    marginTop: spacing.xs,
+  previewTimer: {
+    fontFamily: typography.headlineLg.fontFamily,
+    fontSize: 25,
+    lineHeight: 30,
+    letterSpacing: -0.6,
+    color: colors.textOnDark,
   },
-  darkAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-    borderColor: colors.dark,
-    alignItems: 'center',
-    justifyContent: 'center',
+  previewTitle: {
+    ...typography.headlineSm,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textOnDark,
   },
-  darkAvatarCount: {
-    backgroundColor: '#374151',
+  previewCaption: {
+    ...typography.bodySm,
+    color: colors.textLight,
   },
-  progressTrack: {
-    flex: 1,
-    height: 4,
-    borderRadius: radius.full,
-    backgroundColor: '#374151',
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-  },
-  playCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  offlinePill: {
-    position: 'absolute',
-    right: 8,
-    bottom: -12,
-    zIndex: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.full,
-  },
-  offlineText: {
-    ...typography.labelSm,
-    color: colors.text,
-  },
-  afternoonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.cardTinted,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-  },
+
+  /* Actions */
   actions: {
-    alignItems: 'center',
     gap: spacing.md,
-    marginTop: spacing.xs,
   },
   sliderTrack: {
     width: '100%',
@@ -1156,24 +578,27 @@ const styles = StyleSheet.create({
   },
   sliderLabel: {
     ...typography.labelLg,
+    fontSize: 15,
     color: colors.textOnDark,
   },
   sliderHintIcon: {
     position: 'absolute',
     right: 20,
-    opacity: 0.7,
+    opacity: 0.6,
   },
   signinRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   signinPrompt: {
     ...typography.bodyMd,
     color: colors.textMuted,
   },
   signinLink: {
-    ...typography.labelLg,
+    ...typography.bodyMd,
+    fontFamily: typography.labelLg.fontFamily,
     color: colors.text,
     textDecorationLine: 'underline',
     textDecorationColor: colors.primary,

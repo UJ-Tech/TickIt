@@ -1,14 +1,25 @@
 import { useSyncExternalStore } from 'react';
 
+import {
+  acceptWorkspaceInvite,
+  createWorkspace as createWorkspaceRequest,
+  fetchWorkspaces,
+  updateWorkspace,
+} from '../api/client';
+import { getAccessToken } from '../api/session';
+
 /**
- * Tiny session store for the active workspace.
+ * Session store for the active workspace.
  *
- * Setup choices are kept in memory for the session so the header on Today and
- * Timeline can show the name the user picked. Real persistence can replace the
- * internals later without touching the screens.
+ * When signed in, the list is hydrated from the backend and the first
+ * accessible workspace becomes active so task calls have a workspace id.
+ * Workspace choices (mode, accent, cadence, beacon, invites) live in the
+ * workspace row: `kind` for the mode and the `settings` JSON for the rest, so
+ * they are patched through the API and survive a reload.
  */
 
 const DEFAULT_WORKSPACE = {
+  id: null,
   name: 'Design Core',
   mode: 'team', // solo | team
   accent: 'amber',
@@ -18,7 +29,15 @@ const DEFAULT_WORKSPACE = {
   configured: false,
 };
 
-let state = { ...DEFAULT_WORKSPACE };
+const DEFAULT_STATE = {
+  ...DEFAULT_WORKSPACE,
+  workspaces: [],
+  ready: false,
+  syncState: 'idle', // idle | syncing | synced | offline
+  error: null,
+};
+
+let state = { ...DEFAULT_STATE };
 
 const listeners = new Set();
 
@@ -48,26 +67,285 @@ export function useWorkspace() {
   );
 }
 
+/** Backend workspace row → the shape the screens use. */
+export function workspaceFromRemote(workspace) {
+  const settings = workspace.settings || {};
+
+  return {
+    id: workspace.id,
+    name: workspace.name || 'Workspace',
+    mode: workspace.kind === 'personal' ? 'solo' : 'team',
+    accent: settings.accent || 'amber',
+    cadence: String(settings.cadence || '45'),
+    beacon: settings.beacon === undefined ? true : Boolean(settings.beacon),
+    invites: Array.isArray(settings.invites) ? settings.invites : [],
+    configured: settings.configured === undefined ? true : Boolean(settings.configured),
+  };
+}
+
+/** App-side workspace patch → backend PATCH body. */
+function remotePatch(patch) {
+  const body = {};
+
+  if (patch.name !== undefined) body.name = patch.name;
+  if (patch.mode !== undefined) {
+    body.kind = patch.mode === 'solo' ? 'personal' : 'team';
+  }
+
+  const settings = {};
+  for (const key of ['accent', 'cadence', 'beacon', 'invites', 'configured']) {
+    if (patch[key] !== undefined) settings[key] = patch[key];
+  }
+  if (Object.keys(settings).length > 0) body.settings = settings;
+
+  return body;
+}
+
+let hydrating = null;
+
+/** Load the signed-in user's workspaces from the backend. */
+export function hydrateWorkspaces({ force = false } = {}) {
+  if (!getAccessToken()) {
+    return Promise.resolve(getWorkspaceSnapshot());
+  }
+
+  if (hydrating && !force) return hydrating;
+  if (state.ready && !force) return Promise.resolve(getWorkspaceSnapshot());
+
+  setState({ syncState: 'syncing' });
+
+  hydrating = (async () => {
+    try {
+      const data = await fetchWorkspaces();
+      const workspaces = (data?.workspaces ?? []).map(workspaceFromRemote);
+      const current =
+        workspaces.find((workspace) => workspace.id === state.id) ??
+        workspaces[0] ??
+        null;
+
+      setState({
+        workspaces,
+        id: current?.id ?? null,
+        name: current?.name ?? state.name,
+        mode: current?.mode ?? state.mode,
+        accent: current?.accent ?? state.accent,
+        cadence: current?.cadence ?? state.cadence,
+        beacon: current?.beacon ?? state.beacon,
+        invites: current?.invites ?? state.invites,
+        configured: current?.configured ?? state.configured,
+        ready: true,
+        syncState: 'synced',
+      });
+    } catch {
+      setState({ ready: true, syncState: 'offline' });
+    } finally {
+      hydrating = null;
+    }
+
+    return getWorkspaceSnapshot();
+  })();
+
+  return hydrating;
+}
+
 /**
- * Commit the setup screen choices for this session.
- * An empty name falls back to a friendly default so the app never shows a
- * blank workspace chip.
+ * Create a workspace owned by the signed-in user and make it active.
+ * Demo sessions create it locally so the rest of the app still works.
  */
-export function completeWorkspaceSetup(choices = {}) {
-  const name = (choices.name ?? state.name ?? '').trim() || 'My Workspace';
+export async function createWorkspace(choices = {}) {
+  const name = (choices.name ?? '').trim() || 'My Workspace';
+  const mode = choices.mode === 'solo' ? 'solo' : 'team';
+  const local = {
+    id: null,
+    name,
+    mode,
+    accent: choices.accent || 'amber',
+    cadence: String(choices.cadence || '45'),
+    beacon: choices.beacon === undefined ? true : Boolean(choices.beacon),
+    invites: Array.isArray(choices.invites) ? [...choices.invites] : [],
+    configured: choices.configured === undefined ? true : Boolean(choices.configured),
+  };
+
+  if (!getAccessToken()) {
+    setState({ ...local, syncState: 'idle', error: null });
+    return getWorkspaceSnapshot();
+  }
+
+  setState({ syncState: 'syncing', error: null });
+
+  try {
+    const data = await createWorkspaceRequest({
+      name,
+      kind: mode === 'solo' ? 'personal' : 'team',
+      settings: {
+        accent: local.accent,
+        cadence: local.cadence,
+        beacon: local.beacon,
+        invites: local.invites,
+        configured: local.configured,
+      },
+    });
+
+    const created = workspaceFromRemote(data.workspace);
+
+    setState({
+      ...created,
+      workspaces: [...state.workspaces, created],
+      ready: true,
+      syncState: 'synced',
+      error: null,
+    });
+  } catch (error) {
+    setState({
+      syncState: 'offline',
+      error: error?.message || 'Unable to create the workspace.',
+    });
+  }
+
+  return getWorkspaceSnapshot();
+}
+
+let ensuringPersonal = null;
+
+/**
+ * Personal by default: an account with no space yet gets one made for it, so a
+ * new user can capture a task straight away. Team spaces stay opt-in from the
+ * workspace switcher.
+ */
+export function ensurePersonalWorkspace() {
+  if (!getAccessToken() || !state.ready || state.syncState !== 'synced') {
+    return Promise.resolve(getWorkspaceSnapshot());
+  }
+
+  if (state.workspaces.length > 0) {
+    return Promise.resolve(getWorkspaceSnapshot());
+  }
+
+  if (ensuringPersonal) return ensuringPersonal;
+
+  ensuringPersonal = createWorkspace({
+    name: 'Personal',
+    mode: 'solo',
+    configured: true,
+  }).finally(() => {
+    ensuringPersonal = null;
+  });
+
+  return ensuringPersonal;
+}
+
+/**
+ * Accept an invite code and make the joined workspace active.
+ * Returns `{ ok, message }` so the join screen can show the server reason.
+ */
+export async function joinWorkspace(token) {
+  const trimmed = (token ?? '').trim();
+
+  if (!trimmed) {
+    return { ok: false, message: 'Enter the invite code you were given.' };
+  }
+
+  if (!getAccessToken()) {
+    return { ok: false, message: 'Sign in to accept this invite.' };
+  }
+
+  setState({ syncState: 'syncing', error: null });
+
+  try {
+    const data = await acceptWorkspaceInvite(trimmed);
+    await hydrateWorkspaces({ force: true });
+    if (data?.workspaceId) selectWorkspace(data.workspaceId);
+    setState({ syncState: 'synced', error: null });
+    return { ok: true };
+  } catch (error) {
+    const message = error?.message || 'Unable to accept that invite.';
+    setState({ syncState: 'synced', error: message });
+    return { ok: false, message };
+  }
+}
+
+/** Re-pull workspaces after a failed load or create. */
+export function retryWorkspaceSync() {
+  return hydrateWorkspaces({ force: true });
+}
+
+/** Make another hydrated workspace the active one. */
+export function selectWorkspace(id) {
+  const workspace = state.workspaces.find((item) => item.id === id);
+  if (!workspace) return getWorkspaceSnapshot();
 
   setState({
-    ...choices,
-    name,
-    invites: choices.invites ? [...choices.invites] : state.invites,
-    configured: choices.configured ?? true,
+    id: workspace.id,
+    name: workspace.name,
+    mode: workspace.mode,
+    accent: workspace.accent,
+    cadence: workspace.cadence,
+    beacon: workspace.beacon,
+    invites: workspace.invites,
+    configured: workspace.configured,
   });
 
   return getWorkspaceSnapshot();
 }
 
+/**
+ * Persist a workspace change (name, mode, accent, cadence, beacon, invites).
+ * Local demo workspaces only update on device; real ones are patched and the
+ * response becomes the new source of truth.
+ */
+export async function saveWorkspaceSettings(patch = {}) {
+  const current = getWorkspaceSnapshot();
+  const remote = Boolean(current.id && getAccessToken());
+
+  setState({
+    ...patch,
+    syncState: remote ? 'syncing' : 'idle',
+  });
+
+  if (!remote) return getWorkspaceSnapshot();
+
+  try {
+    const data = await updateWorkspace(current.id, remotePatch(patch));
+    const saved = data?.workspace
+      ? workspaceFromRemote(data.workspace)
+      : getWorkspaceSnapshot();
+
+    setState({
+      ...saved,
+      workspaces: state.workspaces.map((item) =>
+        item.id === saved.id ? saved : item,
+      ),
+      syncState: 'synced',
+    });
+  } catch {
+    setState({ syncState: 'offline' });
+  }
+
+  return getWorkspaceSnapshot();
+}
+
+/**
+ * Commit the setup screen choices.
+ * An empty name falls back to a friendly default so the app never shows a
+ * blank workspace chip.
+ */
+export function completeWorkspaceSetup(choices = {}) {
+  const name = (choices.name ?? state.name ?? '').trim() || 'My Workspace';
+  const patch = {
+    ...choices,
+    name,
+    invites: choices.invites ? [...choices.invites] : state.invites,
+    configured: choices.configured ?? true,
+  };
+
+  // A brand-new account has no workspace yet, so setup creates the first one.
+  if (!state.id) return createWorkspace(patch);
+
+  return saveWorkspaceSettings(patch);
+}
+
 /** Test/demo helper: restore the seeded workspace. */
 export function resetWorkspace() {
-  state = { ...DEFAULT_WORKSPACE };
+  state = { ...DEFAULT_STATE };
   emit();
 }

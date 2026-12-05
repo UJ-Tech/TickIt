@@ -16,7 +16,7 @@ import {
   CalendarIcon,
   CheckGlyph,
   ChevronGlyph,
-  DateStrip,
+  DateCarousel,
   FlameGlyph,
   MoonGlyph,
   ScreenFade,
@@ -26,7 +26,7 @@ import {
   VideoGlyph,
   WarmBottomBar,
   WarmHeader,
-} from '../components/warm';
+} from '../../components/warm';
 import {
   formatDeepMinutes,
   isDoneStatus,
@@ -35,16 +35,16 @@ import {
   TODAY_ORDINAL,
   tasksForOrdinal,
   WEEKDAY_LONG,
-} from '../data/tasks';
+} from '../../data/tasks';
 import {
   approveTask,
   hydrateTasks,
   retrySync,
   toggleDone,
   useTasks,
-} from '../store/tasks';
-import { useWorkspace } from '../store/workspace';
-import { colors, radii, shadows, spacing, type } from '../theme/tokens';
+} from '../../store/tasks';
+import { useWorkspace } from '../../store/workspace';
+import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
@@ -54,7 +54,6 @@ export default function TodayScreen() {
   const { name: workspaceName } = useWorkspace();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
-  const [focusRunning, setFocusRunning] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
@@ -156,8 +155,8 @@ export default function TodayScreen() {
           </View>
 
           <View style={styles.carousel}>
-            <DateStrip
-              activeOrdinal={activeOrdinal}
+            <DateCarousel
+              activeKey={activeInfo.key}
               onSelect={(info) => setActiveOrdinal(info.ordinal)}
             />
           </View>
@@ -253,11 +252,7 @@ export default function TodayScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <WarmBottomBar
-          active="Today"
-          running={focusRunning}
-          onToggle={() => setFocusRunning((prev) => !prev)}
-        />
+        <WarmBottomBar active="Today" />
       </View>
 
       <SearchSheet

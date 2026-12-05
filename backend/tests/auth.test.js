@@ -77,6 +77,12 @@ function createMockSupabase(overrides = {}) {
         data: { user: defaultUser, session: defaultSession },
         error: null,
       }),
+      refreshSession: async ({ refresh_token }) => {
+        if (refresh_token === 'valid-refresh-token') {
+          return { data: { user: defaultUser, session: defaultSession }, error: null };
+        }
+        return { data: { user: null, session: null }, error: { message: 'Invalid refresh token', status: 401 } };
+      },
       getUser: async (token) => {
         if (token === 'valid-access-token') {
           return { data: { user: defaultUser }, error: null };
@@ -306,6 +312,38 @@ describe('Authentication endpoints (mocked Supabase)', () => {
       });
       assert.equal(ok.status, 200);
       assert.equal(ok.body.message, 'Password updated successfully.');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('POST /api/auth/refresh exchanges valid refreshToken and rejects invalid ones', async () => {
+    const mocks = createMockSupabase();
+    const app = createApp(TEST_CONFIG, mocks);
+    const server = app.listen(0);
+    try {
+      const missing = await request(server, {
+        method: 'POST',
+        path: '/api/auth/refresh',
+        body: {},
+      });
+      assert.equal(missing.status, 422);
+
+      const invalid = await request(server, {
+        method: 'POST',
+        path: '/api/auth/refresh',
+        body: { refreshToken: 'bad-token' },
+      });
+      assert.equal(invalid.status, 401);
+      assert.equal(invalid.body.error.code, 'invalid_token');
+
+      const ok = await request(server, {
+        method: 'POST',
+        path: '/api/auth/refresh',
+        body: { refreshToken: 'valid-refresh-token' },
+      });
+      assert.equal(ok.status, 200);
+      assert.equal(ok.body.session.accessToken, 'valid-access-token');
     } finally {
       server.close();
     }

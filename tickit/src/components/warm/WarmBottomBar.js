@@ -1,5 +1,9 @@
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { navigateTab } from '../../navigation/tabs';
+import { formatFocusClock, toggleFocus, useFocus } from '../../store/focus';
+import { useTasks } from '../../store/tasks';
 
 import { colors, radii, shadows, spacing } from '../../theme/tokens';
 import {
@@ -20,21 +24,35 @@ const DOCK_ITEMS = [
   { key: 'Me', href: '/me', Icon: MeIcon },
 ];
 
-export function FocusBar({
-  running = true,
-  time = '24:18',
-  label = 'Deep Focus',
-  title = 'Draft mobile shells',
-  onToggle,
-}) {
+export function FocusBar({ onToggle } = {}) {
   const router = useRouter();
+  const session = useFocus();
+  const { tasks } = useTasks();
+
+  // Always reflects the single shared session, so the bar shows the same
+  // clock and task on every screen instead of per-screen demo values.
+  const running = session.running;
+  const time = formatFocusClock(session.remaining);
+  const paused = !running && session.remaining > 0 && session.remaining < session.total;
+  const label = running ? 'Deep Focus' : paused ? 'Paused' : 'Ready';
+  const activeTask = tasks.find((task) => task.id === session.taskId);
+  const title = activeTask?.title || 'No focus session';
+
+  const openSession = () => {
+    if (session.taskId) {
+      router.push({ pathname: '/task-focus', params: { id: session.taskId } });
+      return;
+    }
+
+    router.push('/task-focus');
+  };
 
   return (
     <View style={styles.focusBar}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open current focus session"
-        onPress={() => router.push('/task-focus')}
+        onPress={openSession}
         style={({ pressed }) => [
           styles.focusLeft,
           pressed && styles.pressed,
@@ -59,7 +77,7 @@ export function FocusBar({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={running ? 'Pause focus timer' : 'Resume focus timer'}
-        onPress={onToggle}
+        onPress={onToggle ?? toggleFocus}
         style={({ pressed }) => [
           styles.timerBtn,
           pressed && styles.timerPressed,
@@ -72,6 +90,7 @@ export function FocusBar({
 }
 
 export function BottomDock({ active = 'Today' }) {
+  const pathname = usePathname();
   const router = useRouter();
 
   return (
@@ -81,7 +100,7 @@ export function BottomDock({ active = 'Today' }) {
           key={item.key}
           item={item}
           active={active}
-          onPress={() => router.push(item.href)}
+          onPress={() => navigateTab(router, pathname, item.href)}
         />
       ))}
 
@@ -99,7 +118,7 @@ export function BottomDock({ active = 'Today' }) {
           key={item.key}
           item={item}
           active={active}
-          onPress={() => router.push(item.href)}
+          onPress={() => navigateTab(router, pathname, item.href)}
         />
       ))}
     </View>

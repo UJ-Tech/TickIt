@@ -17,23 +17,24 @@ import {
   VideoGlyph,
   WarmBottomBar,
   WarmHeader,
-} from '../components/warm';
+} from '../../components/warm';
 import {
   formatDeepMinutes,
   isDoneStatus,
   isOnTrackStatus,
-  MONTH_META,
   monthCellsFor,
+  monthMetaForOrdinal,
+  MONTH_SEQUENCE,
   ordinalToDateInfo,
   TODAY_ORDINAL,
   tasksForOrdinal,
   WEEKDAY_LONG,
   WEEKDAY_MIN,
   weekDaysFor,
-} from '../data/tasks';
-import { approveTask, hydrateTasks, retrySync, useTasks } from '../store/tasks';
-import { useWorkspace } from '../store/workspace';
-import { colors, radii, shadows, spacing, type } from '../theme/tokens';
+} from '../../data/tasks';
+import { approveTask, hydrateTasks, retrySync, useTasks } from '../../store/tasks';
+import { useWorkspace } from '../../store/workspace';
+import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 const VIEWS = ['Day', 'Week', 'Month'];
 const MAX_ORDINAL = 60;
@@ -46,7 +47,6 @@ export default function TimelineScreen() {
   const { name: workspaceName } = useWorkspace();
   const [view, setView] = useState('Day');
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
-  const [focusRunning, setFocusRunning] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
@@ -199,11 +199,7 @@ export default function TimelineScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <WarmBottomBar
-          active="Timeline"
-          running={focusRunning}
-          onToggle={() => setFocusRunning((prev) => !prev)}
-        />
+        <WarmBottomBar active="Timeline" />
       </View>
 
       <SearchSheet
@@ -669,8 +665,9 @@ function WeekView({ activeOrdinal, tasks, onSelectDay, onOpenTask, onAdd }) {
 
 function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask, onAdd }) {
   const selectedInfo = ordinalToDateInfo(activeOrdinal);
-  const meta = MONTH_META[selectedInfo.month] ?? MONTH_META[10];
-  const cells = monthCellsFor(selectedInfo.month);
+  const meta = monthMetaForOrdinal(activeOrdinal);
+  const cells = monthCellsFor(meta);
+  const monthIndex = MONTH_SEQUENCE.indexOf(meta);
   const monthStart = meta.firstOrdinal;
   const monthEnd = meta.firstOrdinal + meta.days - 1;
   const monthTasks = tasks.filter(
@@ -688,14 +685,14 @@ function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask, onAdd }) {
   );
 
   const shiftMonth = (delta) => {
-    const next = MONTH_META[selectedInfo.month + delta];
+    const next = MONTH_SEQUENCE[monthIndex + delta];
     if (!next) return;
     const day = Math.min(selectedInfo.day, next.days);
     onSelectDay(ordinalToDateInfo(next.firstOrdinal + day - 1));
   };
 
-  const canPrev = Boolean(MONTH_META[selectedInfo.month - 1]);
-  const canNext = Boolean(MONTH_META[selectedInfo.month + 1]);
+  const canPrev = monthIndex > 0;
+  const canNext = monthIndex < MONTH_SEQUENCE.length - 1;
 
   return (
     <View style={styles.monthWrap}>
