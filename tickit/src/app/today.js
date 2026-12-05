@@ -16,7 +16,7 @@ import {
   CalendarIcon,
   CheckGlyph,
   ChevronGlyph,
-  DateCarousel,
+  DateStrip,
   FlameGlyph,
   MoonGlyph,
   ScreenFade,
@@ -156,8 +156,8 @@ export default function TodayScreen() {
           </View>
 
           <View style={styles.carousel}>
-            <DateCarousel
-              activeKey={activeInfo.key}
+            <DateStrip
+              activeOrdinal={activeOrdinal}
               onSelect={(info) => setActiveOrdinal(info.ordinal)}
             />
           </View>
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
   /* Hero */
   hero: {
     alignItems: 'center',
-    marginBottom: spacing.xxl,
+    marginBottom: spacing.xl,
   },
   monthPill: {
     flexDirection: 'row',
@@ -690,14 +690,14 @@ const styles = StyleSheet.create({
   },
   carousel: {
     width: '100%',
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
   },
 
   /* Stats */
   statsRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: spacing.xxl,
+    marginBottom: spacing.xl,
   },
   statCard: {
     flex: 1,

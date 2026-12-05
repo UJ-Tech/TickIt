@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 
-import { colors, radii, spacing } from '../../theme/tokens';
+import { colors, radii } from '../../theme/tokens';
 
 const ACTION_WIDTH = 96;
 const THRESHOLD = 78;
@@ -48,6 +48,9 @@ export default function SwipeableRow({
   const lastDx = useRef(0);
   const releaseTimer = useRef(null);
   const wrapRef = useRef(null);
+  // The action controls are mounted only while a drag is in progress, so they
+  // can never show through or reserve space when the card is at rest.
+  const [active, setActive] = useState(false);
   const [clipping, setClipping] = useState(false);
   const latest = useRef({ enabled, onApprove, onEdit });
 
@@ -100,7 +103,10 @@ export default function SwipeableRow({
       useNativeDriver: NATIVE_DRIVER,
       friction: 7,
       tension: 70,
-    }).start(() => setClipping(false));
+    }).start(() => {
+      setClipping(false);
+      setActive(false);
+    });
   }, [translateX]);
 
   const responder = useMemo(() => {
@@ -120,6 +126,7 @@ export default function SwipeableRow({
       onPanResponderGrant: () => {
         dragged.current = true;
         lastDx.current = 0;
+        setActive(true);
         // Clip only while the card is in motion so its resting shadow shows.
         setClipping(true);
       },
@@ -206,27 +213,30 @@ export default function SwipeableRow({
         style,
       ]}
     >
-      <View
-        style={[styles.actions, { borderRadius: radius }]}
-        pointerEvents="none"
-      >
-        <Animated.View
-          style={[styles.action, styles.editAction, { opacity: editOpacity }]}
-        >
-          <Text style={styles.editGlyph}>{'✎'}</Text>
-          <Text style={styles.editLabel}>{editLabel}</Text>
-        </Animated.View>
-        <Animated.View
-          style={[
-            styles.action,
-            styles.approveAction,
-            { opacity: approveOpacity },
-          ]}
-        >
-          <Text style={styles.approveGlyph}>{'✓'}</Text>
-          <Text style={styles.approveLabel}>{approveLabel}</Text>
-        </Animated.View>
-      </View>
+      {active ? (
+        <View style={styles.actions} pointerEvents="none">
+          <Animated.View
+            style={[
+              styles.actionPill,
+              styles.editAction,
+              { opacity: editOpacity },
+            ]}
+          >
+            <Text style={styles.editGlyph}>{'✎'}</Text>
+            <Text style={styles.editLabel}>{editLabel}</Text>
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.actionPill,
+              styles.approveAction,
+              { opacity: approveOpacity },
+            ]}
+          >
+            <Text style={styles.approveGlyph}>{'✓'}</Text>
+            <Text style={styles.approveLabel}>{approveLabel}</Text>
+          </Animated.View>
+        </View>
+      ) : null}
 
       <Animated.View
         style={{ transform: [{ translateX }] }}
@@ -242,15 +252,17 @@ const styles = StyleSheet.create({
   actions: {
     ...StyleSheet.absoluteFillObject,
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    overflow: 'hidden',
+    paddingHorizontal: 6,
   },
-  action: {
-    width: ACTION_WIDTH + 12,
-    height: '100%',
+  actionPill: {
+    width: ACTION_WIDTH - 20,
+    height: 54,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
+    gap: 1,
+    borderRadius: radii.pill,
   },
   editAction: {
     backgroundColor: '#fde8c8',

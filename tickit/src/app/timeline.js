@@ -9,7 +9,7 @@ import {
   CalendarIcon,
   CheckGlyph,
   ChevronGlyph,
-  DateCarousel,
+  DateStrip,
   ScreenFade,
   SearchSheet,
   SwipeableRow,
@@ -56,7 +56,6 @@ export default function TimelineScreen() {
   const activeInfo = ordinalToDateInfo(activeOrdinal);
   const dayTasks = tasksForOrdinal(tasks, activeOrdinal);
   const scheduled = dayTasks.filter((task) => task.kind !== 'wrap');
-  const wrapTask = dayTasks.find((task) => task.kind === 'wrap');
   const isToday = activeOrdinal === TODAY_ORDINAL;
 
   const openTask = (task) =>
@@ -143,8 +142,12 @@ export default function TimelineScreen() {
           })}
         </View>
 
-        <View style={styles.carousel}>
-          <DateCarousel activeKey={activeInfo.key} onSelect={selectDay} />
+        <View style={styles.dateStrip}>
+          <DateStrip
+            activeOrdinal={activeOrdinal}
+            onSelect={selectDay}
+            total={MAX_ORDINAL + 1}
+          />
         </View>
 
         <View style={styles.statusRow}>
@@ -160,10 +163,8 @@ export default function TimelineScreen() {
 
         {view === 'Day' ? (
           <DayView
-            activeOrdinal={activeOrdinal}
             activeInfo={activeInfo}
-            scheduled={scheduled}
-            wrapTask={wrapTask}
+            items={dayTasks}
             isToday={isToday}
             onOpenTask={openTask}
             onAdd={() => router.push('/quick-add')}
@@ -216,129 +217,43 @@ export default function TimelineScreen() {
 
 /* ------------------------------------------------------------------ Day */
 
-function DayView({
-  activeOrdinal,
-  activeInfo,
-  scheduled,
-  wrapTask,
-  isToday,
-  onOpenTask,
-  onAdd,
-}) {
-  const focusMinutes = scheduled.reduce(
-    (sum, task) => sum + (task.deepMinutes || 0),
-    0,
-  );
-  const doneCount = scheduled.filter((task) =>
-    isOnTrackStatus(task.status),
-  ).length;
-  const percent = scheduled.length
-    ? Math.round((doneCount / scheduled.length) * 100)
-    : 0;
-
+function DayView({ activeInfo, items, isToday, onOpenTask, onAdd }) {
   return (
     <View style={styles.dayWrap}>
-      <View style={styles.dayHero}>
-        <View style={styles.dayHeroTop}>
-          <View style={styles.dayHeroCopy}>
-            <Text style={styles.dayHeroKicker}>
-              {isToday ? 'TODAY' : 'DAY PLAN'}
-            </Text>
-            <Text style={styles.dayHeroTitle}>
-              {WEEKDAY_LONG[activeInfo.weekdayIndex]}
-            </Text>
-            <Text style={styles.dayHeroDate}>
-              {activeInfo.monthShort} {activeInfo.day}, 2024
-            </Text>
-          </View>
+      {items.length ? (
+        <View style={styles.dayList}>
+          {items.map((task) => {
+            const isNow =
+              isToday && task.kind === 'focus' && !isDoneStatus(task.status);
 
-          <View style={styles.dayHeroCount}>
-            <Text style={styles.dayHeroCountValue}>{scheduled.length}</Text>
-            <Text style={styles.dayHeroCountLabel}>blocks</Text>
-          </View>
-        </View>
-
-        <View style={styles.dayHeroStats}>
-          <View style={styles.dayHeroStat}>
-            <Text style={styles.dayHeroStatValue}>
-              {formatDeepMinutes(focusMinutes)}
-            </Text>
-            <Text style={styles.dayHeroStatLabel}>Focus</Text>
-          </View>
-          <View style={styles.dayHeroDivider} />
-          <View style={styles.dayHeroStat}>
-            <Text style={styles.dayHeroStatValue}>{doneCount}</Text>
-            <Text style={styles.dayHeroStatLabel}>Done</Text>
-          </View>
-          <View style={styles.dayHeroDivider} />
-          <View style={styles.dayHeroStat}>
-            <Text style={styles.dayHeroStatValue}>{percent}%</Text>
-            <Text style={styles.dayHeroStatLabel}>On track</Text>
-          </View>
-        </View>
-
-        <View style={styles.dayProgress}>
-          <View style={[styles.dayProgressFill, { width: `${percent}%` }]} />
-        </View>
-      </View>
-
-      {scheduled.length ? (
-        <>
-          <View style={styles.swipeHint}>
-            <Text style={styles.swipeHintText}>
-              Swipe a card left to approve · right to edit
-            </Text>
-          </View>
-
-          <View style={styles.dayRail}>
-            {scheduled.map((task, index) => {
-              const isNow =
-                isToday && task.kind === 'focus' && !isDoneStatus(task.status);
-
-              return (
-                <View key={task.id} style={styles.railRow}>
-                  <View style={styles.railTime}>
-                    <Text style={styles.railStart}>
-                      {task.startLabel.replace(' ', '\n')}
-                    </Text>
-                    <Text style={styles.railEnd}>{task.endLabel}</Text>
-                    {isNow ? (
-                      <View style={styles.nowPill}>
-                        <Text style={styles.nowPillText}>Now</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.railTrack}>
-                    <View
-                      style={[
-                        styles.railDot,
-                        { backgroundColor: taskColor(task) },
-                      ]}
-                    />
-                    {index < scheduled.length - 1 ? (
-                      <View style={styles.railLine} />
-                    ) : null}
-                  </View>
-
-                  <View style={styles.railCard}>
-                    <SwipeableRow
-                      radius={radii.lg}
-                      onApprove={() => approveTask(task.id)}
-                      onEdit={() => onOpenTask(task)}
-                    >
-                      <DayBlock
-                        task={task}
-                        isNow={isNow}
-                        onOpen={() => onOpenTask(task)}
-                      />
-                    </SwipeableRow>
-                  </View>
+            return (
+              <View key={task.id} style={styles.dayRow}>
+                <View style={styles.dayTime}>
+                  <Text style={styles.dayTimeText}>{task.startLabel}</Text>
+                  {isNow ? (
+                    <View style={styles.nowPill}>
+                      <Text style={styles.nowPillText}>Now</Text>
+                    </View>
+                  ) : null}
                 </View>
-              );
-            })}
-          </View>
-        </>
+
+                <View style={styles.dayCard}>
+                  <SwipeableRow
+                    radius={radii.lg}
+                    onApprove={() => approveTask(task.id)}
+                    onEdit={() => onOpenTask(task)}
+                  >
+                    <DayBlock
+                      task={task}
+                      isNow={isNow}
+                      onOpen={() => onOpenTask(task)}
+                    />
+                  </SwipeableRow>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       ) : (
         <EmptyPlan
           title={`Nothing scheduled for ${WEEKDAY_LONG[activeInfo.weekdayIndex]} ${activeInfo.day}`}
@@ -346,18 +261,6 @@ function DayView({
           onAdd={onAdd}
         />
       )}
-
-      {wrapTask ? (
-        <View style={styles.wrapAxis}>
-          <View style={styles.axisLine} />
-          <Text style={styles.axisLabel}>
-            {wrapTask.startLabel} · {wrapTask.title}
-          </Text>
-          <View style={styles.axisLine} />
-        </View>
-      ) : null}
-
-      {wrapTask ? <Text style={styles.footNote}>Wrap-up ends the day</Text> : null}
     </View>
   );
 }
@@ -1166,7 +1069,7 @@ const styles = StyleSheet.create({
   segmentTextActive: {
     color: colors.inverseOnSurface,
   },
-  carousel: {
+  dateStrip: {
     marginBottom: spacing.md,
   },
 
@@ -1202,140 +1105,27 @@ const styles = StyleSheet.create({
 
   /* Day */
   dayWrap: {
-    gap: spacing.lg,
-  },
-  dayHero: {
-    backgroundColor: colors.inverseSurface,
-    borderRadius: radii.xl,
-    padding: spacing.lg,
-    ...shadows.floating,
-  },
-  dayHeroTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     gap: spacing.md,
   },
-  dayHeroCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  dayHeroKicker: {
-    ...type.labelSm,
-    color: colors.primaryContainer,
-    letterSpacing: 1,
-  },
-  dayHeroTitle: {
-    ...type.headlineMd,
-    color: colors.inverseOnSurface,
-    marginTop: 3,
-  },
-  dayHeroDate: {
-    ...type.bodySm,
-    color: colors.white70,
-    marginTop: 1,
-  },
-  dayHeroCount: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 58,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  dayHeroCountValue: {
-    fontSize: 22,
-    lineHeight: 24,
-    fontFamily: 'PlusJakartaSans_800ExtraBold',
-    color: colors.primaryContainer,
-  },
-  dayHeroCountLabel: {
-    ...type.labelSm,
-    color: colors.white70,
-    marginTop: 2,
-  },
-  dayHeroStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-  },
-  dayHeroStat: {
-    flex: 1,
-  },
-  dayHeroStatValue: {
-    fontSize: 15,
-    fontFamily: 'PlusJakartaSans_800ExtraBold',
-    color: colors.inverseOnSurface,
-  },
-  dayHeroStatLabel: {
-    ...type.labelSm,
-    color: colors.white70,
-    marginTop: 2,
-  },
-  dayHeroDivider: {
-    width: 1,
-    height: 28,
-    marginHorizontal: spacing.md,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  dayProgress: {
-    height: 5,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    marginTop: spacing.md,
-    overflow: 'hidden',
-  },
-  dayProgressFill: {
-    height: '100%',
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  swipeHint: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainer,
-  },
-  swipeHintText: {
-    ...type.labelSm,
-    fontSize: 9,
-    letterSpacing: 0.2,
-    color: colors.secondary,
-  },
-
-  /* Day rail */
-  dayRail: {
-    gap: 0,
-  },
-  railRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
+  dayList: {
     gap: 10,
   },
-  railTime: {
-    width: 52,
-    paddingTop: 13,
+  dayRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  dayTime: {
+    width: 56,
+    paddingTop: 14,
     alignItems: 'flex-end',
   },
-  railStart: {
-    fontSize: 10,
-    lineHeight: 12,
-    fontFamily: 'PlusJakartaSans_800ExtraBold',
-    color: colors.onSurface,
-    textAlign: 'right',
-  },
-  railEnd: {
-    ...type.labelSm,
-    fontSize: 8.5,
+  dayTimeText: {
+    fontSize: 9.5,
+    lineHeight: 13,
+    fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.secondary,
-    marginTop: 3,
+    textAlign: 'right',
   },
   nowPill: {
     marginTop: 4,
@@ -1349,27 +1139,9 @@ const styles = StyleSheet.create({
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     color: colors.onPrimaryFixed,
   },
-  railTrack: {
-    width: 14,
-    alignItems: 'center',
-    paddingTop: 16,
-  },
-  railDot: {
-    width: 9,
-    height: 9,
-    borderRadius: radii.pill,
-  },
-  railLine: {
-    width: 2,
-    flex: 1,
-    marginTop: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  railCard: {
+  dayCard: {
     flex: 1,
     minWidth: 0,
-    paddingBottom: 12,
   },
 
   /* Blocks */
@@ -1515,6 +1287,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
     ...shadows.chip,
   },
   breakIcon: {
@@ -1645,29 +1419,6 @@ const styles = StyleSheet.create({
   emptyBtnText: {
     ...type.labelMd,
     color: colors.onPrimaryFixed,
-  },
-
-  /* Wrap axis */
-  wrapAxis: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  axisLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  axisLabel: {
-    ...type.labelSm,
-    color: colors.secondary,
-  },
-  footNote: {
-    ...type.labelSm,
-    color: colors.secondary,
-    textAlign: 'center',
-    marginTop: -spacing.sm,
   },
 
   /* Week */
