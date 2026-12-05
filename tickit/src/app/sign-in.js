@@ -184,7 +184,7 @@ export default function SignInScreen() {
           <View style={styles.footer}>
             <View style={styles.signupRow}>
               <Text style={styles.signupPrompt}>Don&apos;t have a Tickit workspace? </Text>
-              <Pressable onPress={() => router.push('/workspace-setup')} hitSlop={8}>
+              <Pressable onPress={() => router.push('/sign-up')} hitSlop={8}>
                 <Text style={styles.signupLink}>Create an account</Text>
               </Pressable>
             </View>
