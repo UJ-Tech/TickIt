@@ -5,6 +5,7 @@ export const colors = {
   // Main brand colours
   primary: '#F59E0B',      // amber – main buttons, active items, the "+" button
   primaryLight: '#FBBF24', // lighter gold – active chips, highlights
+  primaryDark: '#855300',  // darker amber – readable text links on light backgrounds
   dark: '#18181B',         // obsidian – bottom dock, headings, dark cards
   success: '#10B981',      // emerald green – completed / done states
   successLight: '#D1FAE5', // mint – soft green backgrounds
