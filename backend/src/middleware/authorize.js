@@ -6,6 +6,15 @@ function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value);
 }
 
+function requireUuidParam(paramName, errorCode = 'invalid_id', message = 'Invalid ID format.') {
+  return function validateUuidParam(req, res, next) {
+    if (!isValidUuid(req.params[paramName])) {
+      return next(new AppError(400, errorCode, message));
+    }
+    return next();
+  };
+}
+
 /**
  * Verifies that the authenticated user (req.user.id) has an active membership
  * in req.params.workspaceId using the user-scoped Supabase client.
@@ -42,8 +51,19 @@ function requireWorkspaceMember() {
   };
 }
 
+function requireWorkspaceRole(allowedRoles) {
+  return function authorizeWorkspaceRole(req, res, next) {
+    if (!req.membership || !allowedRoles.includes(req.membership.role)) {
+      return next(new AppError(403, 'forbidden', 'You do not have permission to perform this action.'));
+    }
+    return next();
+  };
+}
+
 module.exports = {
   isValidUuid,
+  requireUuidParam,
   requireWorkspaceMember,
+  requireWorkspaceRole,
 };
 
