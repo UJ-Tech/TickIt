@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 
 import { CAROUSEL_DAYS, WEEKDAY_SHORT } from '../../data/tasks';
+import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 const ITEM_WIDTH = 82;
@@ -28,6 +29,7 @@ export default function DateCarousel({
 }) {
   const scrollRef = useRef(null);
   const lastIndex = useRef(-1);
+  const accent = useAccent();
   const [width, setWidth] = useState(0);
 
   const activeIndex = Math.max(
@@ -112,21 +114,37 @@ export default function DateCarousel({
               ]}
             >
               <View
-                style={[styles.card, isActive ? styles.cardActive : styles.cardIdle]}
+                style={[
+                  styles.card,
+                  isActive
+                    ? [
+                        styles.cardActive,
+                        {
+                          backgroundColor: accent.container,
+                          borderColor: accent.container,
+                        },
+                      ]
+                    : styles.cardIdle,
+                ]}
               >
                 <Text
                   style={[
                     styles.weekday,
-                    isActive && styles.weekdayActive,
+                    isActive && { color: accent.on },
                   ]}
                 >
                   {WEEKDAY_SHORT[item.weekdayIndex]}
                 </Text>
-                <Text style={[styles.date, isActive && styles.dateActive]}>
+                <Text
+                  style={[
+                    styles.date,
+                    isActive && [styles.dateActive, { color: accent.on }],
+                  ]}
+                >
                   {item.day}
                 </Text>
                 <View
-                  style={[styles.dot, isActive && styles.dotActive]}
+                  style={[styles.dot, isActive && { backgroundColor: accent.on }]}
                 />
               </View>
             </Pressable>

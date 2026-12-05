@@ -64,6 +64,13 @@ export default function TodayScreen() {
     includeBreaks: false,
   });
 
+  // Real carry-over list: anything still open on an earlier day. This replaced
+  // a hardcoded "2 items gently moved to tomorrow" card.
+  const carriedOver = tasks
+    .filter((task) => task.ordinal < TODAY_ORDINAL && !isDoneStatus(task.status))
+    .sort((a, b) => a.ordinal - b.ordinal)
+    .slice(0, 5);
+
   const completed = dayTasks.filter((task) =>
     isOnTrackStatus(task.status),
   ).length;
@@ -235,10 +242,13 @@ export default function TodayScreen() {
           )}
         </View>
 
-        <WontFitCard
-          open={wontFitOpen}
-          onToggle={() => setWontFitOpen((prev) => !prev)}
-        />
+        {carriedOver.length > 0 ? (
+          <WontFitCard
+            open={wontFitOpen}
+            onToggle={() => setWontFitOpen((prev) => !prev)}
+            items={carriedOver}
+          />
+        ) : null}
       </ScrollView>
 
       <View
@@ -519,12 +529,14 @@ function EmptyDay({ dayLabel, onAdd }) {
   );
 }
 
-function WontFitCard({ open, onToggle }) {
+function WontFitCard({ open, onToggle, items = [] }) {
+  if (items.length === 0) return null;
+
   return (
     <View style={styles.wontFit}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Won’t Fit Today"
+        accessibilityLabel="Carried over tasks"
         accessibilityState={{ expanded: open }}
         onPress={onToggle}
         style={({ pressed }) => [
@@ -537,17 +549,14 @@ function WontFitCard({ open, onToggle }) {
             <MoonGlyph size={15} />
           </View>
           <View style={styles.flex}>
-            <Text style={styles.wontFitTitle}>Won’t Fit Today</Text>
+            <Text style={styles.wontFitTitle}>Carried over</Text>
             <Text style={styles.wontFitSub}>
-              2 items gently moved to tomorrow
+              {items.length} still open from earlier days
             </Text>
           </View>
         </View>
 
         <View style={styles.wontFitActions}>
-          <View style={styles.protectedPill}>
-            <Text style={styles.protectedText}>Protected</Text>
-          </View>
           <View style={open && styles.chevronOpen}>
             <ChevronGlyph direction="down" color={colors.secondary} size={11} />
           </View>
@@ -556,18 +565,22 @@ function WontFitCard({ open, onToggle }) {
 
       {open ? (
         <View style={styles.wontFitBody}>
-          {[
-            'Archive Q3 retrospective notes',
-            'Update Figma community token repo',
-          ].map((item) => (
-            <View key={item} style={styles.wontFitRow}>
-              <View style={styles.wontFitRowLeft}>
-                <View style={styles.wontFitDot} />
-                <Text style={styles.wontFitRowText}>{item}</Text>
+          {items.map((item) => {
+            const info = ordinalToDateInfo(item.ordinal);
+            return (
+              <View key={item.id} style={styles.wontFitRow}>
+                <View style={styles.wontFitRowLeft}>
+                  <View style={styles.wontFitDot} />
+                  <Text style={styles.wontFitRowText} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                </View>
+                <Text style={styles.wontFitWhen}>
+                  {info.day} {info.monthShort}
+                </Text>
               </View>
-              <Text style={styles.wontFitWhen}>Tomorrow</Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       ) : null}
     </View>

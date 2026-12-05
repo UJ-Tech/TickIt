@@ -262,11 +262,11 @@ export default function SignUpScreen() {
             </View>
 
             <View style={styles.legalRow}>
-              <Pressable onPress={() => console.log('Privacy Policy — placeholder')} hitSlop={8}>
+              <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
                 <Text style={styles.legalLink}>Privacy Policy</Text>
               </Pressable>
               <Text style={styles.legalDot}>•</Text>
-              <Pressable onPress={() => console.log('Terms of Service — placeholder')} hitSlop={8}>
+              <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
                 <Text style={styles.legalLink}>Terms of Service</Text>
               </Pressable>
             </View>

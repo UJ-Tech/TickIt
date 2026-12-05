@@ -5,6 +5,7 @@ import { navigateTab } from '../../navigation/tabs';
 import { formatFocusClock, toggleFocus, useFocus } from '../../store/focus';
 import { useTasks } from '../../store/tasks';
 
+import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing } from '../../theme/tokens';
 import {
   BoardsIcon,
@@ -16,18 +17,27 @@ import {
   TrayIcon,
 } from './WarmIcons';
 
+// Six destinations around the capture button. With the button as the seventh
+// slot it sits exactly in the middle of the bar; before this the plus was the
+// third of six and visibly off-centre.
 const DOCK_ITEMS = [
   { key: 'Today', href: '/today', Icon: CalendarIcon },
   { key: 'Timeline', href: '/timeline', Icon: TimelineIcon },
   { key: 'Tray', href: '/tray', Icon: TrayIcon },
+  { key: 'Focus', href: '/task-focus', Icon: FocusDockIcon },
   { key: 'Boards', href: '/boards', Icon: BoardsIcon },
   { key: 'Me', href: '/me', Icon: MeIcon },
 ];
+
+function FocusDockIcon({ color, size = 18 }) {
+  return <TimerRing size={size} progressColor={color} />;
+}
 
 export function FocusBar({ onToggle } = {}) {
   const router = useRouter();
   const session = useFocus();
   const { tasks } = useTasks();
+  const accent = useAccent();
 
   // Always reflects the single shared session, so the bar shows the same
   // clock and task on every screen instead of per-screen demo values.
@@ -64,7 +74,10 @@ export function FocusBar({ onToggle } = {}) {
         <View style={styles.focusCopy}>
           <View style={styles.focusTopRow}>
             <Text style={styles.focusTime}>{time}</Text>
-            <Text style={styles.focusLabel} numberOfLines={1}>
+            <Text
+              style={[styles.focusLabel, { color: accent.container }]}
+              numberOfLines={1}
+            >
               {label}
             </Text>
           </View>
@@ -80,6 +93,7 @@ export function FocusBar({ onToggle } = {}) {
         onPress={onToggle ?? toggleFocus}
         style={({ pressed }) => [
           styles.timerBtn,
+          { backgroundColor: accent.container },
           pressed && styles.timerPressed,
         ]}
       >
@@ -92,14 +106,16 @@ export function FocusBar({ onToggle } = {}) {
 export function BottomDock({ active = 'Today' }) {
   const pathname = usePathname();
   const router = useRouter();
+  const accent = useAccent();
 
   return (
     <View style={styles.dock}>
-      {DOCK_ITEMS.slice(0, 2).map((item) => (
+      {DOCK_ITEMS.slice(0, 3).map((item) => (
         <DockItem
           key={item.key}
           item={item}
           active={active}
+          accent={accent}
           onPress={() => navigateTab(router, pathname, item.href)}
         />
       ))}
@@ -108,16 +124,21 @@ export function BottomDock({ active = 'Today' }) {
         accessibilityRole="button"
         accessibilityLabel="Quick add"
         onPress={() => router.push('/quick-add')}
-        style={({ pressed }) => [styles.addBtn, pressed && styles.addPressed]}
+        style={({ pressed }) => [
+          styles.addBtn,
+          { backgroundColor: accent.container },
+          pressed && styles.addPressed,
+        ]}
       >
-        <Text style={styles.addGlyph}>{'+'}</Text>
+        <Text style={[styles.addGlyph, { color: accent.on }]}>{'+'}</Text>
       </Pressable>
 
-      {DOCK_ITEMS.slice(2).map((item) => (
+      {DOCK_ITEMS.slice(3).map((item) => (
         <DockItem
           key={item.key}
           item={item}
           active={active}
+          accent={accent}
           onPress={() => navigateTab(router, pathname, item.href)}
         />
       ))}
@@ -125,9 +146,9 @@ export function BottomDock({ active = 'Today' }) {
   );
 }
 
-function DockItem({ item, active, onPress }) {
+function DockItem({ item, active, accent, onPress }) {
   const isActive = item.key === active;
-  const tint = isActive ? colors.primaryContainer : '#c8c5ca';
+  const tint = isActive ? accent.container : '#c8c5ca';
   const { Icon } = item;
 
   return (
@@ -140,12 +161,22 @@ function DockItem({ item, active, onPress }) {
     >
       <Icon color={tint} size={18} />
       <Text
-        style={[styles.dockLabel, isActive && styles.dockLabelActive]}
+        style={[
+          styles.dockLabel,
+          isActive && { color: accent.container },
+        ]}
         numberOfLines={1}
       >
         {item.key}
       </Text>
-      <View style={[styles.dockDot, !isActive && styles.dockDotHidden]} />
+      <View
+        style={[
+          styles.dockDot,
+          isActive
+            ? { backgroundColor: accent.container }
+            : styles.dockDotHidden,
+        ]}
+      />
     </Pressable>
   );
 }
@@ -242,10 +273,10 @@ const styles = StyleSheet.create({
   },
   dockItem: {
     flex: 1,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 5,
-    gap: 2,
+    gap: 3,
   },
   dockLabel: {
     fontSize: 9,
@@ -266,13 +297,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   addBtn: {
-    width: 42,
-    height: 42,
+    width: 54,
+    height: 54,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 2,
+    marginHorizontal: 4,
+    marginTop: -6,
     ...shadows.accent,
   },
   addPressed: {
@@ -280,8 +312,9 @@ const styles = StyleSheet.create({
   },
   addGlyph: {
     color: colors.onPrimaryFixed,
-    fontSize: 24,
+    fontSize: 30,
     fontWeight: '800',
+    lineHeight: 33,
     marginTop: -2,
   },
   pressed: {

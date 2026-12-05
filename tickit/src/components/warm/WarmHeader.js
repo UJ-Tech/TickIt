@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '../../store/session';
 import { useProfile } from '../../store/profile';
+import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { initialFor } from '../../utils/profile';
 import { BellIcon, SearchIcon } from './WarmIcons';
@@ -16,14 +17,17 @@ export default function WarmHeader({
   const router = useRouter();
   const session = useSession();
   const profile = useProfile();
+  const accent = useAccent();
   const initial = profileLabel || initialFor(session.user, profile);
 
   return (
     <View style={styles.wrap}>
       <View style={styles.left}>
-        <View style={styles.avatarRing}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
+        <View style={[styles.avatarRing, { borderColor: accent.ring }]}>
+          <View style={[styles.avatar, { backgroundColor: accent.soft }]}>
+            <Text style={[styles.avatarText, { color: accent.deep }]}>
+              {initial}
+            </Text>
           </View>
           <View style={styles.onlineDot} />
         </View>
@@ -37,7 +41,9 @@ export default function WarmHeader({
             pressed && styles.pressed,
           ]}
         >
-          <View style={styles.workspaceDot} />
+          <View
+            style={[styles.workspaceDot, { backgroundColor: accent.container }]}
+          />
           <Text style={styles.workspaceText} numberOfLines={1}>
             {workspace}
           </Text>
@@ -53,7 +59,11 @@ export default function WarmHeader({
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         >
           <BellIcon color={colors.secondary} size={17} />
-          {unread ? <View style={styles.badge} /> : null}
+          {unread ? (
+            <View
+              style={[styles.badge, { backgroundColor: accent.container }]}
+            />
+          ) : null}
         </Pressable>
 
         <Pressable

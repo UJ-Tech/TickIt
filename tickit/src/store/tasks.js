@@ -14,6 +14,11 @@ import {
   SEED_TASKS,
   TODAY_ORDINAL,
 } from '../data/tasks';
+import {
+  nextRecurrenceOrdinal,
+  normalizeRecurrence,
+  recurrenceLabel,
+} from '../data/recurrence';
 import { uuidv4 } from '../utils/ids';
 import { enqueueSyncOperation, registerSyncTaskHandlers, syncNow } from './sync';
 import { getWorkspaceSnapshot } from './workspace';
@@ -148,6 +153,8 @@ function mapRemoteTask(task, workspaceName) {
   const priority = task.priority || 'medium';
   const kind = task.kind || 'focus';
   const metadata = task.metadata && typeof task.metadata === 'object' ? task.metadata : {};
+  const recurrence = normalizeRecurrence(metadata.recurrence);
+  const repeatLabel = recurrenceLabel(recurrence);
 
   return {
     id: task.id,
@@ -162,11 +169,14 @@ function mapRemoteTask(task, workspaceName) {
     meetingUrl: metadata.meeting_url || '',
     location: metadata.location || '',
     deliverable: metadata.deliverable || '',
+    recurrence,
     variant: priority === 'urgent' ? 'primary' : 'light',
     status: STATUS_FROM_REMOTE[task.status] || 'scheduled',
     title: task.title || 'Untitled task',
     description: task.description || 'Synced from your Tickit workspace.',
-    meta: `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`,
+    meta: repeatLabel
+      ? `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority · ${repeatLabel}`
+      : `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`,
     priority,
     deepMinutes,
     assigneeId: task.assignee_id || 'me',
@@ -387,6 +397,8 @@ function applyStatus(id, status) {
   const current = state.tasks.find((task) => task.id === id);
   if (!current) return Promise.resolve();
 
+  const becomingDone = isDoneStatus(status) && !isDoneStatus(current.status);
+
   const tasks = state.tasks.map((task) =>
     task.id === id
       ? { ...task, previousStatus: task.status, status }
@@ -395,7 +407,38 @@ function applyStatus(id, status) {
 
   setState({ tasks });
   saveTaskCache(state.workspaceId, tasks);
+
+  if (becomingDone) scheduleNextOccurrence(current);
+
   return persistStatus(id, status);
+}
+
+/**
+ * Recurring tasks roll forward: finishing one creates the next occurrence so a
+ * daily task keeps its slot tomorrow instead of disappearing from the plan.
+ */
+function scheduleNextOccurrence(task) {
+  const nextOrdinal = nextRecurrenceOrdinal(task.ordinal, task.recurrence);
+  if (nextOrdinal == null) return;
+
+  const alreadyScheduled = state.tasks.some(
+    (item) =>
+      item.metadata?.recurring_from === task.id && item.ordinal === nextOrdinal,
+  );
+  if (alreadyScheduled) return;
+
+  addTask({
+    title: task.title,
+    description: task.description,
+    ordinal: nextOrdinal,
+    start: task.start ?? 540,
+    deepMinutes: task.deepMinutes ?? 30,
+    priority: task.priority,
+    kind: task.kind,
+    recurrence: task.recurrence,
+    metadata: { ...(task.metadata || {}), recurring_from: task.id },
+    workspace: task.workspace,
+  }).catch(() => {});
 }
 
 /** Mark done, or reopen if the task is already complete. */
@@ -484,6 +527,7 @@ export async function addTask({
   deepMinutes = 30,
   priority = 'normal',
   kind = 'focus',
+  recurrence = 'none',
   metadata = {},
   workspace,
 } = {}) {
@@ -492,6 +536,16 @@ export async function addTask({
   const { workspaceId } = state;
   const remote = Boolean(workspaceId && getAccessToken());
   const cleanMetadata = metadata && typeof metadata === 'object' ? metadata : {};
+  const repeat = normalizeRecurrence(recurrence ?? cleanMetadata.recurrence);
+  const repeatLabel = recurrenceLabel(repeat);
+
+  // The server keeps task extras in the metadata JSON, so the repeat rule
+  // travels with the task and survives a reload on any device.
+  if (repeat === 'none') {
+    delete cleanMetadata.recurrence;
+  } else {
+    cleanMetadata.recurrence = repeat;
+  }
 
   const task = {
     id: remote ? uuidv4() : `local-${Date.now()}-${localTaskCount}`,
@@ -503,6 +557,7 @@ export async function addTask({
     endLabel: minutesToLabel(start + deepMinutes),
     kind,
     metadata: cleanMetadata,
+    recurrence: repeat,
     meetingUrl: cleanMetadata.meeting_url || '',
     location: cleanMetadata.location || '',
     deliverable: cleanMetadata.deliverable || '',
@@ -510,7 +565,7 @@ export async function addTask({
     status: 'scheduled',
     title: (title ?? '').trim() || 'Untitled task',
     description: (description ?? '').trim() || 'Captured from Quick Add.',
-    meta: `${deepMinutes}m ${kind}`,
+    meta: repeatLabel ? `${deepMinutes}m ${kind} · ${repeatLabel}` : `${deepMinutes}m ${kind}`,
     priority,
     deepMinutes,
     workspace: workspace || getWorkspaceSnapshot().name || 'Personal',
@@ -598,9 +653,29 @@ export function updateTask(id, patch) {
   if (!current) return Promise.resolve();
 
   const next = { ...current, ...patch, updatedAt: Date.now() };
+  const startChanged = patch.start != null;
+  const durationChanged = patch.deepMinutes != null;
 
-  if (patch.deepMinutes != null) {
-    next.endLabel = minutesToLabel((next.start ?? 0) + patch.deepMinutes);
+  // Moving a task to another day or time has to relabel both ends of the
+  // block; before this only a duration change refreshed the card.
+  if (startChanged) {
+    next.startLabel = minutesToLabel(patch.start);
+  }
+  if (startChanged || durationChanged) {
+    next.endLabel = minutesToLabel((next.start ?? 0) + (next.deepMinutes ?? 30));
+  }
+
+  if (patch.recurrence != null) {
+    next.recurrence = normalizeRecurrence(patch.recurrence);
+    next.metadata = { ...(next.metadata || {}) };
+    if (next.recurrence === 'none') {
+      delete next.metadata.recurrence;
+    } else {
+      next.metadata.recurrence = next.recurrence;
+    }
+    const label = recurrenceLabel(next.recurrence);
+    const base = `${next.deepMinutes ?? 30}m ${next.kind || 'focus'}`;
+    next.meta = label ? `${base} · ${label}` : base;
   }
 
   setState({
@@ -627,6 +702,9 @@ export function updateTask(id, patch) {
     kind: next.kind || 'focus',
     duration_minutes: next.deepMinutes || 30,
     metadata: next.metadata || {},
+    ...(patch.ordinal != null || patch.start != null
+      ? { due_at: dueAtFor(next.ordinal, next.start ?? 540) }
+      : null),
   })
     .then(() => {
       setState({

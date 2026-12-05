@@ -1,12 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ordinalToDateInfo, WEEKDAY_SHORT } from '../../data/tasks';
+import { MAX_ORDINAL, ordinalToDateInfo, WEEKDAY_SHORT } from '../../data/tasks';
+import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, type } from '../../theme/tokens';
 
 /** Compact five-day selector that keeps the active day centred. */
 const WINDOW = 5;
 
-export default function DateStrip({ activeOrdinal, onSelect, total = 61 }) {
+export default function DateStrip({ activeOrdinal, onSelect, total = MAX_ORDINAL + 1 }) {
+  const accent = useAccent();
   const lastStart = Math.max(0, total - WINDOW);
   const start = Math.min(
     Math.max(0, activeOrdinal - Math.floor(WINDOW / 2)),
@@ -31,17 +33,30 @@ export default function DateStrip({ activeOrdinal, onSelect, total = 61 }) {
             onPress={() => onSelect?.(item)}
             style={({ pressed }) => [
               styles.item,
-              isActive && styles.itemActive,
+              isActive && [
+                styles.itemActive,
+                {
+                  backgroundColor: accent.container,
+                  borderColor: accent.container,
+                },
+              ],
               pressed && styles.pressed,
             ]}
           >
-            <Text style={[styles.weekday, isActive && styles.weekdayActive]}>
+            <Text style={[styles.weekday, isActive && { color: accent.on }]}>
               {WEEKDAY_SHORT[item.weekdayIndex]}
             </Text>
-            <Text style={[styles.day, isActive && styles.dayActive]}>
+            <Text
+              style={[
+                styles.day,
+                isActive && [styles.dayActive, { color: accent.on }],
+              ]}
+            >
               {item.day}
             </Text>
-            <View style={[styles.dot, isActive && styles.dotActive]} />
+            <View
+              style={[styles.dot, isActive && { backgroundColor: accent.on }]}
+            />
           </Pressable>
         );
       })}

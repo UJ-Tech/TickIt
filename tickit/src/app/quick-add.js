@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,17 +13,27 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenFade, SyncPill } from '../components/warm';
+import DateTimeSheet, {
+  clockLabel,
+  dateLabel,
+} from '../components/warm/DateTimeSheet';
+import { RECURRENCE_OPTIONS } from '../data/recurrence';
 import { TODAY_ORDINAL } from '../data/tasks';
 import { addTask, retrySync, useTasks } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
-const DAY_OPTIONS = [
+const QUICK_DAYS = [
   { key: 'today', label: 'Today', ordinal: TODAY_ORDINAL },
   { key: 'tomorrow', label: 'Tomorrow', ordinal: TODAY_ORDINAL + 1 },
 ];
 
-const DURATIONS = [15, 30, 45, 90];
+/** Next quarter hour, kept inside a normal working day. */
+function defaultStartMinutes() {
+  const now = new Date();
+  const rounded = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+  return Math.max(8 * 60, Math.min(20 * 60, rounded));
+}
 
 const PRIORITIES = [
   { key: 'normal', label: 'Normal' },
@@ -41,12 +51,25 @@ export default function QuickAddScreen() {
   const router = useRouter();
 
   const { syncState } = useTasks();
-  const { name: workspaceName } = useWorkspace();
+  const { name: workspaceName, cadence } = useWorkspace();
+
+  // The workspace focus rhythm is the default block length, so Quick Add and
+  // the timer agree on what a "block" means.
+  const cadenceMinutes = Number(cadence) || 25;
+  const durationOptions = useMemo(
+    () => Array.from(new Set([15, 30, 45, 90, cadenceMinutes])).sort((a, b) => a - b),
+    [cadenceMinutes],
+  );
 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
-  const [day, setDay] = useState(DAY_OPTIONS[0]);
-  const [duration, setDuration] = useState(30);
+  const [when, setWhen] = useState(() => ({
+    ordinal: TODAY_ORDINAL,
+    start: defaultStartMinutes(),
+  }));
+  const [whenOpen, setWhenOpen] = useState(false);
+  const [recurrence, setRecurrence] = useState('none');
+  const [duration, setDuration] = useState(cadenceMinutes);
   const [priority, setPriority] = useState('normal');
   const [kind, setKind] = useState('focus');
   const [meetingUrl, setMeetingUrl] = useState('');
@@ -80,10 +103,12 @@ export default function QuickAddScreen() {
       await addTask({
         title,
         description: notes,
-        ordinal: day.ordinal,
+        ordinal: when.ordinal,
+        start: when.start,
         deepMinutes: duration,
         priority,
         kind,
+        recurrence,
         metadata,
         workspace: workspaceName,
       });
@@ -225,15 +250,72 @@ export default function QuickAddScreen() {
           <View style={styles.field}>
             <Text style={styles.label}>WHEN</Text>
             <View style={styles.chipRow}>
-              {DAY_OPTIONS.map((option) => {
-                const active = option.key === day.key;
+              {QUICK_DAYS.map((option) => {
+                const active = when.ordinal === option.ordinal;
                 return (
                   <Pressable
                     key={option.key}
                     accessibilityRole="button"
                     accessibilityLabel={option.label}
                     accessibilityState={{ selected: active }}
-                    onPress={() => setDay(option)}
+                    onPress={() => setWhen((prev) => ({ ...prev, ordinal: option.ordinal }))}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        active && styles.chipTextActive,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Pick another date and time"
+                onPress={() => setWhenOpen(true)}
+                style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+              >
+                <Text style={styles.chipText}>Pick a date…</Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change date and time"
+              onPress={() => setWhenOpen(true)}
+              style={({ pressed }) => [
+                styles.whenRow,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.whenPill}>
+                <Text style={styles.whenDate}>{dateLabel(when.ordinal)}</Text>
+                <Text style={styles.whenTime}>{clockLabel(when.start)}</Text>
+              </View>
+              <Text style={styles.whenEdit}>Change</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>REPEAT</Text>
+            <View style={styles.chipRow}>
+              {RECURRENCE_OPTIONS.map((option) => {
+                const active = option.key === recurrence;
+                return (
+                  <Pressable
+                    key={option.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setRecurrence(option.key)}
                     style={({ pressed }) => [
                       styles.chip,
                       active && styles.chipActive,
@@ -252,12 +334,17 @@ export default function QuickAddScreen() {
                 );
               })}
             </View>
+            {recurrence !== 'none' ? (
+              <Text style={styles.repeatHint}>
+                Finishing one adds the next one automatically.
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.field}>
             <Text style={styles.label}>FOCUS LENGTH</Text>
             <View style={styles.chipRow}>
-              {DURATIONS.map((minutes) => {
+              {durationOptions.map((minutes) => {
                 const active = minutes === duration;
                 return (
                   <Pressable
@@ -335,8 +422,8 @@ export default function QuickAddScreen() {
           <View style={styles.summaryCard}>
             <View style={styles.summaryDot} />
             <Text style={styles.summaryText}>
-              {day.label} · {duration}m · {priority === 'urgent' ? 'Urgent' : 'Normal'} ·{' '}
-              {workspaceName}
+              {dateLabel(when.ordinal)} · {clockLabel(when.start)} · {duration}m ·{' '}
+              {priority === 'urgent' ? 'Urgent' : 'Normal'} · {workspaceName}
             </Text>
           </View>
           {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
@@ -375,6 +462,18 @@ export default function QuickAddScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {whenOpen ? (
+        <DateTimeSheet
+          ordinal={when.ordinal}
+          start={when.start}
+          onClose={() => setWhenOpen(false)}
+          onConfirm={(next) => {
+            setWhen(next);
+            setWhenOpen(false);
+          }}
+        />
+      ) : null}
     </ScreenFade>
   );
 }
@@ -500,6 +599,48 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: colors.white,
+  },
+  whenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  whenPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+  },
+  whenDate: {
+    ...type.labelLg,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  whenTime: {
+    ...type.labelSm,
+    fontSize: 10,
+    color: colors.secondary,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  whenEdit: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: colors.primaryDark,
+  },
+  repeatHint: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: colors.secondary,
   },
   summaryCard: {
     flexDirection: 'row',

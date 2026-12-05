@@ -22,6 +22,7 @@ import {
   formatDeepMinutes,
   isDoneStatus,
   isOnTrackStatus,
+  MAX_ORDINAL,
   monthCellsFor,
   monthMetaForOrdinal,
   MONTH_SEQUENCE,
@@ -37,7 +38,6 @@ import { useWorkspace } from '../../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 const VIEWS = ['Day', 'Week', 'Month'];
-const MAX_ORDINAL = 60;
 
 export default function TimelineScreen() {
   const insets = useSafeAreaInsets();

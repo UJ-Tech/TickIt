@@ -68,8 +68,12 @@ const daysBetween = (from, to) =>
 /** Ordinal 23 is the real current day. */
 export const TODAY_ORDINAL = 23;
 
-/** The demo window is three weeks back and five weeks ahead. */
-export const WINDOW_DAYS = 61;
+/**
+ * Three weeks of history and a full year of planning ahead. The window used to
+ * be five weeks forward, which is why the app could not schedule beyond
+ * tomorrow: any ordinal past 60 had no date, no month, and no strip cell.
+ */
+export const WINDOW_DAYS = TODAY_ORDINAL + 366;
 export const MAX_ORDINAL = WINDOW_DAYS - 1;
 
 const TODAY = startOfDay(new Date());
@@ -144,6 +148,21 @@ const buildMonthSequence = () => {
 
 /** Months touched by the demo window, in calendar order. */
 export const MONTH_SEQUENCE = buildMonthSequence();
+
+/**
+ * Display metadata for any calendar month, independent of the built-in window.
+ * Used by the date picker, which can page through months freely.
+ */
+export function monthMeta(year, monthIndex) {
+  return {
+    month: monthIndex + 1,
+    year,
+    label: `${MONTH_LONG[monthIndex]} ${year}`,
+    short: MONTH_SHORT[monthIndex],
+    firstOrdinal: ordinalForDate(new Date(year, monthIndex, 1)),
+    days: new Date(year, monthIndex + 1, 0).getDate(),
+  };
+}
 
 export function monthMetaForOrdinal(ordinal) {
   return (

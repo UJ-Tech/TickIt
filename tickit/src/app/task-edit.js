@@ -14,7 +14,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import DateTimeSheet, {
+  clockLabel,
+  dateLabel,
+} from '../components/warm/DateTimeSheet';
 import { permissionsForTask } from '../data/permissions';
+import { RECURRENCE_OPTIONS, normalizeRecurrence } from '../data/recurrence';
+import { TODAY_ORDINAL } from '../data/tasks';
 import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
 import { pickDocument } from '../utils/documentPicker';
@@ -60,6 +66,12 @@ export default function TaskEditScreen() {
   const [location, setLocation] = useState(task?.location || task?.metadata?.location || '');
   const [deliverable, setDeliverable] = useState(task?.deliverable || task?.metadata?.deliverable || '');
   const [minutes, setMinutes] = useState(task?.deepMinutes || 30);
+  const [whenOrdinal, setWhenOrdinal] = useState(task?.ordinal ?? TODAY_ORDINAL);
+  const [whenStart, setWhenStart] = useState(task?.start ?? 540);
+  const [recurrence, setRecurrence] = useState(
+    normalizeRecurrence(task?.recurrence ?? task?.metadata?.recurrence),
+  );
+  const [whenOpen, setWhenOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [attachedFile, setAttachedFile] = useState('');
@@ -82,6 +94,9 @@ export default function TaskEditScreen() {
     setLocation(task.location || task.metadata?.location || '');
     setDeliverable(task.deliverable || task.metadata?.deliverable || '');
     setMinutes(task.deepMinutes || 30);
+    setWhenOrdinal(task.ordinal ?? TODAY_ORDINAL);
+    setWhenStart(task.start ?? 540);
+    setRecurrence(normalizeRecurrence(task.recurrence ?? task.metadata?.recurrence));
     setDirty(false);
   }
 
@@ -114,6 +129,9 @@ export default function TaskEditScreen() {
       location: metadata.location || '',
       deliverable: metadata.deliverable || '',
       deepMinutes: minutes,
+      ordinal: whenOrdinal,
+      start: whenStart,
+      recurrence,
     });
     close();
   };
@@ -431,6 +449,56 @@ export default function TaskEditScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>When</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Change date and time"
+                  onPress={() => setWhenOpen(true)}
+                  style={({ pressed }) => [
+                    styles.whenRow,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.whenDate}>{dateLabel(whenOrdinal)}</Text>
+                  <Text style={styles.whenTime}>{clockLabel(whenStart)}</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Repeat</Text>
+                <View style={styles.repeatRow}>
+                  {RECURRENCE_OPTIONS.map((item) => {
+                    const active = item.key === recurrence;
+                    return (
+                      <Pressable
+                        key={item.key}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          setRecurrence(item.key);
+                          setDirty(true);
+                        }}
+                        style={({ pressed }) => [
+                          styles.repeatSegment,
+                          active && styles.segmentActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.repeatText,
+                            active && styles.segmentTextActive,
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Focus block</Text>
                 <View style={styles.stepper}>
                   <Pressable
@@ -525,6 +593,20 @@ export default function TaskEditScreen() {
             </View>
           )}
         </ScrollView>
+
+        {whenOpen ? (
+          <DateTimeSheet
+            ordinal={whenOrdinal}
+            start={whenStart}
+            onClose={() => setWhenOpen(false)}
+            onConfirm={(next) => {
+              setWhenOrdinal(next.ordinal);
+              setWhenStart(next.start);
+              setDirty(true);
+              setWhenOpen(false);
+            }}
+          />
+        ) : null}
 
         {task && permissions.canEdit ? (
           <View
@@ -657,6 +739,52 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.white,
+  },
+  whenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 50,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    backgroundColor: colors.surfaceContainerLowest,
+  },
+  whenDate: {
+    ...type.labelLg,
+    fontSize: 13,
+    flexShrink: 1,
+  },
+  whenTime: {
+    ...type.labelSm,
+    fontSize: 10,
+    color: colors.secondary,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  repeatRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  repeatSegment: {
+    flex: 1,
+    height: 40,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  repeatText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
   },
   stepper: {
     flexDirection: 'row',

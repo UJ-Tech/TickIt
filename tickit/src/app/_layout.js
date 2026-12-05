@@ -14,6 +14,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { transitionFor } from '../navigation/transitions';
 import { bootstrapData } from '../store/bootstrap';
+import { setFocusCadence } from '../store/focus';
 import { useSession } from '../store/session';
 import { hydrateWorkspaces, useWorkspace } from '../store/workspace';
 import { colors } from '../theme/tokens';
@@ -36,6 +37,7 @@ const PUBLIC_ROUTES = new Set([
   'auth',
   'forgot-password',
   'reset-password',
+  'legal',
 ]);
 const AUTH_ROUTES = new Set(['sign-in', 'sign-up']);
 // Signed-in users can still open a recovery link or ask for one; the splash must
@@ -82,6 +84,14 @@ export default function RootLayout() {
     !session.demo &&
     workspace.ready &&
     workspace.workspaces.length === 0;
+
+  // The workspace's focus rhythm drives the timer and the default block length.
+  // Without this the saved cadence was decorative and every timer started at 25.
+  useEffect(() => {
+    if (!workspace.ready) return;
+    const minutes = Number(workspace.cadence);
+    if (Number.isFinite(minutes) && minutes > 0) setFocusCadence(minutes);
+  }, [workspace.ready, workspace.cadence]);
 
   // A session can become active after the first bootstrap (Google callback,
   // password sign-in). Load the spaces then, or the splash would wait on a
