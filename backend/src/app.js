@@ -1,0 +1,90 @@
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const healthRoutes = require('./routes/health.routes');
+const { createAuthRouter } = require('./routes/auth.routes');
+const { createMeRouter } = require('./routes/me.routes');
+const { createWorkspaceRouter } = require('./routes/workspace.routes');
+const { createBoardRouter } = require('./routes/board.routes');
+const { createTaskRouter } = require('./routes/task.routes');
+const { createNoteRouter } = require('./routes/note.routes');
+const { createCommentRouter } = require('./routes/comment.routes');
+const { createAuthService } = require('./services/auth.service');
+const { createAuthController } = require('./controllers/auth.controller');
+const { createMeController } = require('./controllers/me.controller');
+const { createWorkspaceController } = require('./controllers/workspace.controller');
+const { createBoardController } = require('./controllers/board.controller');
+const { createTaskController } = require('./controllers/task.controller');
+const { createNoteController } = require('./controllers/note.controller');
+const { createCommentController } = require('./controllers/comment.controller');
+const { createAuthenticateMiddleware } = require('./middleware/authenticate');
+const { createRateLimiter } = require('./middleware/rateLimiter');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+
+function createApp(config, options = {}) {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+
+  const allowedOrigins = new Set(config.allowedOrigins || []);
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow non-browser / mobile native requests without an Origin header
+        if (!origin) {
+          return callback(null, true);
+        }
+        if (allowedOrigins.has(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error('CORS_NOT_ALLOWED'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      credentials: false,
+    })
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+
+  const limiter = options.rateLimiter || createRateLimiter({ windowMs: 15 * 60 * 1000, max: 100 });
+  app.use('/api', limiter);
+
+  app.use('/api/health', healthRoutes);
+
+  const authService = options.authService || createAuthService(config, options);
+  const authController = createAuthController(authService, config);
+  const authenticate = options.authenticate || createAuthenticateMiddleware(config, options);
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      authController,
+      authenticate,
+      authRateLimiter: options.authRateLimiter,
+    })
+  );
+
+  const meController = createMeController(options.meService);
+  app.use('/api/me', createMeRouter({ meController, authenticate }));
+
+  const workspaceController = createWorkspaceController(options.workspaceService);
+  const boardController = createBoardController(options.boardService);
+  const taskController = createTaskController(options.taskService);
+  const noteController = createNoteController(options.noteService);
+  const commentController = createCommentController(options.commentService);
+
+  app.use('/api/workspaces', createWorkspaceRouter({ workspaceController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/boards', createBoardRouter({ boardController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/tasks', createTaskRouter({ taskController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/notes', createNoteRouter({ noteController, authenticate }));
+  app.use('/api/workspaces/:workspaceId/tasks/:taskId/comments', createCommentRouter({ commentController, authenticate }));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+module.exports = { createApp };
+
