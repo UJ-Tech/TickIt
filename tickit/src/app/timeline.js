@@ -323,6 +323,7 @@ function DayView({
 
                   <View style={styles.railCard}>
                     <SwipeableRow
+                      radius={radii.lg}
                       onApprove={() => approveTask(task.id)}
                       onEdit={() => onOpenTask(task)}
                     >
