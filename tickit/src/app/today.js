@@ -436,7 +436,8 @@ function DoneButton({ saving, done, approved, onPress }) {
   if (done) {
     return (
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: true }}
         accessibilityLabel="Mark as not done"
         onPress={onPress}
         style={({ pressed }) => [
@@ -455,7 +456,8 @@ function DoneButton({ saving, done, approved, onPress }) {
 
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: false }}
       accessibilityLabel="Mark done"
       onPress={onPress}
       style={({ pressed }) => [

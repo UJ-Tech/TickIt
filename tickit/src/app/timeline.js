@@ -1,17 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   ArrowRightGlyph,
   BoltGlyph,
+  CalendarIcon,
   CheckGlyph,
   ChevronGlyph,
   DateCarousel,
@@ -26,7 +21,9 @@ import {
 import {
   formatDeepMinutes,
   isDoneStatus,
-  MONTH_CELLS,
+  isOnTrackStatus,
+  MONTH_META,
+  monthCellsFor,
   ordinalToDateInfo,
   TODAY_ORDINAL,
   tasksForOrdinal,
@@ -34,15 +31,11 @@ import {
   WEEKDAY_MIN,
   weekDaysFor,
 } from '../data/tasks';
-import {
-  approveTask,
-  hydrateTasks,
-  retrySync,
-  useTasks,
-} from '../store/tasks';
+import { approveTask, hydrateTasks, retrySync, useTasks } from '../store/tasks';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const VIEWS = ['Day', 'Week', 'Month'];
+const MAX_ORDINAL = 60;
 
 export default function TimelineScreen() {
   const insets = useSafeAreaInsets();
@@ -62,6 +55,7 @@ export default function TimelineScreen() {
   const dayTasks = tasksForOrdinal(tasks, activeOrdinal);
   const scheduled = dayTasks.filter((task) => task.kind !== 'wrap');
   const wrapTask = dayTasks.find((task) => task.kind === 'wrap');
+  const isToday = activeOrdinal === TODAY_ORDINAL;
 
   const openTask = (task) =>
     router.push({ pathname: '/task-focus', params: { id: task.id } });
@@ -89,47 +83,75 @@ export default function TimelineScreen() {
         />
 
         <View style={styles.titleRow}>
-          <Text style={styles.screenTitle}>Timeline</Text>
-          <View style={styles.segmented}>
-            {VIEWS.map((item) => {
-              const isActive = item === view;
-              return (
-                <Pressable
-                  key={item}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                  onPress={() => setView(item)}
-                  style={({ pressed }) => [
-                    styles.segment,
-                    isActive && styles.segmentActive,
-                    pressed && styles.pressed,
+          <View style={styles.titleCopy}>
+            <Text style={styles.screenTitle}>Timeline</Text>
+            <Text style={styles.screenSub}>
+              {activeInfo.monthLabel} · Week {Math.floor(activeOrdinal / 7) + 1}
+            </Text>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to today"
+            accessibilityState={{ disabled: isToday }}
+            disabled={isToday}
+            onPress={() => setActiveOrdinal(TODAY_ORDINAL)}
+            style={({ pressed }) => [
+              styles.todayBtn,
+              isToday && styles.todayBtnDisabled,
+              pressed && !isToday && styles.pressed,
+            ]}
+          >
+            <Text
+              style={[
+                styles.todayBtnText,
+                isToday && styles.todayBtnTextDisabled,
+              ]}
+            >
+              Today
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.segmented}>
+          {VIEWS.map((item) => {
+            const isActive = item === view;
+            return (
+              <Pressable
+                key={item}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                onPress={() => setView(item)}
+                style={({ pressed }) => [
+                  styles.segment,
+                  isActive && styles.segmentActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    isActive && styles.segmentTextActive,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      isActive && styles.segmentTextActive,
-                    ]}
-                  >
-                    {item}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                  {item}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <View style={styles.carousel}>
-          <DateCarousel
-            activeKey={activeInfo.key}
-            onSelect={selectDay}
-          />
+          <DateCarousel activeKey={activeInfo.key} onSelect={selectDay} />
         </View>
 
         <View style={styles.statusRow}>
           <View style={styles.statusPill}>
             <View style={styles.statusDot} />
-            <Text style={styles.statusText}>GMT-04 • Focus Mode On</Text>
+            <Text style={styles.statusText}>
+              {WEEKDAY_LONG[activeInfo.weekdayIndex].slice(0, 3)} {activeInfo.day}{' '}
+              · {scheduled.length} block{scheduled.length === 1 ? '' : 's'}
+            </Text>
           </View>
           <SyncPill state={syncState} onRetry={retrySync} />
         </View>
@@ -137,9 +159,10 @@ export default function TimelineScreen() {
         {view === 'Day' ? (
           <DayView
             activeOrdinal={activeOrdinal}
+            activeInfo={activeInfo}
             scheduled={scheduled}
             wrapTask={wrapTask}
-            activeInfo={activeInfo}
+            isToday={isToday}
             onOpenTask={openTask}
             onAdd={() => router.push('/quick-add')}
           />
@@ -151,6 +174,7 @@ export default function TimelineScreen() {
             tasks={tasks}
             onSelectDay={selectDay}
             onOpenTask={openTask}
+            onAdd={() => router.push('/quick-add')}
           />
         ) : null}
 
@@ -160,6 +184,7 @@ export default function TimelineScreen() {
             tasks={tasks}
             onSelectDay={selectDay}
             onOpenTask={openTask}
+            onAdd={() => router.push('/quick-add')}
           />
         ) : null}
       </ScrollView>
@@ -191,108 +216,155 @@ export default function TimelineScreen() {
 
 function DayView({
   activeOrdinal,
+  activeInfo,
   scheduled,
   wrapTask,
-  activeInfo,
+  isToday,
   onOpenTask,
   onAdd,
 }) {
-  return (
-    <View style={styles.schedule}>
-      {scheduled.length === 0 ? (
-        <View style={styles.emptySchedule}>
-          <Text style={styles.emptyTitle}>
-            Nothing scheduled for {WEEKDAY_LONG[activeInfo.weekdayIndex]}{' '}
-            {activeInfo.day}
-          </Text>
-          <Text style={styles.emptySub}>
-            Keep the space open, or plan one small block.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onAdd}
-            style={({ pressed }) => [
-              styles.emptyBtn,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.emptyBtnText}>Quick add</Text>
-          </Pressable>
-        </View>
-      ) : (
-        scheduled.map((task) => {
-          const isNow =
-            activeOrdinal === TODAY_ORDINAL && task.kind === 'focus';
+  const focusMinutes = scheduled.reduce(
+    (sum, task) => sum + (task.deepMinutes || 0),
+    0,
+  );
+  const doneCount = scheduled.filter((task) =>
+    isOnTrackStatus(task.status),
+  ).length;
+  const percent = scheduled.length
+    ? Math.round((doneCount / scheduled.length) * 100)
+    : 0;
 
-          return (
-            <ScheduleRow
-              key={task.id}
-              time={task.startLabel}
-              current={isNow}
-            >
-              {isNow ? <NowMarker /> : null}
-              <SwipeableRow
-                onApprove={() => approveTask(task.id)}
-                onEdit={() => onOpenTask(task)}
-              >
-                <DayBlock task={task} onOpen={() => onOpenTask(task)} />
-              </SwipeableRow>
-            </ScheduleRow>
-          );
-        })
+  return (
+    <View style={styles.dayWrap}>
+      <View style={styles.dayHero}>
+        <View style={styles.dayHeroTop}>
+          <View style={styles.dayHeroCopy}>
+            <Text style={styles.dayHeroKicker}>
+              {isToday ? 'TODAY' : 'DAY PLAN'}
+            </Text>
+            <Text style={styles.dayHeroTitle}>
+              {WEEKDAY_LONG[activeInfo.weekdayIndex]}
+            </Text>
+            <Text style={styles.dayHeroDate}>
+              {activeInfo.monthShort} {activeInfo.day}, 2024
+            </Text>
+          </View>
+
+          <View style={styles.dayHeroCount}>
+            <Text style={styles.dayHeroCountValue}>{scheduled.length}</Text>
+            <Text style={styles.dayHeroCountLabel}>blocks</Text>
+          </View>
+        </View>
+
+        <View style={styles.dayHeroStats}>
+          <View style={styles.dayHeroStat}>
+            <Text style={styles.dayHeroStatValue}>
+              {formatDeepMinutes(focusMinutes)}
+            </Text>
+            <Text style={styles.dayHeroStatLabel}>Focus</Text>
+          </View>
+          <View style={styles.dayHeroDivider} />
+          <View style={styles.dayHeroStat}>
+            <Text style={styles.dayHeroStatValue}>{doneCount}</Text>
+            <Text style={styles.dayHeroStatLabel}>Done</Text>
+          </View>
+          <View style={styles.dayHeroDivider} />
+          <View style={styles.dayHeroStat}>
+            <Text style={styles.dayHeroStatValue}>{percent}%</Text>
+            <Text style={styles.dayHeroStatLabel}>On track</Text>
+          </View>
+        </View>
+
+        <View style={styles.dayProgress}>
+          <View style={[styles.dayProgressFill, { width: `${percent}%` }]} />
+        </View>
+      </View>
+
+      {scheduled.length ? (
+        <>
+          <View style={styles.swipeHint}>
+            <Text style={styles.swipeHintText}>
+              Swipe a card left to approve · right to edit
+            </Text>
+          </View>
+
+          <View style={styles.dayRail}>
+            {scheduled.map((task, index) => {
+              const isNow =
+                isToday && task.kind === 'focus' && !isDoneStatus(task.status);
+
+              return (
+                <View key={task.id} style={styles.railRow}>
+                  <View style={styles.railTime}>
+                    <Text style={styles.railStart}>
+                      {task.startLabel.replace(' ', '\n')}
+                    </Text>
+                    <Text style={styles.railEnd}>{task.endLabel}</Text>
+                    {isNow ? (
+                      <View style={styles.nowPill}>
+                        <Text style={styles.nowPillText}>Now</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.railTrack}>
+                    <View
+                      style={[
+                        styles.railDot,
+                        { backgroundColor: taskColor(task) },
+                      ]}
+                    />
+                    {index < scheduled.length - 1 ? (
+                      <View style={styles.railLine} />
+                    ) : null}
+                  </View>
+
+                  <View style={styles.railCard}>
+                    <SwipeableRow
+                      onApprove={() => approveTask(task.id)}
+                      onEdit={() => onOpenTask(task)}
+                    >
+                      <DayBlock
+                        task={task}
+                        isNow={isNow}
+                        onOpen={() => onOpenTask(task)}
+                      />
+                    </SwipeableRow>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : (
+        <EmptyPlan
+          title={`Nothing scheduled for ${WEEKDAY_LONG[activeInfo.weekdayIndex]} ${activeInfo.day}`}
+          subtitle="Keep the space open, or plan one small block."
+          onAdd={onAdd}
+        />
       )}
 
       {wrapTask ? (
-        <ScheduleRow time={wrapTask.startLabel}>
-          <InlineAxis label="Wrap up" />
-        </ScheduleRow>
+        <View style={styles.wrapAxis}>
+          <View style={styles.axisLine} />
+          <Text style={styles.axisLabel}>
+            {wrapTask.startLabel} · {wrapTask.title}
+          </Text>
+          <View style={styles.axisLine} />
+        </View>
       ) : null}
+
+      {wrapTask ? <Text style={styles.footNote}>Wrap-up ends the day</Text> : null}
     </View>
   );
 }
 
-function ScheduleRow({ time, current, children }) {
-  return (
-    <View style={styles.scheduleRow}>
-      <View style={styles.timeGutter}>
-        <Text style={[styles.timeLabel, current && styles.timeLabelCurrent]}>
-          {time}
-        </Text>
-        {current ? (
-          <View style={styles.nowPill}>
-            <Text style={styles.nowPillText}>Now</Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.blockArea}>{children}</View>
-    </View>
-  );
-}
-
-function NowMarker() {
-  return (
-    <View style={styles.nowLine}>
-      <View style={styles.nowLineDot} />
-      <View style={styles.nowLineBar} />
-    </View>
-  );
-}
-
-function InlineAxis({ label }) {
-  return (
-    <View style={styles.inlineAxis}>
-      <View style={styles.axisLine} />
-      <Text style={styles.axisLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function DayBlock({ task, onOpen }) {
+function DayBlock({ task, isNow, onOpen }) {
   if (task.kind === 'meeting') {
     return <MeetingBlock task={task} onOpen={onOpen} />;
   }
   if (task.kind === 'focus') {
-    return <UrgentBlock task={task} onOpen={onOpen} />;
+    return <FocusBlock task={task} isNow={isNow} onOpen={onOpen} />;
   }
   if (task.kind === 'break') {
     return <BreakBlock task={task} onOpen={onOpen} />;
@@ -300,19 +372,9 @@ function DayBlock({ task, onOpen }) {
   return <SimpleBlock task={task} onOpen={onOpen} />;
 }
 
-function statusLabelFor(task) {
-  if (task.status === 'approved') {
-    return { label: 'Approved', tone: 'success' };
-  }
-  if (task.status === 'done') return { label: 'Done', tone: 'success' };
-  if (task.status === 'ready') return { label: 'Ready', tone: 'success' };
-  if (task.status === 'draft') return { label: 'Draft', tone: 'muted' };
-  if (task.status === 'joined') return { label: 'Joined', tone: 'success' };
-  return null;
-}
-
 function MeetingBlock({ task, onOpen }) {
   const meta = statusLabelFor(task);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -327,10 +389,12 @@ function MeetingBlock({ task, onOpen }) {
       <View style={styles.blockTopRow}>
         <View style={styles.meetingPill}>
           <VideoGlyph color={colors.onTertiaryFixed} size={11} />
-          <Text style={styles.meetingPillText}>{task.meta}</Text>
+          <Text style={styles.meetingPillText} numberOfLines={1}>
+            {task.meta}
+          </Text>
         </View>
         <View style={styles.joinedPill}>
-          <Text style={styles.joinedPillText}>{meta?.label || 'Joined'}</Text>
+          <Text style={styles.joinedPillText}>{meta?.label || 'Join'}</Text>
         </View>
       </View>
 
@@ -355,7 +419,7 @@ function MeetingBlock({ task, onOpen }) {
   );
 }
 
-function UrgentBlock({ task, onOpen }) {
+function FocusBlock({ task, isNow, onOpen }) {
   const done = isDoneStatus(task.status);
   const meta = statusLabelFor(task);
 
@@ -366,34 +430,34 @@ function UrgentBlock({ task, onOpen }) {
       onPress={onOpen}
       style={({ pressed }) => [
         styles.block,
-        styles.urgentBlock,
+        styles.focusBlock,
         pressed && styles.blockPressed,
       ]}
     >
       <View style={styles.blockTopRow}>
-        <View style={styles.urgentPill}>
-          <View style={styles.urgentDot} />
-          <Text style={styles.urgentPillText}>
-            {done ? 'FOCUS COMPLETE' : 'URGENT FOCUS'}
+        <View style={styles.focusPill}>
+          <View style={styles.focusDot} />
+          <Text style={styles.focusPillText}>
+            {done ? 'FOCUS COMPLETE' : isNow ? 'FOCUS NOW' : 'URGENT FOCUS'}
           </Text>
         </View>
-        <Text style={styles.urgentAlloc}>
-          {meta ? meta.label : task.meta}
+        <Text style={styles.focusAlloc}>
+          {isNow ? 'Now' : meta?.label || formatDeepMinutes(task.deepMinutes)}
         </Text>
       </View>
 
-      <Text style={[styles.urgentTitle, done && styles.doneText]}>
+      <Text style={[styles.focusTitle, done && styles.doneText]}>
         {task.title}
       </Text>
-      <Text style={styles.urgentTime}>
-        {task.startLabel} – {task.endLabel} • Deep Work
+      <Text style={styles.focusTime}>
+        {task.startLabel} – {task.endLabel} · Deep work
       </Text>
 
       <View style={styles.blockFooter}>
-        <View style={styles.urgentMeta}>
+        <View style={styles.focusMeta}>
           <BoltGlyph color={colors.onPrimaryFixed} size={14} />
-          <Text style={styles.urgentMetaText}>
-            {done ? 'Completed this block' : 'Active Pomodoro Session'}
+          <Text style={styles.focusMetaText}>
+            {done ? 'Completed this block' : 'Active focus session'}
           </Text>
         </View>
         <View style={styles.playCircle}>
@@ -422,7 +486,7 @@ function BreakBlock({ task, onOpen }) {
       <View style={styles.flex}>
         <Text style={styles.breakTitle}>{task.title}</Text>
         <Text style={styles.breakSub}>
-          {task.startLabel} • {task.meta}
+          {task.startLabel} · {task.meta}
         </Text>
       </View>
       <View style={styles.breakPill}>
@@ -449,7 +513,7 @@ function SimpleBlock({ task, onOpen }) {
     >
       <View style={styles.blockTopRow}>
         <Text style={styles.simpleMeta} numberOfLines={1}>
-          {task.meta}
+          {task.startLabel} – {task.endLabel}
         </Text>
         {meta ? (
           <View
@@ -479,150 +543,291 @@ function SimpleBlock({ task, onOpen }) {
         </Text>
         <ChevronGlyph direction="right" color={colors.secondary} size={14} />
       </View>
+
+      <Text style={styles.simpleMetaLine} numberOfLines={1}>
+        {task.workspace} · {task.meta}
+      </Text>
     </Pressable>
   );
 }
 
 /* ----------------------------------------------------------------- Week */
 
-function WeekView({ activeOrdinal, tasks, onSelectDay, onOpenTask }) {
+function WeekView({ activeOrdinal, tasks, onSelectDay, onOpenTask, onAdd }) {
   const week = weekDaysFor(activeOrdinal);
-  const weekTasks = tasks.filter((task) =>
-    week.some((day) => day.ordinal === task.ordinal && task.kind !== 'wrap'),
+  const first = week[0];
+  const last = week[6];
+  const selectedDay = week.find((day) => day.ordinal === activeOrdinal) || first;
+  const weekOrdinals = new Set(week.map((day) => day.ordinal));
+  const weekTasks = tasks.filter(
+    (task) => weekOrdinals.has(task.ordinal) && task.kind !== 'wrap',
+  );
+  const selectedTasks = tasksForOrdinal(tasks, activeOrdinal).filter(
+    (task) => task.kind !== 'wrap',
   );
   const focusMinutes = weekTasks.reduce(
     (sum, task) => sum + (task.deepMinutes || 0),
     0,
   );
-  const first = week[0];
-  const last = week[6];
+  const doneCount = weekTasks.filter((task) =>
+    isOnTrackStatus(task.status),
+  ).length;
+
+  const shiftWeek = (delta) => {
+    const target = Math.min(
+      MAX_ORDINAL,
+      Math.max(0, activeOrdinal + delta * 7),
+    );
+    onSelectDay(ordinalToDateInfo(target));
+  };
+
+  const canPrev = activeOrdinal - 7 >= 0;
+  const canNext = activeOrdinal + 7 <= MAX_ORDINAL;
 
   return (
     <View style={styles.weekWrap}>
-      <View style={styles.weekSummary}>
-        <View>
-          <Text style={styles.weekSummaryTitle}>
-            {first.monthShort} {first.day} – {last.monthShort} {last.day}
-          </Text>
-          <Text style={styles.weekSummarySub}>Week overview</Text>
-        </View>
-        <View style={styles.weekStats}>
-          <View style={styles.weekStat}>
-            <Text style={styles.weekStatValue}>{weekTasks.length}</Text>
-            <Text style={styles.weekStatLabel}>Blocks</Text>
+      <View style={styles.weekHero}>
+        <View style={styles.weekHeroTop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous week"
+            disabled={!canPrev}
+            onPress={() => shiftWeek(-1)}
+            style={({ pressed }) => [
+              styles.weekNav,
+              !canPrev && styles.weekNavDisabled,
+              pressed && canPrev && styles.navPressed,
+            ]}
+          >
+            <Text style={styles.weekNavText}>‹</Text>
+          </Pressable>
+
+          <View style={styles.weekHeroCopy}>
+            <Text style={styles.weekHeroKicker}>
+              WEEK {Math.floor(activeOrdinal / 7) + 1}
+            </Text>
+            <Text style={styles.weekHeroTitle}>
+              {first.monthShort} {first.day} – {last.monthShort} {last.day}
+            </Text>
           </View>
-          <View style={styles.weekStatDivider} />
-          <View style={styles.weekStat}>
-            <Text style={styles.weekStatValue}>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next week"
+            disabled={!canNext}
+            onPress={() => shiftWeek(1)}
+            style={({ pressed }) => [
+              styles.weekNav,
+              !canNext && styles.weekNavDisabled,
+              pressed && canNext && styles.navPressed,
+            ]}
+          >
+            <Text style={styles.weekNavText}>›</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.weekHeroStats}>
+          <View style={styles.weekHeroStat}>
+            <Text style={styles.weekHeroStatValue}>{weekTasks.length}</Text>
+            <Text style={styles.weekHeroStatLabel}>Blocks</Text>
+          </View>
+          <View style={styles.weekHeroDivider} />
+          <View style={styles.weekHeroStat}>
+            <Text style={styles.weekHeroStatValue}>
               {formatDeepMinutes(focusMinutes)}
             </Text>
-            <Text style={styles.weekStatLabel}>Focus</Text>
+            <Text style={styles.weekHeroStatLabel}>Focus</Text>
+          </View>
+          <View style={styles.weekHeroDivider} />
+          <View style={styles.weekHeroStat}>
+            <Text style={styles.weekHeroStatValue}>{doneCount}</Text>
+            <Text style={styles.weekHeroStatLabel}>Done</Text>
           </View>
         </View>
       </View>
 
-      {week.map((day) => {
-        const dayTasks = tasksForOrdinal(tasks, day.ordinal).filter(
-          (task) => task.kind !== 'wrap',
-        );
-        const isActive = day.ordinal === activeOrdinal;
-        const isToday = day.ordinal === TODAY_ORDINAL;
+      <View style={styles.weekStrip}>
+        {week.map((day) => {
+          const isActive = day.ordinal === activeOrdinal;
+          const isDayToday = day.ordinal === TODAY_ORDINAL;
+          const dayTasks = tasksForOrdinal(tasks, day.ordinal).filter(
+            (task) => task.kind !== 'wrap',
+          );
 
-        return (
-          <View
-            key={day.key}
-            style={[styles.weekDay, isActive && styles.weekDayActive]}
-          >
+          return (
             <Pressable
+              key={day.key}
               accessibilityRole="button"
+              accessibilityLabel={`${WEEKDAY_LONG[day.weekdayIndex]} ${day.day}`}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelectDay(day)}
               style={({ pressed }) => [
-                styles.weekDayHeader,
+                styles.weekCol,
+                isActive && styles.weekColActive,
                 pressed && styles.pressed,
               ]}
             >
+              <Text
+                style={[
+                  styles.weekColDay,
+                  isActive && styles.weekColDayActive,
+                ]}
+              >
+                {WEEKDAY_MIN[day.weekdayIndex]}
+              </Text>
+
               <View
                 style={[
-                  styles.weekDayBadge,
-                  isActive && styles.weekDayBadgeActive,
-                  !isActive && isToday && styles.weekDayBadgeToday,
+                  styles.weekColDate,
+                  isActive && styles.weekColDateActive,
+                  !isActive && isDayToday && styles.weekColDateToday,
                 ]}
               >
                 <Text
                   style={[
-                    styles.weekDayBadgeText,
-                    isActive && styles.weekDayBadgeTextActive,
+                    styles.weekColDateText,
+                    isActive && styles.weekColDateTextActive,
+                    !isActive && isDayToday && styles.weekColDateTextToday,
                   ]}
                 >
                   {day.day}
                 </Text>
               </View>
-              <View style={styles.flex}>
-                <Text style={styles.weekDayName}>
-                  {WEEKDAY_LONG[day.weekdayIndex]}
-                </Text>
-                <Text style={styles.weekDayMeta}>
-                  {dayTasks.length
-                    ? `${dayTasks.length} block${dayTasks.length === 1 ? '' : 's'}`
-                    : 'Free'}
-                </Text>
-              </View>
-              {isToday ? (
-                <View style={styles.todayPill}>
-                  <Text style={styles.todayPillText}>Today</Text>
-                </View>
-              ) : null}
-              <ChevronGlyph
-                direction={isActive ? 'down' : 'right'}
-                color={colors.secondary}
-                size={12}
-              />
-            </Pressable>
 
-            {isActive && dayTasks.length ? (
-              <View style={styles.weekDayBody}>
-                {dayTasks.map((task) => (
-                  <CompactTaskRow
+              <View style={styles.weekColBars}>
+                {dayTasks.slice(0, 3).map((task) => (
+                  <View
                     key={task.id}
-                    task={task}
-                    onPress={() => onOpenTask(task)}
+                    style={[
+                      styles.weekColBar,
+                      { backgroundColor: taskColor(task) },
+                      isActive && styles.weekColBarActive,
+                    ]}
                   />
                 ))}
               </View>
-            ) : null}
 
-            {isActive && !dayTasks.length ? (
-              <Text style={styles.weekDayEmpty}>
-                Nothing planned. Keep it open.
+              <Text
+                style={[
+                  styles.weekColCount,
+                  isActive && styles.weekColCountActive,
+                ]}
+              >
+                {dayTasks.length || '–'}
               </Text>
-            ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.agendaHeader}>
+        <View>
+          <Text style={styles.agendaTitle}>
+            {WEEKDAY_LONG[selectedDay.weekdayIndex]} {selectedDay.monthShort}{' '}
+            {selectedDay.day}
+          </Text>
+          <Text style={styles.agendaSub}>
+            {selectedTasks.length
+              ? `${selectedTasks.length} block${selectedTasks.length === 1 ? '' : 's'} planned`
+              : 'Nothing planned yet'}
+          </Text>
+        </View>
+        {selectedDay.ordinal === TODAY_ORDINAL ? (
+          <View style={styles.todayPill}>
+            <Text style={styles.todayPillText}>Today</Text>
           </View>
-        );
-      })}
+        ) : null}
+      </View>
+
+      {selectedTasks.length ? (
+        selectedTasks.map((task) => (
+          <AgendaCard
+            key={task.id}
+            task={task}
+            onPress={() => onOpenTask(task)}
+          />
+        ))
+      ) : (
+        <EmptyPlan
+          title="A clear day"
+          subtitle="Nothing is scheduled. Leave it open or add a small block."
+          onAdd={onAdd}
+          compact
+        />
+      )}
     </View>
   );
 }
 
 /* ---------------------------------------------------------------- Month */
 
-function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask }) {
+function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask, onAdd }) {
   const selectedInfo = ordinalToDateInfo(activeOrdinal);
+  const meta = MONTH_META[selectedInfo.month] ?? MONTH_META[10];
+  const cells = monthCellsFor(selectedInfo.month);
+  const monthStart = meta.firstOrdinal;
+  const monthEnd = meta.firstOrdinal + meta.days - 1;
+  const monthTasks = tasks.filter(
+    (task) =>
+      task.ordinal >= monthStart &&
+      task.ordinal <= monthEnd &&
+      task.kind !== 'wrap',
+  );
+  const focusMinutes = monthTasks.reduce(
+    (sum, task) => sum + (task.deepMinutes || 0),
+    0,
+  );
   const selectedTasks = tasksForOrdinal(tasks, activeOrdinal).filter(
     (task) => task.kind !== 'wrap',
   );
 
+  const shiftMonth = (delta) => {
+    const next = MONTH_META[selectedInfo.month + delta];
+    if (!next) return;
+    const day = Math.min(selectedInfo.day, next.days);
+    onSelectDay(ordinalToDateInfo(next.firstOrdinal + day - 1));
+  };
+
+  const canPrev = Boolean(MONTH_META[selectedInfo.month - 1]);
+  const canNext = Boolean(MONTH_META[selectedInfo.month + 1]);
+
   return (
     <View style={styles.monthWrap}>
       <View style={styles.monthHeader}>
-        <View>
-          <Text style={styles.monthTitle}>{selectedInfo.monthLabel}</Text>
-          <Text style={styles.monthSub}>Tap a day to see the plan</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+          disabled={!canPrev}
+          onPress={() => shiftMonth(-1)}
+          style={({ pressed }) => [
+            styles.monthNav,
+            !canPrev && styles.monthNavDisabled,
+            pressed && canPrev && styles.navPressed,
+          ]}
+        >
+          <Text style={styles.monthNavText}>‹</Text>
+        </Pressable>
+
+        <View style={styles.monthHeaderCopy}>
+          <Text style={styles.monthTitle}>{meta.label}</Text>
+          <Text style={styles.monthSub}>
+            {monthTasks.length} blocks · {formatDeepMinutes(focusMinutes)} focus
+          </Text>
         </View>
-        <View style={styles.monthLegend}>
-          <View style={styles.monthLegendDot} />
-          <Text style={styles.monthLegendText}>tasks</Text>
-        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+          disabled={!canNext}
+          onPress={() => shiftMonth(1)}
+          style={({ pressed }) => [
+            styles.monthNav,
+            !canNext && styles.monthNavDisabled,
+            pressed && canNext && styles.navPressed,
+          ]}
+        >
+          <Text style={styles.monthNavText}>›</Text>
+        </Pressable>
       </View>
 
       <View style={styles.weekdayRow}>
@@ -634,16 +839,16 @@ function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask }) {
       </View>
 
       <View style={styles.monthGrid}>
-        {MONTH_CELLS.map((cell) => {
+        {cells.map((cell) => {
           if (cell.blank) {
             return <View key={cell.key} style={styles.monthCell} />;
           }
 
-          const count = tasks.filter(
-            (task) => task.ordinal === cell.ordinal && task.kind !== 'wrap',
-          ).length;
+          const cellTasks = tasksForOrdinal(tasks, cell.ordinal).filter(
+            (task) => task.kind !== 'wrap',
+          );
           const isActive = cell.ordinal === activeOrdinal;
-          const isToday = cell.ordinal === TODAY_ORDINAL;
+          const isDayToday = cell.ordinal === TODAY_ORDINAL;
 
           return (
             <Pressable
@@ -661,26 +866,28 @@ function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask }) {
                 style={[
                   styles.monthDay,
                   isActive && styles.monthDayActive,
-                  !isActive && isToday && styles.monthDayToday,
+                  !isActive && isDayToday && styles.monthDayToday,
                 ]}
               >
                 <Text
                   style={[
                     styles.monthDayText,
                     isActive && styles.monthDayTextActive,
-                    !isActive && isToday && styles.monthDayTextToday,
+                    !isActive && isDayToday && styles.monthDayTextToday,
                   ]}
                 >
                   {cell.day}
                 </Text>
               </View>
-              <View style={styles.dotsRow}>
-                {Array.from({ length: Math.min(count, 3) }).map((_, index) => (
+
+              <View style={styles.monthBars}>
+                {cellTasks.slice(0, 3).map((task) => (
                   <View
-                    key={index}
+                    key={task.id}
                     style={[
-                      styles.monthDot,
-                      isActive && styles.monthDotActive,
+                      styles.monthBar,
+                      { backgroundColor: taskColor(task) },
+                      isActive && styles.monthBarActive,
                     ]}
                   />
                 ))}
@@ -690,44 +897,49 @@ function MonthView({ activeOrdinal, tasks, onSelectDay, onOpenTask }) {
         })}
       </View>
 
-      <View style={styles.monthAgendaHeader}>
-        <Text style={styles.monthAgendaTitle}>
-          {WEEKDAY_LONG[selectedInfo.weekdayIndex]} {selectedInfo.day}
-        </Text>
-        <Text style={styles.monthAgendaMeta}>
-          {selectedTasks.length} block{selectedTasks.length === 1 ? '' : 's'}
-        </Text>
+      <View style={styles.agendaHeader}>
+        <View>
+          <Text style={styles.agendaTitle}>
+            {WEEKDAY_LONG[selectedInfo.weekdayIndex]}{' '}
+            {selectedInfo.monthShort} {selectedInfo.day}
+          </Text>
+          <Text style={styles.agendaSub}>
+            {selectedTasks.length
+              ? `${selectedTasks.length} block${selectedTasks.length === 1 ? '' : 's'} planned`
+              : 'Nothing planned yet'}
+          </Text>
+        </View>
+        {activeOrdinal === TODAY_ORDINAL ? (
+          <View style={styles.todayPill}>
+            <Text style={styles.todayPillText}>Today</Text>
+          </View>
+        ) : null}
       </View>
 
       {selectedTasks.length ? (
         selectedTasks.map((task) => (
-          <CompactTaskRow
+          <AgendaCard
             key={task.id}
             task={task}
             onPress={() => onOpenTask(task)}
           />
         ))
       ) : (
-        <Text style={styles.monthEmpty}>
-          Nothing scheduled. Tap another day or add a task.
-        </Text>
+        <EmptyPlan
+          title="A clear day"
+          subtitle="Pick another day, or add a small block."
+          onAdd={onAdd}
+          compact
+        />
       )}
     </View>
   );
 }
 
-/* ------------------------------------------------------------- Shared rows */
+/* ------------------------------------------------------------- Shared bits */
 
-function CompactTaskRow({ task, onPress }) {
+function AgendaCard({ task, onPress }) {
   const meta = statusLabelFor(task);
-  const dotColor =
-    task.kind === 'meeting'
-      ? colors.tertiary
-      : task.kind === 'break'
-        ? colors.outlineVariant
-        : task.kind === 'signoff'
-          ? colors.emerald
-          : colors.primaryContainer;
 
   return (
     <Pressable
@@ -735,29 +947,41 @@ function CompactTaskRow({ task, onPress }) {
       accessibilityLabel={task.title}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.compactRow,
+        styles.agendaCard,
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.compactDot, { backgroundColor: dotColor }]} />
-      <View style={styles.flex}>
-        <Text style={styles.compactTitle} numberOfLines={1}>
+      <View
+        style={[styles.agendaRail, { backgroundColor: taskColor(task) }]}
+      />
+
+      <View style={styles.agendaTime}>
+        <Text style={styles.agendaStart}>{task.startLabel}</Text>
+        <View
+          style={[styles.agendaTimeDot, { backgroundColor: taskColor(task) }]}
+        />
+      </View>
+
+      <View style={styles.agendaBody}>
+        <Text style={styles.agendaCardTitle} numberOfLines={2}>
           {task.title}
         </Text>
-        <Text style={styles.compactMeta} numberOfLines={1}>
-          {task.startLabel} · {task.workspace}
+        <Text style={styles.agendaCardMeta} numberOfLines={1}>
+          {task.workspace}
+          {task.meta ? ` · ${task.meta}` : ''}
         </Text>
       </View>
+
       {meta ? (
         <View
           style={[
-            styles.compactStatus,
+            styles.agendaStatus,
             meta.tone === 'success' ? styles.readyPill : styles.draftPill,
           ]}
         >
           <Text
             style={[
-              styles.compactStatusText,
+              styles.agendaStatusText,
               meta.tone === 'success' ? styles.readyText : styles.draftText,
             ]}
           >
@@ -765,8 +989,31 @@ function CompactTaskRow({ task, onPress }) {
           </Text>
         </View>
       ) : null}
+
       <ChevronGlyph direction="right" color={colors.secondary} size={13} />
     </Pressable>
+  );
+}
+
+function EmptyPlan({ title, subtitle, onAdd, compact = false }) {
+  return (
+    <View style={[styles.emptyPlan, compact && styles.emptyPlanCompact]}>
+      <View style={styles.emptyIcon}>
+        <CalendarIcon color={colors.primary} size={18} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptySub}>{subtitle}</Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onAdd}
+        style={({ pressed }) => [
+          styles.emptyBtn,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Text style={styles.emptyBtnText}>Quick add</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -812,6 +1059,23 @@ function SyncDot({ label }) {
   );
 }
 
+function statusLabelFor(task) {
+  if (task.status === 'approved') return { label: 'Approved', tone: 'success' };
+  if (task.status === 'done') return { label: 'Done', tone: 'success' };
+  if (task.status === 'ready') return { label: 'Ready', tone: 'success' };
+  if (task.status === 'joined') return { label: 'Joined', tone: 'success' };
+  if (task.status === 'draft') return { label: 'Draft', tone: 'muted' };
+  return null;
+}
+
+function taskColor(task) {
+  if (task.kind === 'meeting') return colors.tertiary;
+  if (task.kind === 'focus') return colors.primaryContainer;
+  if (task.kind === 'break') return colors.outlineVariant;
+  if (task.kind === 'signoff') return colors.emerald;
+  return colors.primaryFixed;
+}
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -827,8 +1091,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  pressed: {
+    opacity: 0.68,
+  },
 
-  /* Title + segmented control */
+  /* Title */
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -836,21 +1103,53 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.md,
   },
+  titleCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   screenTitle: {
     ...type.headlineMobile,
   },
+  screenSub: {
+    ...type.bodySm,
+    color: colors.secondary,
+    marginTop: 1,
+  },
+  todayBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.28)',
+  },
+  todayBtnDisabled: {
+    backgroundColor: colors.surfaceContainer,
+    borderColor: colors.outlineSofter,
+  },
+  todayBtnText: {
+    ...type.labelMd,
+    color: '#92400e',
+  },
+  todayBtnTextDisabled: {
+    color: colors.secondary,
+  },
+
+  /* Segmented control */
   segmented: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    padding: 3,
+    padding: 4,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceContainer,
+    marginBottom: spacing.md,
     ...shadows.chip,
   },
   segment: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 7,
     borderRadius: radii.pill,
   },
   segmentActive: {
@@ -868,13 +1167,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
 
-  /* Status */
+  /* Status row */
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   statusPill: {
     flexDirection: 'row',
@@ -894,49 +1193,183 @@ const styles = StyleSheet.create({
   },
   statusText: {
     ...type.labelMd,
-    color: colors.onSurface,
     fontSize: 10.5,
+    color: colors.onSurface,
   },
 
-  /* Schedule */
-  schedule: {
-    gap: 14,
+  /* Day */
+  dayWrap: {
+    gap: spacing.lg,
   },
-  scheduleRow: {
+  dayHero: {
+    backgroundColor: colors.inverseSurface,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    ...shadows.floating,
+  },
+  dayHeroTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: spacing.md,
   },
-  timeGutter: {
-    width: 56,
-    paddingTop: 4,
+  dayHeroCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dayHeroKicker: {
+    ...type.labelSm,
+    color: colors.primaryContainer,
+    letterSpacing: 1,
+  },
+  dayHeroTitle: {
+    ...type.headlineMd,
+    color: colors.inverseOnSurface,
+    marginTop: 3,
+  },
+  dayHeroDate: {
+    ...type.bodySm,
+    color: colors.white70,
+    marginTop: 1,
+  },
+  dayHeroCount: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 58,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  dayHeroCountValue: {
+    fontSize: 22,
+    lineHeight: 24,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: colors.primaryContainer,
+  },
+  dayHeroCountLabel: {
+    ...type.labelSm,
+    color: colors.white70,
+    marginTop: 2,
+  },
+  dayHeroStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+  },
+  dayHeroStat: {
+    flex: 1,
+  },
+  dayHeroStatValue: {
+    fontSize: 15,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: colors.inverseOnSurface,
+  },
+  dayHeroStatLabel: {
+    ...type.labelSm,
+    color: colors.white70,
+    marginTop: 2,
+  },
+  dayHeroDivider: {
+    width: 1,
+    height: 28,
+    marginHorizontal: spacing.md,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  dayProgress: {
+    height: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  dayProgressFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  swipeHint: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  swipeHintText: {
+    ...type.labelSm,
+    fontSize: 9,
+    letterSpacing: 0.2,
+    color: colors.secondary,
+  },
+
+  /* Day rail */
+  dayRail: {
+    gap: 0,
+  },
+  railRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  railTime: {
+    width: 52,
+    paddingTop: 13,
     alignItems: 'flex-end',
   },
-  timeLabel: {
-    ...type.labelSm,
-    color: colors.secondary,
-    letterSpacing: 0.3,
-  },
-  timeLabelCurrent: {
-    color: colors.onSurface,
+  railStart: {
+    fontSize: 10,
+    lineHeight: 12,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
+    color: colors.onSurface,
+    textAlign: 'right',
+  },
+  railEnd: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.secondary,
+    marginTop: 3,
   },
   nowPill: {
-    marginTop: 3,
-    paddingHorizontal: 7,
+    marginTop: 4,
+    paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
   },
   nowPillText: {
-    fontSize: 9,
+    fontSize: 8,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     color: colors.onPrimaryFixed,
   },
-  blockArea: {
+  railTrack: {
+    width: 14,
+    alignItems: 'center',
+    paddingTop: 16,
+  },
+  railDot: {
+    width: 9,
+    height: 9,
+    borderRadius: radii.pill,
+  },
+  railLine: {
+    width: 2,
+    flex: 1,
+    marginTop: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerHigh,
+  },
+  railCard: {
     flex: 1,
     minWidth: 0,
+    paddingBottom: 12,
   },
+
+  /* Blocks */
   block: {
     borderRadius: radii.lg,
     padding: spacing.lg,
@@ -961,46 +1394,10 @@ const styles = StyleSheet.create({
   },
   doneText: {
     textDecorationLine: 'line-through',
-    opacity: 0.75,
+    opacity: 0.72,
   },
 
-  /* Now marker + inline axis */
-  nowLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: spacing.sm,
-  },
-  nowLineDot: {
-    width: 9,
-    height: 9,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-    ...shadows.chip,
-  },
-  nowLineBar: {
-    flex: 1,
-    height: 2,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  inlineAxis: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  axisLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  axisLabel: {
-    ...type.labelSm,
-    color: colors.secondary,
-  },
-
-  /* Meeting block */
+  /* Meeting */
   meetingBlock: {
     backgroundColor: colors.tertiaryFixed,
     ...shadows.card,
@@ -1043,12 +1440,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  /* Urgent block */
-  urgentBlock: {
+  /* Focus */
+  focusBlock: {
     backgroundColor: colors.primaryFixed,
     ...shadows.card,
   },
-  urgentPill: {
+  focusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1058,39 +1455,39 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryContainer,
     ...shadows.chip,
   },
-  urgentDot: {
+  focusDot: {
     width: 5,
     height: 5,
     borderRadius: radii.pill,
     backgroundColor: colors.onPrimaryFixed,
   },
-  urgentPillText: {
+  focusPillText: {
     fontSize: 8.5,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     letterSpacing: 0.4,
     color: colors.onPrimaryFixed,
   },
-  urgentAlloc: {
+  focusAlloc: {
     ...type.labelMd,
     color: colors.onPrimaryFixed,
     opacity: 0.8,
   },
-  urgentTitle: {
+  focusTitle: {
     ...type.headlineSm,
     color: colors.onPrimaryFixed,
   },
-  urgentTime: {
+  focusTime: {
     ...type.bodySm,
     color: colors.onPrimaryFixed,
     opacity: 0.8,
     marginTop: 2,
   },
-  urgentMeta: {
+  focusMeta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  urgentMetaText: {
+  focusMetaText: {
     ...type.labelMd,
     color: colors.onPrimaryFixed,
     fontSize: 10.5,
@@ -1109,7 +1506,7 @@ const styles = StyleSheet.create({
     marginLeft: 1,
   },
 
-  /* Break block */
+  /* Break */
   breakBlock: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1150,7 +1547,7 @@ const styles = StyleSheet.create({
     color: colors.secondary,
   },
 
-  /* Simple light block */
+  /* Simple */
   simpleBlock: {
     backgroundColor: colors.surfaceContainerLowest,
     borderWidth: 1,
@@ -1161,7 +1558,7 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     color: colors.secondary,
     flexShrink: 1,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   simpleStatus: {
     paddingHorizontal: 9,
@@ -1196,9 +1593,15 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     flex: 1,
   },
+  simpleMetaLine: {
+    ...type.bodySm,
+    color: colors.secondary,
+    marginTop: 5,
+    fontSize: 10.5,
+  },
 
-  /* Empty day */
-  emptySchedule: {
+  /* Empty */
+  emptyPlan: {
     alignItems: 'center',
     paddingVertical: spacing.xxl,
     paddingHorizontal: spacing.xl,
@@ -1207,6 +1610,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.outlineSofter,
     ...shadows.card,
+  },
+  emptyPlanCompact: {
+    paddingVertical: spacing.xl,
+  },
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
   },
   emptyTitle: {
     ...type.labelLg,
@@ -1229,107 +1644,210 @@ const styles = StyleSheet.create({
     color: colors.onPrimaryFixed,
   },
 
+  /* Wrap axis */
+  wrapAxis: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  axisLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.surfaceContainerHigh,
+  },
+  axisLabel: {
+    ...type.labelSm,
+    color: colors.secondary,
+  },
+  footNote: {
+    ...type.labelSm,
+    color: colors.secondary,
+    textAlign: 'center',
+    marginTop: -spacing.sm,
+  },
+
   /* Week */
   weekWrap: {
-    gap: 12,
-  },
-  weekSummary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radii.xl,
+  },
+  weekHero: {
     backgroundColor: colors.inverseSurface,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
     ...shadows.floating,
   },
-  weekSummaryTitle: {
-    ...type.headlineSm,
-    color: colors.inverseOnSurface,
-  },
-  weekSummarySub: {
-    ...type.bodySm,
-    color: colors.white70,
-    marginTop: 2,
-  },
-  weekStats: {
+  weekHeroTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
   },
-  weekStat: {
-    alignItems: 'flex-end',
+  weekHeroCopy: {
+    flex: 1,
+    alignItems: 'center',
+    minWidth: 0,
   },
-  weekStatValue: {
-    fontSize: 15,
+  weekHeroKicker: {
+    ...type.labelSm,
+    color: colors.primaryContainer,
+    letterSpacing: 1,
+  },
+  weekHeroTitle: {
+    ...type.headlineMd,
+    color: colors.inverseOnSurface,
+    marginTop: 2,
+  },
+  weekNav: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  weekNavDisabled: {
+    opacity: 0.3,
+  },
+  weekNavText: {
+    color: colors.inverseOnSurface,
+    fontSize: 24,
+    lineHeight: 26,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    marginTop: -2,
+  },
+  navPressed: {
+    transform: [{ scale: 0.94 }],
+  },
+  weekHeroStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+  },
+  weekHeroStat: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  weekHeroStatValue: {
+    fontSize: 16,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
     color: colors.primaryContainer,
   },
-  weekStatLabel: {
-    fontSize: 8.5,
-    fontFamily: 'PlusJakartaSans_700Bold',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+  weekHeroStatLabel: {
+    ...type.labelSm,
     color: colors.white70,
+    marginTop: 2,
   },
-  weekStatDivider: {
+  weekHeroDivider: {
     width: 1,
     height: 26,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  weekDay: {
-    borderRadius: radii.xl,
+  weekStrip: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  weekCol: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: radii.md,
     backgroundColor: colors.surfaceContainerLowest,
     borderWidth: 1,
     borderColor: colors.outlineSofter,
-    overflow: 'hidden',
   },
-  weekDayActive: {
+  weekColActive: {
+    backgroundColor: colors.amberSoft,
     borderColor: colors.primaryContainer,
     ...shadows.card,
   },
-  weekDayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
+  weekColDay: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.secondary,
+    textTransform: 'uppercase',
   },
-  weekDayBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainer,
+  weekColDayActive: {
+    color: colors.onPrimaryFixed,
+  },
+  weekColDate: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 4,
   },
-  weekDayBadgeActive: {
+  weekColDateActive: {
     backgroundColor: colors.primaryContainer,
   },
-  weekDayBadgeToday: {
+  weekColDateToday: {
     borderWidth: 1.5,
     borderColor: colors.primaryContainer,
   },
-  weekDayBadgeText: {
-    fontSize: 15,
-    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  weekColDateText: {
+    fontSize: 13,
+    fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.onSurface,
   },
-  weekDayBadgeTextActive: {
+  weekColDateTextActive: {
+    color: colors.onPrimaryFixed,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  weekColDateTextToday: {
+    color: colors.primary,
+  },
+  weekColBars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    height: 4,
+    marginTop: 6,
+  },
+  weekColBar: {
+    width: 7,
+    height: 3,
+    borderRadius: radii.pill,
+  },
+  weekColBarActive: {
+    backgroundColor: colors.onPrimaryFixed,
+  },
+  weekColCount: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.secondary,
+    marginTop: 5,
+  },
+  weekColCountActive: {
     color: colors.onPrimaryFixed,
   },
-  weekDayName: {
+
+  /* Agenda (week + month) */
+  agendaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  agendaTitle: {
     ...type.labelLg,
     color: colors.onSurface,
   },
-  weekDayMeta: {
+  agendaSub: {
     ...type.bodySm,
     color: colors.secondary,
     marginTop: 1,
     fontSize: 11,
   },
   todayPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: radii.pill,
     backgroundColor: colors.amberSoft,
   },
@@ -1338,26 +1856,104 @@ const styles = StyleSheet.create({
     fontFamily: 'PlusJakartaSans_700Bold',
     color: '#92400e',
   },
-  weekDayBody: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
-    gap: 8,
+  agendaCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 10,
+    paddingRight: 10,
+    paddingLeft: 0,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    marginBottom: 8,
+    overflow: 'hidden',
+    ...shadows.chip,
   },
-  weekDayEmpty: {
+  agendaRail: {
+    width: 4,
+    alignSelf: 'stretch',
+    borderTopRightRadius: radii.pill,
+    borderBottomRightRadius: radii.pill,
+  },
+  agendaTime: {
+    width: 62,
+    alignItems: 'flex-end',
+    paddingLeft: 4,
+  },
+  agendaStart: {
+    fontSize: 9.5,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    color: colors.onSurface,
+  },
+  agendaTimeDot: {
+    width: 5,
+    height: 5,
+    borderRadius: radii.pill,
+    marginTop: 4,
+  },
+  agendaBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  agendaCardTitle: {
+    ...type.labelMd,
+    color: colors.onSurface,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  agendaCardMeta: {
     ...type.bodySm,
     color: colors.secondary,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
+    marginTop: 2,
+    fontSize: 10,
+  },
+  agendaStatus: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  agendaStatusText: {
+    fontSize: 8.5,
+    fontFamily: 'PlusJakartaSans_700Bold',
   },
 
   /* Month */
   monthWrap: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   monthHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: 4,
+  },
+  monthHeaderCopy: {
+    flex: 1,
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  monthNav: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...shadows.chip,
+  },
+  monthNavDisabled: {
+    opacity: 0.35,
+  },
+  monthNavText: {
+    color: colors.onSurface,
+    fontSize: 24,
+    lineHeight: 26,
+    fontFamily: 'PlusJakartaSans_500Medium',
+    marginTop: -2,
   },
   monthTitle: {
     ...type.headlineSm,
@@ -1366,22 +1962,8 @@ const styles = StyleSheet.create({
   monthSub: {
     ...type.bodySm,
     color: colors.secondary,
-    marginTop: 2,
-  },
-  monthLegend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  monthLegendDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  monthLegendText: {
-    ...type.labelSm,
-    color: colors.secondary,
+    marginTop: 1,
+    fontSize: 10.5,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -1403,16 +1985,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.outlineSofter,
     paddingVertical: spacing.sm,
-    ...shadows.chip,
+    ...shadows.card,
   },
   monthCell: {
     width: `${100 / 7}%`,
     alignItems: 'center',
-    paddingVertical: 5,
+    paddingVertical: 4,
   },
   monthDay: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1426,7 +2008,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryContainer,
   },
   monthDayText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontFamily: 'PlusJakartaSans_600SemiBold',
     color: colors.onSurface,
   },
@@ -1438,77 +2020,20 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
   },
-  dotsRow: {
+  monthBars: {
     flexDirection: 'row',
     gap: 2,
-    height: 6,
+    height: 5,
     marginTop: 3,
     alignItems: 'center',
   },
-  monthDot: {
-    width: 4,
-    height: 4,
+  monthBar: {
+    width: 5,
+    height: 3,
     borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
   },
-  monthDotActive: {
+  monthBarActive: {
     backgroundColor: colors.onPrimaryFixed,
-  },
-  monthAgendaHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.sm,
-  },
-  monthAgendaTitle: {
-    ...type.labelLg,
-    color: colors.onSurface,
-  },
-  monthAgendaMeta: {
-    ...type.labelSm,
-    color: colors.secondary,
-  },
-  monthEmpty: {
-    ...type.bodySm,
-    color: colors.secondary,
-    paddingVertical: spacing.lg,
-    textAlign: 'center',
-  },
-
-  /* Compact rows (week + month) */
-  compactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceContainerLow,
-  },
-  compactDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-  },
-  compactTitle: {
-    ...type.labelMd,
-    color: colors.onSurface,
-    fontSize: 12,
-  },
-  compactMeta: {
-    ...type.bodySm,
-    color: colors.secondary,
-    marginTop: 1,
-    fontSize: 10.5,
-  },
-  compactStatus: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  compactStatusText: {
-    fontSize: 8.5,
-    fontFamily: 'PlusJakartaSans_700Bold',
   },
 
   /* Avatars */
@@ -1559,8 +2084,5 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

@@ -3,7 +3,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,8 +10,15 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '../components/ui';
 import { colors, radius, spacing, typography } from '../theme';
+
+/** Seed account for local demos until auth is wired up. */
+const DEMO_ACCOUNT = {
+  email: 'sarah@studio.com',
+  password: 'TickitDemo123!',
+};
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -28,6 +34,12 @@ export default function SignInScreen() {
     } else {
       router.replace('/');
     }
+  }
+
+  function handleUseDemo() {
+    setEmail(DEMO_ACCOUNT.email);
+    setPassword(DEMO_ACCOUNT.password);
+    setErrors({});
   }
 
   function handleSignIn() {
@@ -137,6 +149,24 @@ export default function SignInScreen() {
                 if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
               }}
             />
+
+            {/* Demo sample account */}
+            <Pressable
+              onPress={handleUseDemo}
+              accessibilityRole="button"
+              accessibilityLabel="Use demo account"
+              style={({ pressed }) => [
+                styles.demoRow,
+                pressed && styles.demoPressed,
+              ]}
+            >
+              <View style={styles.demoDot} />
+              <View style={styles.demoCopy}>
+                <Text style={styles.demoLabel}>Use demo account</Text>
+                <Text style={styles.demoValue}>{DEMO_ACCOUNT.email}</Text>
+              </View>
+              <Text style={styles.demoAction}>Fill</Text>
+            </Pressable>
 
             {/* Remember checkbox */}
             <Pressable
@@ -274,6 +304,43 @@ const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
     marginBottom: spacing.lg,
+  },
+  demoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.cardTinted,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  demoPressed: {
+    opacity: 0.75,
+  },
+  demoDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  demoCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  demoLabel: {
+    ...typography.labelMd,
+    color: colors.text,
+  },
+  demoValue: {
+    ...typography.bodySm,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  demoAction: {
+    ...typography.labelMd,
+    color: colors.primaryDark,
   },
   checkboxRow: {
     flexDirection: 'row',
