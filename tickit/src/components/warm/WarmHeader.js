@@ -8,6 +8,7 @@ export default function WarmHeader({
   workspace = 'Design Core',
   profileLabel = 'S',
   unread = true,
+  onSearch,
 }) {
   const router = useRouter();
 
@@ -52,7 +53,7 @@ export default function WarmHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Search"
-          onPress={() => router.push('/search')}
+          onPress={onSearch || (() => router.push('/search'))}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         >
           <SearchIcon color={colors.secondary} size={17} />

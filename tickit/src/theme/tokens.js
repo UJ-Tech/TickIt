@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { fonts } from './typography';
+
 /**
  * Warm Pill design tokens.
  *
@@ -78,76 +80,76 @@ export const spacing = {
 
 export const type = {
   display: {
+    fontFamily: fonts.extraBold,
     fontSize: 40,
     lineHeight: 44,
-    fontWeight: '800',
     letterSpacing: -1.5,
     color: colors.onSurface,
   },
   hero: {
+    fontFamily: fonts.bold,
     fontSize: 18,
     lineHeight: 22,
-    fontWeight: '700',
     letterSpacing: -0.4,
     color: colors.onSurface,
   },
   headlineMobile: {
+    fontFamily: fonts.bold,
     fontSize: 26,
     lineHeight: 34,
-    fontWeight: '700',
     letterSpacing: -0.5,
     color: colors.onSurface,
   },
   headlineMd: {
+    fontFamily: fonts.bold,
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: '700',
     letterSpacing: -0.3,
     color: colors.onSurface,
   },
   headlineSm: {
+    fontFamily: fonts.semiBold,
     fontSize: 17,
     lineHeight: 23,
-    fontWeight: '700',
     letterSpacing: -0.2,
     color: colors.onSurface,
   },
   bodyLg: {
+    fontFamily: fonts.regular,
     fontSize: 15,
     lineHeight: 22,
-    fontWeight: '400',
     color: colors.onSurface,
   },
   bodyMd: {
+    fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 19,
-    fontWeight: '400',
     color: colors.secondary,
   },
   bodySm: {
+    fontFamily: fonts.medium,
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '500',
     color: colors.secondary,
   },
   labelLg: {
+    fontFamily: fonts.bold,
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '700',
     letterSpacing: 0.2,
     color: colors.onSurface,
   },
   labelMd: {
+    fontFamily: fonts.semiBold,
     fontSize: 11,
     lineHeight: 15,
-    fontWeight: '600',
     letterSpacing: 0.4,
     color: colors.onSurface,
   },
   labelSm: {
+    fontFamily: fonts.bold,
     fontSize: 9.5,
     lineHeight: 13,
-    fontWeight: '700',
     letterSpacing: 0.7,
     color: colors.secondary,
   },

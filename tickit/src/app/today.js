@@ -1,6 +1,13 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -9,141 +16,183 @@ import {
   CalendarIcon,
   CheckGlyph,
   ChevronGlyph,
+  DateCarousel,
   FlameGlyph,
   MoonGlyph,
+  ScreenFade,
+  SearchSheet,
+  SwipeableRow,
+  SyncPill,
   VideoGlyph,
   WarmBottomBar,
   WarmHeader,
-  WeekStrip,
 } from '../components/warm';
+import {
+  formatDeepMinutes,
+  isDoneStatus,
+  isOnTrackStatus,
+  ordinalToDateInfo,
+  TODAY_ORDINAL,
+  tasksForOrdinal,
+  WEEKDAY_LONG,
+} from '../data/tasks';
+import {
+  approveTask,
+  hydrateTasks,
+  retrySync,
+  toggleDone,
+  useTasks,
+} from '../store/tasks';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
-
-const STATS = [
-  { key: 'priority', label: 'Priority', value: '2 Urgent' },
-  { key: 'deep', label: 'Deep Work', value: '3h 45m' },
-  { key: 'done', label: 'On Track', value: '62% Done', progress: '62%' },
-];
-
-const TASKS = [
-  {
-    id: 'design-sync',
-    variant: 'tertiary',
-    time: '09:30 AM',
-    meta: 'Google Meet • 45m',
-    title: 'Product Design Sync',
-    description:
-      'Reviewing design tokens, core layout alignment, and sprint commitments.',
-    people: ['M', 'L', 'C'],
-    extraPeople: 3,
-  },
-  {
-    id: 'draft-shells',
-    variant: 'primary',
-    time: '11:00 AM',
-    badge: 'Urgent Focus',
-    title: 'Draft high-fidelity mobile shells for Tickit',
-    description: 'Deep Work Engine • 1h 30m allocated block',
-    action: 'Mark Done',
-    people: ['S', 'D'],
-  },
-  {
-    id: 'client-signoff',
-    variant: 'light',
-    time: '02:00 PM',
-    meta: 'Design Review • 45m',
-    title: 'Client A Sprint Signoff',
-    description:
-      'Presenting completed navigation architecture and live interactive prototypes.',
-    status: 'Ready',
-    footer: 'Deck Prepared',
-  },
-  {
-    id: 'recipe-trigger',
-    variant: 'light',
-    time: '03:30 PM',
-    meta: 'Client A → Ops B • 30m',
-    title: 'Review Cross-Workspace Recipe trigger',
-    description:
-      'Verify webhook automations between workspace dispatch and developer boards.',
-    status: 'Draft',
-    footer: 'Tickit System Guidelines',
-  },
-];
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
-  const [activeDay, setActiveDay] = useState('tue');
-  const [doneIds, setDoneIds] = useState({});
+  const router = useRouter();
+
+  const { tasks, syncState, pending } = useTasks();
+  const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
   const [focusRunning, setFocusRunning] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  const toggleDone = (id) =>
-    setDoneIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  useEffect(() => {
+    hydrateTasks();
+  }, []);
+
+  const activeInfo = ordinalToDateInfo(activeOrdinal);
+  const dayTasks = tasksForOrdinal(tasks, activeOrdinal, {
+    includeBreaks: false,
+  });
+
+  const completed = dayTasks.filter((task) =>
+    isOnTrackStatus(task.status),
+  ).length;
+  const urgent = dayTasks.filter((task) => task.priority === 'urgent').length;
+  const deepMinutes = dayTasks.reduce(
+    (sum, task) => sum + (task.deepMinutes || 0),
+    0,
+  );
+  const percent = dayTasks.length
+    ? Math.round((completed / dayTasks.length) * 100)
+    : 0;
+
+  const stats = [
+    {
+      key: 'priority',
+      value: `${urgent} Urgent`,
+      label: 'Priority',
+      glyph: '!',
+      glyphColor: colors.onPrimaryContainer,
+      glyphBg: colors.amberSoft,
+    },
+    {
+      key: 'deep',
+      value: formatDeepMinutes(deepMinutes),
+      label: 'Deep Work',
+      glyph: '◔',
+      glyphColor: colors.primary,
+      glyphBg: colors.amberSoft,
+    },
+    {
+      key: 'done',
+      value: `${percent}%`,
+      label: 'On Track',
+      glyph: '✓',
+      glyphColor: colors.emerald,
+      glyphBg: colors.emeraldSoft,
+      progress: `${percent}%`,
+    },
+  ];
 
   return (
-    <View style={styles.root}>
+    <ScreenFade style={styles.root}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
           {
             paddingTop: insets.top + 10,
-            paddingBottom: 200 + insets.bottom,
+            paddingBottom: 208 + insets.bottom,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <WarmHeader workspace="Design Core" profileLabel="S" unread />
+        <WarmHeader
+          workspace="Design Core"
+          profileLabel="S"
+          unread
+          onSearch={() => setSearchOpen(true)}
+        />
 
         <View style={styles.hero}>
           <View style={styles.monthPill}>
             <CalendarIcon color={colors.primary} size={13} />
-            <Text style={styles.monthText}>October 2024</Text>
+            <Text style={styles.monthText}>{activeInfo.monthLabel}</Text>
           </View>
 
-          <Text style={styles.heroDate}>24</Text>
-          <Text style={styles.heroDay}>Tuesday</Text>
+          <Text style={styles.heroDate}>{activeInfo.day}</Text>
+          <Text style={styles.heroDay}>
+            {WEEKDAY_LONG[activeInfo.weekdayIndex]}
+          </Text>
           <Text style={styles.heroSub}>Sprint Week 4</Text>
 
-          <View style={styles.streakPill}>
-            <FlameGlyph size={11} />
-            <Text style={styles.streakText}>14-day streak</Text>
+          <View style={styles.badgeRow}>
+            <View style={styles.streakPill}>
+              <FlameGlyph size={11} />
+              <Text style={styles.streakText}>14-day streak</Text>
+            </View>
+            <SyncPill state={syncState} onRetry={retrySync} />
           </View>
 
           <View style={styles.summaryPill}>
             <View style={styles.summaryDot} />
-            <Text style={styles.summaryStrong}>8 tasks aligned</Text>
+            <Text style={styles.summaryStrong}>
+              {dayTasks.length} tasks aligned
+            </Text>
             <Text style={styles.summaryDivider}>•</Text>
-            <Text style={styles.summaryMuted}>3 completed</Text>
+            <Text style={styles.summaryMuted}>{completed} completed</Text>
           </View>
 
-          <WeekStrip
-            activeKey={activeDay}
-            onSelect={setActiveDay}
-            style={styles.weekStrip}
-          />
+          <View style={styles.carousel}>
+            <DateCarousel
+              activeKey={activeInfo.key}
+              onSelect={(info) => setActiveOrdinal(info.ordinal)}
+            />
+          </View>
         </View>
 
         <View style={styles.statsRow}>
-          {STATS.map((stat) => (
+          {stats.map((stat) => (
             <View key={stat.key} style={styles.statCard}>
               <View style={styles.statTop}>
-                {stat.key === 'done' ? (
-                  <View style={styles.statBadge}>
-                    <Text style={styles.statBadgeText}>On Track</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.statLabel}>{stat.label}</Text>
-                )}
-                {stat.key === 'priority' ? <View style={styles.statDot} /> : null}
-                {stat.key === 'deep' ? (
-                  <Text style={styles.statClock}>{'◔'}</Text>
+                <View
+                  style={[
+                    styles.statGlyphWrap,
+                    { backgroundColor: stat.glyphBg },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statGlyph,
+                      { color: stat.glyphColor },
+                    ]}
+                  >
+                    {stat.glyph}
+                  </Text>
+                </View>
+                {stat.progress ? (
+                  <Text style={styles.statPercent}>{stat.progress}</Text>
                 ) : null}
               </View>
+
               <Text style={styles.statValue}>{stat.value}</Text>
-              {stat.key === 'done' ? (
+              <Text style={styles.statLabel}>{stat.label}</Text>
+
+              {stat.progress ? (
                 <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: stat.progress }]} />
+                  <View
+                    style={[styles.progressFill, { width: stat.progress }]}
+                  />
                 </View>
               ) : null}
             </View>
@@ -153,21 +202,40 @@ export default function TodayScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Today’s Timeline</Text>
-            <View style={styles.sectionHint}>
-              <Text style={styles.sectionHintText}>Swipe to act</Text>
+            <View style={styles.gestureLegend}>
+              <Text style={styles.gestureText}>← Approve</Text>
+              <Text style={styles.gestureDot}>·</Text>
+              <Text style={styles.gestureText}>Edit →</Text>
             </View>
           </View>
 
-          <View style={styles.taskStack}>
-            {TASKS.map((task) => (
-              <TodayTaskCard
-                key={task.id}
-                task={task}
-                done={Boolean(doneIds[task.id])}
-                onToggleDone={toggleDone}
-              />
-            ))}
-          </View>
+          {dayTasks.length === 0 ? (
+            <EmptyDay
+              dayLabel={`${WEEKDAY_LONG[activeInfo.weekdayIndex]} ${activeInfo.day}`}
+              onAdd={() => router.push('/quick-add')}
+            />
+          ) : (
+            <View style={styles.taskStack}>
+              {dayTasks.map((task) => (
+                <SwipeableRow
+                  key={task.id}
+                  onApprove={() => approveTask(task.id)}
+                  onEdit={() =>
+                    router.push({
+                      pathname: '/task-focus',
+                      params: { id: task.id },
+                    })
+                  }
+                >
+                  <TodayTaskCard
+                    task={task}
+                    saving={Boolean(pending[task.id])}
+                    onToggleDone={toggleDone}
+                  />
+                </SwipeableRow>
+              ))}
+            </View>
+          )}
         </View>
 
         <WontFitCard
@@ -189,22 +257,52 @@ export default function TodayScreen() {
           onToggle={() => setFocusRunning((prev) => !prev)}
         />
       </View>
-    </View>
+
+      <SearchSheet
+        visible={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        tasks={tasks}
+      />
+    </ScreenFade>
   );
 }
 
-function TodayTaskCard({ task, done, onToggleDone }) {
+function TodayTaskCard({ task, saving, onToggleDone }) {
   const router = useRouter();
-  const palette = PALETTES[task.variant];
-  const isTertiary = task.variant === 'tertiary';
-  const isPrimary = task.variant === 'primary';
-  const isLight = task.variant === 'light';
+  const palette = PALETTES[task.variant] || PALETTES.light;
+
+  const done = isDoneStatus(task.status);
+  const approved = task.status === 'approved';
+  const isMeeting = task.kind === 'meeting';
+  const isFocus = task.kind === 'focus';
+
+  const statusLabel = approved
+    ? 'Approved'
+    : done
+      ? 'Done'
+      : task.status === 'joined'
+        ? 'Joined'
+        : task.status === 'ready'
+          ? 'Ready'
+          : task.status === 'draft'
+            ? 'Draft'
+            : null;
+
+  const statusTone =
+    done || task.status === 'ready'
+      ? 'success'
+      : task.status === 'draft'
+        ? 'muted'
+        : 'onCard';
+
+  const openTask = () =>
+    router.push({ pathname: '/task-focus', params: { id: task.id } });
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={task.title}
-      onPress={() => router.push('/task-focus')}
+      onPress={openTask}
       style={({ pressed }) => [
         styles.taskCard,
         palette.card,
@@ -215,7 +313,7 @@ function TodayTaskCard({ task, done, onToggleDone }) {
         <View style={styles.taskMetaGroup}>
           <View style={[styles.timePill, palette.timePill]}>
             <Text style={[styles.timePillText, palette.timeText]}>
-              {task.time}
+              {task.startLabel}
             </Text>
           </View>
 
@@ -226,42 +324,45 @@ function TodayTaskCard({ task, done, onToggleDone }) {
           ) : null}
 
           {task.meta ? (
-            <Text
-              style={[styles.taskMeta, palette.meta]}
-              numberOfLines={1}
-            >
+            <Text style={[styles.taskMeta, palette.meta]} numberOfLines={1}>
               {task.meta}
             </Text>
           ) : null}
         </View>
 
-        {task.status ? (
+        {statusLabel ? (
           <View
             style={[
               styles.statusPill,
-              palette.status,
-              isLight && task.status === 'Ready' && styles.statusReady,
+              statusTone === 'success'
+                ? styles.statusSuccess
+                : statusTone === 'muted'
+                  ? styles.statusMuted
+                  : palette.status,
             ]}
           >
             <Text
               style={[
                 styles.statusText,
-                palette.statusText,
-                isLight && task.status === 'Ready' && styles.statusTextReady,
+                statusTone === 'success'
+                  ? styles.statusTextSuccess
+                  : statusTone === 'muted'
+                    ? styles.statusTextMuted
+                    : palette.statusText,
               ]}
             >
-              {task.status}
+              {statusLabel}
             </Text>
           </View>
         ) : (
           <View
             style={[
               styles.iconBubble,
-              isTertiary && styles.iconBubbleOnTertiary,
-              isPrimary && styles.iconBubbleOnPrimary,
+              isMeeting && styles.iconBubbleOnTertiary,
+              isFocus && styles.iconBubbleOnPrimary,
             ]}
           >
-            {isTertiary ? (
+            {isMeeting ? (
               <VideoGlyph color={colors.onTertiaryFixed} size={12} />
             ) : (
               <BoltGlyph color={colors.onPrimaryFixed} size={14} />
@@ -271,11 +372,7 @@ function TodayTaskCard({ task, done, onToggleDone }) {
       </View>
 
       <Text
-        style={[
-          styles.taskTitle,
-          palette.title,
-          done && styles.taskDone,
-        ]}
+        style={[styles.taskTitle, palette.title, done && styles.taskDone]}
         numberOfLines={2}
       >
         {task.title}
@@ -297,43 +394,77 @@ function TodayTaskCard({ task, done, onToggleDone }) {
             />
           ) : (
             <Text style={[styles.footerLabel, palette.footerLabel]}>
-              {task.footer}
+              {task.footer || task.workspace}
             </Text>
           )}
         </View>
 
         <View style={styles.footerRight}>
-          {isTertiary ? (
-            <View style={styles.joinedWrap}>
-              <Text style={styles.joinedText}>Joined</Text>
-              <View style={styles.joinedDot} />
-            </View>
-          ) : null}
-
-          {task.action ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={done ? 'Mark as not done' : 'Mark done'}
+          {isMeeting ? (
+            <ArrowRightGlyph color={colors.onTertiary} size={16} />
+          ) : (
+            <DoneButton
+              saving={saving}
+              done={done}
+              approved={approved}
               onPress={(event) => {
                 event?.stopPropagation?.();
                 onToggleDone(task.id);
               }}
-              style={({ pressed }) => [
-                styles.doneBtn,
-                done && styles.doneBtnActive,
-                pressed && styles.doneBtnPressed,
-              ]}
-            >
-              <Text style={styles.doneBtnText}>
-                {done ? 'Done' : task.action}
-              </Text>
-              <CheckGlyph color={colors.onPrimaryFixed} size={12} />
-            </Pressable>
-          ) : null}
+            />
+          )}
 
-          {isLight ? <ArrowRightGlyph color={colors.secondary} size={16} /> : null}
+          {!isMeeting && !isFocus ? (
+            <ArrowRightGlyph color={colors.secondary} size={16} />
+          ) : null}
         </View>
       </View>
+    </Pressable>
+  );
+}
+
+function DoneButton({ saving, done, approved, onPress }) {
+  if (saving) {
+    return (
+      <View style={[styles.doneBtn, styles.doneBtnSaving]}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={styles.doneBtnText}>Saving</Text>
+      </View>
+    );
+  }
+
+  if (done) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Mark as not done"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.doneBtn,
+          styles.doneBtnDone,
+          pressed && styles.doneBtnPressed,
+        ]}
+      >
+        <CheckGlyph color={colors.emerald} size={12} />
+        <Text style={[styles.doneBtnText, styles.doneBtnTextDone]}>
+          {approved ? 'Approved' : 'Done'}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Mark done"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.doneBtn,
+        pressed && styles.doneBtnPressed,
+      ]}
+    >
+      <Text style={styles.doneBtnText}>Mark Done</Text>
+      <CheckGlyph color={colors.onPrimaryFixed} size={12} />
     </Pressable>
   );
 }
@@ -368,6 +499,27 @@ function AvatarStack({ people, extra, tone }) {
           <Text style={styles.stackAvatarExtraText}>{`+${extra}`}</Text>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function EmptyDay({ dayLabel, onAdd }) {
+  return (
+    <View style={styles.emptyDay}>
+      <View style={styles.emptyIcon}>
+        <MoonGlyph size={18} />
+      </View>
+      <Text style={styles.emptyTitle}>Nothing planned for {dayLabel}</Text>
+      <Text style={styles.emptySub}>
+        Keep the space open, or add one small thing.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onAdd}
+        style={({ pressed }) => [styles.emptyBtn, pressed && styles.pressed]}
+      >
+        <Text style={styles.emptyBtnText}>Quick add</Text>
+      </Pressable>
     </View>
   );
 }
@@ -475,6 +627,14 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     marginTop: 2,
   },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -485,12 +645,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.amberSoft,
     borderWidth: 1,
     borderColor: 'rgba(245,158,11,0.3)',
-    marginTop: 10,
   },
   streakText: {
     color: '#92400e',
     fontSize: 10.5,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
   },
   summaryPill: {
     flexDirection: 'row',
@@ -513,7 +672,7 @@ const styles = StyleSheet.create({
   },
   summaryStrong: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans_600SemiBold',
     color: colors.onSurface,
   },
   summaryDivider: {
@@ -522,11 +681,12 @@ const styles = StyleSheet.create({
   },
   summaryMuted: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontFamily: 'PlusJakartaSans_500Medium',
     color: colors.secondary,
   },
-  weekStrip: {
-    marginTop: spacing.xl,
+  carousel: {
+    width: '100%',
+    marginTop: spacing.lg,
   },
 
   /* Stats */
@@ -548,42 +708,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 5,
-    minHeight: 16,
+    marginBottom: 8,
+    minHeight: 22,
+  },
+  statGlyphWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statGlyph: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  },
+  statPercent: {
+    fontSize: 9,
+    fontFamily: 'PlusJakartaSans_700Bold',
+    color: colors.secondary,
+  },
+  statValue: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    letterSpacing: -0.4,
+    color: colors.onSurface,
   },
   statLabel: {
+    marginTop: 2,
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: colors.secondary,
-  },
-  statDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  statClock: {
-    fontSize: 12,
-    color: colors.primaryContainer,
-  },
-  statBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: radii.pill,
-    backgroundColor: colors.emeraldSoft,
-  },
-  statBadgeText: {
-    fontSize: 8.5,
-    fontWeight: '700',
-    color: colors.emerald,
-  },
-  statValue: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    color: colors.onSurface,
   },
   progressTrack: {
     height: 5,
@@ -608,20 +765,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 2,
     marginBottom: spacing.md,
+    gap: spacing.sm,
   },
   sectionTitle: {
     ...type.headlineSm,
   },
-  sectionHint: {
+  gestureLegend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceContainer,
   },
-  sectionHintText: {
+  gestureText: {
     ...type.labelSm,
+    fontSize: 9,
+    letterSpacing: 0.2,
     color: colors.secondary,
-    letterSpacing: 0.3,
+  },
+  gestureDot: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
   },
   taskStack: {
     gap: 14,
@@ -679,7 +846,7 @@ const styles = StyleSheet.create({
   },
   timePillText: {
     fontSize: 9.5,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
@@ -691,14 +858,14 @@ const styles = StyleSheet.create({
   },
   focusBadgeText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
     color: colors.primaryContainer,
   },
   taskMeta: {
     fontSize: 11,
-    fontWeight: '500',
+    fontFamily: 'PlusJakartaSans_500Medium',
     flexShrink: 1,
   },
   statusPill: {
@@ -707,34 +874,34 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   statusOnTertiary: {
-    backgroundColor: colors.tertiary,
-  },
-  statusReady: {
-    backgroundColor: colors.emeraldSoft,
-  },
-  statusDraft: {
-    backgroundColor: colors.surfaceContainer,
+    backgroundColor: colors.white20,
   },
   statusOnPrimary: {
     backgroundColor: colors.inkOnAmberLine,
   },
+  statusSuccess: {
+    backgroundColor: colors.emeraldSoft,
+  },
+  statusMuted: {
+    backgroundColor: colors.surfaceContainer,
+  },
   statusText: {
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     letterSpacing: 0.3,
     textTransform: 'uppercase',
   },
   statusTextOnTertiary: {
     color: colors.onTertiary,
   },
-  statusTextReady: {
-    color: colors.emerald,
-  },
-  statusTextDraft: {
-    color: colors.onSecondaryContainer,
-  },
   statusTextOnPrimary: {
     color: colors.onPrimaryFixed,
+  },
+  statusTextSuccess: {
+    color: colors.emerald,
+  },
+  statusTextMuted: {
+    color: colors.onSecondaryContainer,
   },
   iconBubble: {
     width: 28,
@@ -822,7 +989,7 @@ const styles = StyleSheet.create({
   },
   footerLabel: {
     fontSize: 10.5,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans_600SemiBold',
   },
   footerLabelOnTertiary: {
     color: colors.onTertiary,
@@ -853,29 +1020,13 @@ const styles = StyleSheet.create({
   },
   stackAvatarText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
     color: 'rgba(26,27,34,0.75)',
   },
   stackAvatarExtraText: {
     fontSize: 8.5,
-    fontWeight: '800',
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
     color: colors.onTertiary,
-  },
-  joinedWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  joinedText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.tertiaryFixed,
-  },
-  joinedDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.tertiaryFixed,
   },
   doneBtn: {
     flexDirection: 'row',
@@ -886,16 +1037,66 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.inkOnAmberFaint,
   },
-  doneBtnActive: {
-    backgroundColor: colors.onPrimaryFixed,
+  doneBtnSaving: {
+    backgroundColor: colors.amberSoft,
+  },
+  doneBtnDone: {
+    backgroundColor: colors.emeraldSoft,
   },
   doneBtnPressed: {
     transform: [{ scale: 0.96 }],
   },
   doneBtnText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.onPrimaryFixed,
+  },
+  doneBtnTextDone: {
+    color: colors.emerald,
+  },
+
+  /* Empty day */
+  emptyDay: {
+    alignItems: 'center',
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...shadows.card,
+  },
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  emptyTitle: {
+    ...type.labelLg,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...type.bodySm,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  emptyBtn: {
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  emptyBtnText: {
+    ...type.labelMd,
+    color: colors.onPrimaryFixed,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 
   /* Won't fit */
@@ -948,7 +1149,7 @@ const styles = StyleSheet.create({
   },
   protectedText: {
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.onSecondaryContainer,
   },
   chevronOpen: {
@@ -984,13 +1185,13 @@ const styles = StyleSheet.create({
   },
   wontFitRowText: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans_600SemiBold',
     color: colors.onSurface,
     flexShrink: 1,
   },
   wontFitWhen: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans_700Bold',
     color: colors.secondary,
     marginLeft: spacing.sm,
   },
@@ -1040,7 +1241,7 @@ const PALETTES = {
     description: styles.taskDescriptionLight,
     footer: styles.footerLight,
     footerLabel: styles.footerLabelLight,
-    status: styles.statusDraft,
-    statusText: styles.statusTextDraft,
+    status: styles.statusMuted,
+    statusText: styles.statusTextMuted,
   },
 };
