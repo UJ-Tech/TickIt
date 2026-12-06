@@ -1,8 +1,8 @@
 ﻿const { AppError } = require('../middleware/errorHandler');
 const { mapDbError, ensureBoardInWorkspace } = require('./db.service');
 
-const BOARD_COLS = 'id, workspace_id, title, description, kind, created_by, created_at, updated_at';
-const COLUMN_COLS = 'id, workspace_id, board_id, title, position, created_at, updated_at';
+const BOARD_COLS = 'id, workspace_id, title, description, kind, version, created_by, created_at, updated_at';
+const COLUMN_COLS = 'id, workspace_id, board_id, title, position, version, created_at, updated_at';
 
 async function listBoards(userClient, workspaceId) {
   const { data, error } = await userClient

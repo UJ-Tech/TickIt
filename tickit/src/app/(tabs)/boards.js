@@ -11,13 +11,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  deleteBoard,
-  createBoardColumn,
-  fetchBoardColumns,
-  fetchBoards,
-  fetchNotes,
-  updateBoard,
-} from '../../api/client';
+  addBoardColumn as addColumnToBoard,
+  archiveBoard,
+  hydrateBoards,
+  loadBoardColumns,
+  renameBoard,
+  useBoards,
+} from '../../store/boards';
+import { hydrateNotes, useNotes } from '../../store/notes';
 import {
   CheckGlyph,
   MoonGlyph,
@@ -51,56 +52,26 @@ export default function BoardsScreen() {
 
   const { tasks } = useTasks();
   const { id: workspaceId, name: workspaceName } = useWorkspace();
+  const { boards: remoteBoards, columnsByBoard, ready: boardsReady } = useBoards();
+  const { notes: remoteNotes, ready: notesReady } = useNotes();
   const [view, setView] = useState(params.boardId ? 'kanban' : 'list');
   const [query, setQuery] = useState('');
   const [urgentOnly, setUrgentOnly] = useState(false);
-  const [remoteBoards, setRemoteBoards] = useState([]);
-  const [remoteNotes, setRemoteNotes] = useState([]);
-  const [remoteColumns, setRemoteColumns] = useState([]);
   const [boardEditorOpen, setBoardEditorOpen] = useState(false);
   const [boardNameDraft, setBoardNameDraft] = useState('');
   const [columnNameDraft, setColumnNameDraft] = useState('');
   const [boardBusy, setBoardBusy] = useState(false);
   const [boardError, setBoardError] = useState('');
   const [confirmBoardDelete, setConfirmBoardDelete] = useState(false);
-  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
-  const [workspaceError, setWorkspaceError] = useState({
-    for: null,
-    message: '',
-  });
 
-  // Derived rather than reset inside the effect, so the effects below only
-  // update state from async callbacks.
-  const loadingWorkspaceData =
-    Boolean(workspaceId) && loadedWorkspaceId !== workspaceId;
-  const workspaceDataError =
-    workspaceError.for === workspaceId ? workspaceError.message : '';
+  const loadingWorkspaceData = Boolean(workspaceId) && !(boardsReady && notesReady);
 
+  // Boards and notes live in their own stores now, so an edit made on another
+  // device arrives through the sync change feed without this screen refetching.
   useEffect(() => {
-    let active = true;
-    if (!workspaceId) return undefined;
-
-    Promise.all([fetchBoards(workspaceId), fetchNotes(workspaceId)])
-      .then(([boardsRes, notesRes]) => {
-        if (!active) return;
-        setRemoteBoards(boardsRes?.boards || []);
-        setRemoteNotes(notesRes?.notes || []);
-        setWorkspaceError({ for: workspaceId, message: '' });
-      })
-      .catch((error) => {
-        if (!active) return;
-        setWorkspaceError({
-          for: workspaceId,
-          message: error?.message || 'Unable to refresh boards and notes.',
-        });
-      })
-      .finally(() => {
-        if (active) setLoadedWorkspaceId(workspaceId);
-      });
-
-    return () => {
-      active = false;
-    };
+    if (!workspaceId) return;
+    void hydrateBoards();
+    void hydrateNotes();
   }, [workspaceId]);
 
   const activeBoard = useMemo(() => {
@@ -110,23 +81,14 @@ export default function BoardsScreen() {
       null;
   }, [params.boardId, remoteBoards]);
 
+  const remoteColumns = useMemo(() => {
+    const boardId = activeBoard?.id;
+    return boardId ? columnsByBoard[boardId] || [] : [];
+  }, [activeBoard, columnsByBoard]);
+
   useEffect(() => {
-    let active = true;
-    // Columns are read through the active board below, so a missing board
-    // shows an empty list without clearing state inside the effect.
-    if (!workspaceId || !activeBoard?.id) return undefined;
-
-    fetchBoardColumns(workspaceId, activeBoard.id)
-      .then((data) => {
-        if (active) setRemoteColumns(data?.columns || []);
-      })
-      .catch(() => {
-        if (active) setRemoteColumns([]);
-      });
-
-    return () => {
-      active = false;
-    };
+    if (!workspaceId || !activeBoard?.id) return;
+    void loadBoardColumns(activeBoard.id);
   }, [workspaceId, activeBoard?.id]);
 
   const boardTasks = useMemo(() => {
@@ -168,7 +130,7 @@ export default function BoardsScreen() {
   const openBoardEditor = () => {
     if (!canManageBoard) return;
 
-    setBoardNameDraft(activeBoard.name || activeBoard.title || '');
+    setBoardNameDraft(activeBoard.title || activeBoard.name || '');
     setBoardError('');
     setConfirmBoardDelete(false);
     setBoardEditorOpen(true);
@@ -178,7 +140,7 @@ export default function BoardsScreen() {
     const name = boardNameDraft.trim();
     if (!name || !workspaceId || !activeBoard?.id || boardBusy) return;
 
-    if (name === (activeBoard.name || activeBoard.title)) {
+    if (name === (activeBoard.title || activeBoard.name)) {
       setBoardEditorOpen(false);
       return;
     }
@@ -186,21 +148,15 @@ export default function BoardsScreen() {
     setBoardBusy(true);
     setBoardError('');
 
-    try {
-      const data = await updateBoard(workspaceId, activeBoard.id, { name });
-      const updated = data?.board ?? { name };
+    const result = await renameBoard(activeBoard.id, name);
 
-      setRemoteBoards((current) =>
-        current.map((board) =>
-          board.id === activeBoard.id ? { ...board, ...updated } : board,
-        ),
-      );
+    if (result?.ok === false) {
+      setBoardError(result.message || 'Unable to rename this board.');
+    } else {
       setBoardEditorOpen(false);
-    } catch (error) {
-      setBoardError(error?.message || 'Unable to rename this board.');
-    } finally {
-      setBoardBusy(false);
     }
+
+    setBoardBusy(false);
   };
 
   const addBoardColumn = async () => {
@@ -208,24 +164,19 @@ export default function BoardsScreen() {
     if (!name || !workspaceId || !activeBoard?.id || boardBusy) return;
     setBoardBusy(true);
     setBoardError('');
-    try {
-      const data = await createBoardColumn(workspaceId, activeBoard.id, {
-        name,
-        title: name,
-        position: remoteColumns.length,
-      });
-      const column = data?.column || data;
-      if (column?.id) setRemoteColumns((current) => [...current, column]);
-      else {
-        const refreshed = await fetchBoardColumns(workspaceId, activeBoard.id);
-        setRemoteColumns(refreshed?.columns || []);
-      }
+
+    const result = await addColumnToBoard(activeBoard.id, {
+      title: name,
+      position: remoteColumns.length,
+    });
+
+    if (result?.ok === false) {
+      setBoardError(result.message || 'Unable to add this column.');
+    } else {
       setColumnNameDraft('');
-    } catch (error) {
-      setBoardError(error?.message || 'Unable to add this column.');
-    } finally {
-      setBoardBusy(false);
     }
+
+    setBoardBusy(false);
   };
 
   const removeActiveBoard = async () => {
@@ -239,19 +190,17 @@ export default function BoardsScreen() {
     setBoardBusy(true);
     setBoardError('');
 
-    try {
-      await deleteBoard(workspaceId, activeBoard.id);
-      setRemoteBoards((current) =>
-        current.filter((board) => board.id !== activeBoard.id),
-      );
+    const result = await archiveBoard(activeBoard.id);
+
+    if (result?.ok === false) {
+      setBoardError(result.message || 'Unable to delete this board.');
+    } else {
       setBoardEditorOpen(false);
       setConfirmBoardDelete(false);
       setView('list');
-    } catch (error) {
-      setBoardError(error?.message || 'Unable to delete this board.');
-    } finally {
-      setBoardBusy(false);
     }
+
+    setBoardBusy(false);
   };
 
   return (
@@ -495,10 +444,6 @@ export default function BoardsScreen() {
             );
           })}
         </View>
-
-        {workspaceDataError ? (
-          <Text style={styles.inlineError}>{workspaceDataError}</Text>
-        ) : null}
 
         {view === 'kanban' ? (
           <KanbanView

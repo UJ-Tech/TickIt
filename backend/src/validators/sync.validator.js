@@ -1,7 +1,7 @@
 const { AppError } = require('../middleware/errorHandler');
 const { isValidUuid } = require('../middleware/authorize');
 
-const ENTITY_TYPES = new Set(['task', 'note', 'board', 'note_checklist']);
+const ENTITY_TYPES = new Set(['task', 'note', 'board', 'board_column', 'note_checklist', 'approval', 'task_comment']);
 const OPERATIONS = new Set(['upsert', 'delete']);
 const RESOLUTIONS = new Set(['keep_mine', 'keep_theirs', 'keep_both']);
 

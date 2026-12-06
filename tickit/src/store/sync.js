@@ -12,13 +12,47 @@ import { getAccessToken } from '../api/session';
 import { uuidv4 } from '../utils/ids';
 import { getWorkspaceSnapshot } from './workspace';
 
-let taskHandlers = {
-  applyRemoteChanges: () => {},
-  remapTaskId: () => {},
-};
+const entityHandlers = new Map();
 
+/**
+ * Register how one entity type merges pulled changes locally.
+ *
+ * Handlers are shaped as `{ applyRemoteChanges(workspaceId, changes, workspaceName), remapId(from, to) }`.
+ * Keeping this generic lets tasks, notes, boards, approvals and checklists all
+ * share the same offline queue and change feed.
+ */
+export function registerSyncEntityHandlers(entityType, handlers) {
+  entityHandlers.set(entityType, {
+    ...(entityHandlers.get(entityType) || {}),
+    ...handlers,
+  });
+}
+
+/** Backwards-compatible helper for the original task-only registration. */
 export function registerSyncTaskHandlers(handlers) {
-  taskHandlers = { ...taskHandlers, ...handlers };
+  registerSyncEntityHandlers('task', handlers);
+}
+
+function dispatchRemoteChanges(workspaceId, changes, workspaceName) {
+  if (!Array.isArray(changes) || changes.length === 0) return;
+
+  const byEntity = new Map();
+  for (const change of changes) {
+    const type = change?.entity_type;
+    if (!type) continue;
+    if (!byEntity.has(type)) byEntity.set(type, []);
+    byEntity.get(type).push(change);
+  }
+
+  for (const [entityType, entityChanges] of byEntity) {
+    const handler = entityHandlers.get(entityType);
+    if (!handler?.applyRemoteChanges) continue;
+    try {
+      handler.applyRemoteChanges(workspaceId, entityChanges, workspaceName);
+    } catch {
+      // One bad merge must not abort the rest of the change feed.
+    }
+  }
 }
 
 /**
@@ -231,12 +265,14 @@ export function syncNow() {
           );
 
           if (
-            queued?.entityType === 'task' &&
+            queued?.entityType &&
             queued.entityId &&
             result.entity?.id &&
             result.entity.id !== queued.entityId
           ) {
-            taskHandlers.remapTaskId(queued.entityId, result.entity.id);
+            const handler = entityHandlers.get(queued.entityType);
+            const remap = handler?.remapId || handler?.remapTaskId;
+            if (remap) remap(queued.entityId, result.entity.id);
           }
         }
 
@@ -262,7 +298,7 @@ export function syncNow() {
         const changes = pulled?.changes ?? [];
         const nextCursor = pulled?.nextCursor ?? cursor;
 
-        taskHandlers.applyRemoteChanges(
+        dispatchRemoteChanges(
           workspaceId,
           changes,
           getWorkspaceSnapshot().name,

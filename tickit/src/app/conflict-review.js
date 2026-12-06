@@ -18,6 +18,9 @@ import {
   syncNow,
   useSync,
 } from '../store/sync';
+import { hydrateApprovals } from '../store/approvals';
+import { hydrateBoards } from '../store/boards';
+import { hydrateNotes } from '../store/notes';
 import { hydrateTasks } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
@@ -26,8 +29,20 @@ const ENTITY_LABELS = {
   task: 'Task',
   note: 'Note',
   board: 'Board',
+  board_column: 'Board column',
+  approval: 'Approval',
   note_checklist: 'Checklist item',
 };
+
+/** Re-read every entity store so a resolution shows up everywhere at once. */
+function refreshStores() {
+  return Promise.all([
+    hydrateTasks({ force: true }),
+    hydrateNotes({ force: true }),
+    hydrateBoards({ force: true }),
+    hydrateApprovals({ force: true }),
+  ]);
+}
 
 const RESOLUTIONS = [
   { key: 'keep_mine', label: 'Keep mine', tone: 'primary' },
@@ -94,7 +109,7 @@ export default function ConflictReviewScreen() {
       return;
     }
 
-    await hydrateTasks({ force: true });
+    await refreshStores();
     await refreshConflicts();
   }
 
@@ -109,7 +124,7 @@ export default function ConflictReviewScreen() {
     if (!result.ok) {
       setError(result.message);
     } else {
-      await hydrateTasks({ force: true });
+      await refreshStores();
     }
 
     setBusyId(null);

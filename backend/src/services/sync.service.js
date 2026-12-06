@@ -5,15 +5,56 @@ const TABLE_BY_ENTITY = {
   task: 'tasks',
   note: 'notes',
   board: 'boards',
+  board_column: 'board_columns',
   note_checklist: 'note_checklists',
+  approval: 'approvals',
+  task_comment: 'task_comments',
 };
 
 const WRITABLE_FIELDS = {
-  task: ['title', 'description', 'status', 'priority', 'kind', 'duration_minutes', 'metadata', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to'],
+  task: ['title', 'description', 'status', 'priority', 'kind', 'duration_minutes', 'metadata', 'due_at', 'position', 'board_id', 'column_id', 'assigned_to', 'approver_id', 'access'],
   note: ['title', 'content'],
   board: ['title', 'description', 'kind'],
+  board_column: ['board_id', 'title', 'position'],
   note_checklist: ['note_id', 'label', 'checked', 'position', 'linked_task_id'],
+  approval: ['target_type', 'target_id', 'approver_id', 'status', 'note', 'decided_by', 'decided_at'],
+  task_comment: ['task_id', 'parent_comment_id', 'content'],
 };
+
+const APPROVAL_DECISIONS = new Set(['approved', 'rejected']);
+
+/**
+ * Approvals are a state machine, not a mutable status field. A queued offline
+ * write may only create a pending request or decide one that is still pending;
+ * re-deciding an approval is refused instead of silently rewriting history.
+ */
+function approvalFields(current, payload, userId) {
+  const fields = pickWritableFields('approval', payload);
+
+  if (!current) {
+    if (fields.status !== undefined && fields.status !== 'pending') {
+      throw new AppError(422, 'validation_failed', 'A new approval must start as pending.');
+    }
+    fields.status = 'pending';
+    delete fields.decided_by;
+    delete fields.decided_at;
+    return fields;
+  }
+
+  if (fields.status === undefined) return fields;
+
+  if (current.status !== 'pending') {
+    throw new AppError(409, 'approval_already_decided', 'This approval has already been decided.');
+  }
+
+  if (!APPROVAL_DECISIONS.has(fields.status)) {
+    throw new AppError(422, 'validation_failed', 'status must be approved or rejected.');
+  }
+
+  fields.decided_by = userId;
+  fields.decided_at = fields.decided_at || new Date().toISOString();
+  return fields;
+}
 
 function pickWritableFields(entityType, payload) {
   const allowed = WRITABLE_FIELDS[entityType] || [];
@@ -40,25 +81,9 @@ async function recordAudit(userClient, workspaceId, actorId, action, entityType,
   }
 }
 
-async function appendSyncChange(userClient, workspaceId, actorId, entityType, entityId, operation, version, payload) {
-  const { data, error } = await userClient
-    .from('sync_changes')
-    .insert({
-      workspace_id: workspaceId,
-      actor_id: actorId,
-      entity_type: entityType,
-      entity_id: entityId,
-      operation,
-      version,
-      payload,
-    })
-    .select('seq')
-    .single();
-
-  if (error) throw mapDbError(error, 'Unable to record sync change.');
-  return data.seq;
-}
-
+// Entity writes are captured by database triggers (`record_sync_change`), so
+// the REST API and offline sync share one change feed. Nothing here needs to
+// append to `sync_changes` manually.
 async function recordSyncOperation(userClient, workspaceId, userId, op, status, resultPayload) {
   const { error } = await userClient.from('sync_operations').insert({
     workspace_id: workspaceId,
@@ -105,11 +130,9 @@ async function pushOneOperation(userClient, workspaceId, userId, op) {
 
     if (delErr) throw mapDbError(delErr, 'Unable to apply delete operation.');
 
-    const version = deleted?.version || 1;
-    const seq = await appendSyncChange(userClient, workspaceId, userId, op.entity_type, op.entity_id, 'delete', version, { id: op.entity_id });
     await recordAudit(userClient, workspaceId, userId, `${op.entity_type}.deleted`, op.entity_type, op.entity_id, { via: 'sync' });
 
-    const result = { status: 'applied', entity_type: op.entity_type, entity_id: op.entity_id, seq };
+    const result = { status: 'applied', entity_type: op.entity_type, entity_id: op.entity_id, version: deleted?.version || 1 };
     await recordSyncOperation(userClient, workspaceId, userId, op, 'applied', result);
     return { idempotency_key: op.idempotency_key, ...result };
   }
@@ -152,7 +175,10 @@ async function pushOneOperation(userClient, workspaceId, userId, op) {
     return { idempotency_key: op.idempotency_key, ...result };
   }
 
-  const fields = pickWritableFields(op.entity_type, op.payload);
+  const fields =
+    op.entity_type === 'approval'
+      ? approvalFields(current, op.payload, userId)
+      : pickWritableFields(op.entity_type, op.payload);
   let saved;
 
   if (current) {
@@ -184,7 +210,6 @@ async function pushOneOperation(userClient, workspaceId, userId, op) {
     saved = data;
   }
 
-  const seq = await appendSyncChange(userClient, workspaceId, userId, op.entity_type, saved.id, 'upsert', saved.version || 1, saved);
   await recordAudit(
     userClient,
     workspaceId,
@@ -195,7 +220,7 @@ async function pushOneOperation(userClient, workspaceId, userId, op) {
     { via: 'sync', version: saved.version || 1 }
   );
 
-  const result = { status: 'applied', entity_type: op.entity_type, entity: saved, seq };
+  const result = { status: 'applied', entity_type: op.entity_type, entity: saved };
   await recordSyncOperation(userClient, workspaceId, userId, op, 'applied', result);
   return { idempotency_key: op.idempotency_key, ...result };
 }
@@ -273,7 +298,6 @@ async function resolveConflict(userClient, workspaceId, conflictId, userId, { re
 
     if (error) throw mapDbError(error, 'Unable to apply client version.');
     entity = data;
-    await appendSyncChange(userClient, workspaceId, userId, conflict.entity_type, entity.id, 'upsert', entity.version || 1, entity);
   } else if (resolution === 'keep_both') {
     const fields = pickWritableFields(conflict.entity_type, merged_payload || conflict.client_payload || {});
     const { data, error } = await userClient
@@ -288,7 +312,6 @@ async function resolveConflict(userClient, workspaceId, conflictId, userId, { re
 
     if (error) throw mapDbError(error, 'Unable to create duplicate copy.');
     entity = data;
-    await appendSyncChange(userClient, workspaceId, userId, conflict.entity_type, entity.id, 'upsert', entity.version || 1, entity);
   }
 
   const { data: resolved, error: resolveErr } = await userClient

@@ -15,7 +15,10 @@ import {
 } from '../api/session';
 import { getOAuthRedirectUri } from '../utils/oauthRedirect';
 import { parseOAuthTokens } from '../utils/oauthCallback';
+import { resetApprovals } from './approvals';
+import { resetBoards } from './boards';
 import { resetFocus } from './focus';
+import { resetNotes } from './notes';
 import { hydratePreferences, resetPreferences } from './preferences';
 import { hydrateProfile, resetProfile } from './profile';
 import { registerPushDevice, resetPushRegistration } from './push';
@@ -78,6 +81,9 @@ export function useSession() {
 function resetLocalState() {
   resetWorkspace();
   resetTasks();
+  resetNotes();
+  resetBoards();
+  resetApprovals();
   resetPreferences();
   resetProfile();
   resetSync();

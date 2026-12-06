@@ -16,26 +16,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  createApproval,
   createChecklistItem,
-  createNote,
-  decideApproval,
-  deleteNote,
   fetchFiles,
-  fetchApprovals,
   fetchChecklists,
   fetchNote,
   getFileDownloadUrl,
   updateChecklistItem,
-  updateNote,
 } from '../api/client';
 import { ScreenFade } from '../components/warm';
-import { enqueueSyncOperation } from '../store/sync';
+import {
+  decideApprovalLocal,
+  getApprovalsSnapshot,
+  hydrateApprovals,
+  requestApproval,
+} from '../store/approvals';
+import { removeNote, saveNote } from '../store/notes';
 import { addTask } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
 import { pickDocument } from '../utils/documentPicker';
 import { uploadWorkspaceFile } from '../utils/fileUpload';
-import { uuidv4 } from '../utils/ids';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 /**
@@ -96,10 +95,10 @@ export default function NoteEditorScreen() {
       })
       .catch(() => {});
 
-    fetchApprovals(workspace.id)
-      .then((data) => {
+    hydrateApprovals()
+      .then(() => {
         if (!active) return;
-        const match = (data?.approvals || []).find(
+        const match = getApprovalsSnapshot().approvals.find(
           (item) => item.target_type === 'note' && item.target_id === requestedId,
         );
         if (match) setApproval(match);
@@ -239,29 +238,33 @@ export default function NoteEditorScreen() {
 
   async function handleSendForReview() {
     if (!workspace.id || !noteId) return;
-    try {
-      const data = await createApproval(workspace.id, {
-        target_type: 'note',
-        target_id: noteId,
-      });
-      if (data?.approval) setApproval(data.approval);
-      setWorkflowMsg('Sent for review.');
-    } catch (err) {
-      setError(err?.message || 'Unable to send for review.');
+
+    const result = await requestApproval({
+      targetType: 'note',
+      targetId: noteId,
+    });
+
+    if (!result.ok) {
+      setError(result.message || 'Unable to send for review.');
+      return;
     }
+
+    setApproval(result.approval);
+    setWorkflowMsg('Sent for review.');
   }
 
   async function handleApproveNote() {
     if (!workspace.id || !approval?.id) return;
-    try {
-      const data = await decideApproval(workspace.id, approval.id, {
-        status: 'approved',
-      });
-      if (data?.approval) setApproval(data.approval);
-      setWorkflowMsg('Approved — connected rules can run.');
-    } catch (err) {
-      setError(err?.message || 'Unable to approve note.');
+
+    const result = await decideApprovalLocal(approval.id, 'approved');
+
+    if (!result.ok) {
+      setError(result.message || 'Unable to approve note.');
+      return;
     }
+
+    setApproval(result.approval);
+    setWorkflowMsg('Approved — connected rules can run.');
   }
 
   async function save() {
@@ -271,43 +274,26 @@ export default function NoteEditorScreen() {
     setError('');
     setSaved(false);
 
-    const payload = { title: title.trim(), content };
+    // The store writes locally first and queues the sync, so saving works the
+    // same online, offline or with a backend that is briefly down.
+    const result = await saveNote({
+      id: noteId,
+      title,
+      content,
+      baseVersion: version,
+    });
 
-    try {
-      const data = noteId
-        ? await updateNote(workspace.id, noteId, payload)
-        : await createNote(workspace.id, payload);
-      const note = data?.note ?? data;
-
-      if (!noteId && note?.id) setNoteId(note.id);
-      setVersion(note?.version ?? version);
-      setQueued(false);
-      setSaved(true);
-    } catch (saveError) {
-      // Network / server outages are queued; validation errors are not.
-      const queueable = !saveError?.status || saveError.status >= 500;
-
-      if (!queueable) {
-        setError(saveError?.message || 'Unable to save the note.');
-        return;
-      }
-
-      const entityId = noteId || uuidv4();
-      if (!noteId) setNoteId(entityId);
-
-      enqueueSyncOperation({
-        workspaceId: workspace.id,
-        entityType: 'note',
-        entityId,
-        operation: 'upsert',
-        baseVersion: version,
-        payload,
-      });
-
-      setQueued(true);
-    } finally {
+    if (!result.ok) {
+      setError(result.message || 'Unable to save the note.');
       setSaving(false);
+      return;
     }
+
+    if (!noteId && result.note?.id) setNoteId(result.note.id);
+    setVersion(result.note?.version ?? version);
+    setQueued(Boolean(result.queued));
+    setSaved(true);
+    setSaving(false);
   }
 
   return (
@@ -571,13 +557,8 @@ export default function NoteEditorScreen() {
                     }
 
                     setDeleting(true);
-                    try {
-                      await deleteNote(workspace.id, noteId);
-                      router.back();
-                    } catch {
-                      setDeleting(false);
-                      setWorkflowMsg('Unable to delete this note. Try again.');
-                    }
+                    await removeNote(noteId);
+                    router.back();
                   }}
                   style={({ pressed }) => [
                     styles.deleteBtn,

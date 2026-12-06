@@ -3,8 +3,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { decideApproval, fetchApprovals } from '../../api/client';
 import { navigateTab } from '../../navigation/tabs';
+import {
+  decideApprovalLocal,
+  hydrateApprovals,
+  useApprovals,
+} from '../../store/approvals';
 import {
   ArrowRightGlyph,
   CheckGlyph,
@@ -52,40 +56,34 @@ export default function TrayScreen() {
 
   const { tasks, syncState } = useTasks();
   const { id: workspaceId, name: workspaceName } = useWorkspace();
+  const { approvals } = useApprovals();
   const [filter, setFilter] = useState('all');
   const [published, setPublished] = useState({});
-  const [remoteApprovals, setRemoteApprovals] = useState([]);
 
   useEffect(() => {
-    let active = true;
-    if (!workspaceId) return undefined;
-
-    fetchApprovals(workspaceId, 'pending')
-      .then((data) => {
-        if (!active) return;
-        const mapped = (data?.approvals || []).map((item) => ({
-          id: `approval-${item.id}`,
-          _approvalId: item.id,
-          _targetType: item.target_type,
-          _targetId: item.target_id,
-          kind: 'signoff',
-          priority: 'urgent',
-          status: item.status === 'approved' ? 'approved' : 'scheduled',
-          title:
-            item.target_type === 'note'
-              ? 'Note approval requested'
-              : 'Task approval requested',
-          description: item.note || 'Waiting for workspace sign-off.',
-          deepMinutes: 15,
-        }));
-        setRemoteApprovals(mapped);
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
+    if (!workspaceId) return;
+    void hydrateApprovals();
   }, [workspaceId]);
+
+  // Only still-pending approvals belong in the tray; a decision made on this
+  // or another device removes the card through the shared approvals store.
+  const remoteApprovals = approvals
+    .filter((item) => item.status === 'pending')
+    .map((item) => ({
+      id: `approval-${item.id}`,
+      _approvalId: item.id,
+      _targetType: item.target_type,
+      _targetId: item.target_id,
+      kind: 'signoff',
+      priority: 'urgent',
+      status: 'scheduled',
+      title:
+        item.target_type === 'note'
+          ? 'Note approval requested'
+          : 'Task approval requested',
+      description: item.note || 'Waiting for workspace sign-off.',
+      deepMinutes: 15,
+    }));
 
   const workspaceTrayTasks = tasks.filter(
     (task) =>
@@ -152,13 +150,7 @@ export default function TrayScreen() {
 
   const publish = async (task) => {
     if (task._approvalId && workspaceId) {
-      try {
-        await decideApproval(workspaceId, task._approvalId, {
-          status: 'approved',
-        });
-      } catch {
-        // Keep optimistic UI state
-      }
+      await decideApprovalLocal(task._approvalId, 'approved');
     } else {
       approveTask(task.id);
     }

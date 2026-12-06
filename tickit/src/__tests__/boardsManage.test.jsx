@@ -1,25 +1,35 @@
 import { fireEvent, render } from '@testing-library/react-native';
 
 import BoardsScreen from '../app/(tabs)/boards';
+import { getBoardsSnapshot, resetBoards } from '../store/boards';
+import { resetNotes } from '../store/notes';
+import { getSyncSnapshot, resetSync } from '../store/sync';
 import { resetTasks } from '../store/tasks';
-
-const mockUpdateBoard = jest.fn(async (_workspaceId, _boardId, updates) => ({
-  board: { id: 'board-1', kind: 'kanban', ...updates },
-}));
-const mockDeleteBoard = jest.fn(async () => ({ deleted: true }));
 
 jest.mock('../api/client', () => ({
   ...jest.requireActual('../api/client'),
   fetchBoards: jest.fn(async () => ({
-    boards: [{ id: 'board-1', name: 'Studio Board', kind: 'kanban' }],
+    boards: [{ id: 'board-1', title: 'Studio Board', kind: 'kanban', version: 3 }],
   })),
   fetchNotes: jest.fn(async () => ({ notes: [] })),
   fetchBoardColumns: jest.fn(async () => ({
-    columns: [{ id: 'col-1', name: 'Backlog', position: 1 }],
+    columns: [{ id: 'col-1', title: 'Backlog', position: 1 }],
   })),
-  updateBoard: (...args) => mockUpdateBoard(...args),
-  deleteBoard: (...args) => mockDeleteBoard(...args),
 }));
+
+jest.mock('../api/session', () => ({
+  getAccessToken: () => 'test-token',
+  refreshAccessToken: jest.fn(async () => null),
+}));
+
+// Keep the queue, but never reach the network from a unit test.
+jest.mock('../store/sync', () => {
+  const actual = jest.requireActual('../store/sync');
+  return {
+    ...actual,
+    scheduleSync: jest.fn(async () => ({ ok: true })),
+  };
+});
 
 jest.mock('../store/workspace', () => ({
   useWorkspace: () => ({ id: 'ws-1', name: 'Studio', mode: 'team' }),
@@ -56,11 +66,17 @@ jest.mock('expo-router', () => ({
 
 beforeEach(() => {
   resetTasks();
-  mockUpdateBoard.mockClear();
-  mockDeleteBoard.mockClear();
+  resetNotes();
+  resetBoards();
+  resetSync();
 });
 
-test('renames the active board', async () => {
+const boardWrite = (operation) =>
+  getSyncSnapshot().outbox.find(
+    (item) => item.entityType === 'board' && item.operation === operation,
+  );
+
+test('renames the active board in the store and queues the write', async () => {
   const screen = await render(<BoardsScreen />);
 
   await fireEvent.press(await screen.findByLabelText('Manage this board'));
@@ -71,9 +87,11 @@ test('renames the active board', async () => {
   );
   await fireEvent.press(screen.getByLabelText('Save board name'));
 
-  expect(mockUpdateBoard).toHaveBeenCalledWith('ws-1', 'board-1', {
-    name: 'Renamed Board',
-  });
+  const [board] = getBoardsSnapshot().boards;
+  expect(board.title).toBe('Renamed Board');
+
+  // The API only accepts `title`; sending `name` was rejected with a 422.
+  expect(boardWrite('upsert').payload).toEqual({ title: 'Renamed Board' });
 });
 
 test('deletes the active board after a second tap', async () => {
@@ -83,5 +101,6 @@ test('deletes the active board after a second tap', async () => {
   await fireEvent.press(screen.getByLabelText('Delete board'));
   await fireEvent.press(screen.getByLabelText('Confirm delete board'));
 
-  expect(mockDeleteBoard).toHaveBeenCalledWith('ws-1', 'board-1');
+  expect(getBoardsSnapshot().boards).toHaveLength(0);
+  expect(boardWrite('delete')).toBeDefined();
 });

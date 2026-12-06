@@ -16,6 +16,7 @@ const TEST_CONFIG = loadConfig({
 const WS_ID = '22222222-2222-2222-2222-222222222222';
 const TASK_ID = '55555555-5555-5555-5555-555555555555';
 const CONFLICT_ID = '66666666-6666-6666-6666-666666666666';
+const APPROVAL_ID = '77777777-7777-7777-7777-777777777777';
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 
 function request(server, { method = 'GET', path = '/', headers = {}, body = null }) {
@@ -52,7 +53,11 @@ function request(server, { method = 'GET', path = '/', headers = {}, body = null
   });
 }
 
-function createMockContext({ existingOp = null, serverTaskVersion = 1 } = {}) {
+function createMockContext({
+  existingOp = null,
+  serverTaskVersion = 1,
+  approvalStatus = 'pending',
+} = {}) {
   const user = { id: USER_ID, email: 'member@example.com' };
 
   const anonClient = {
@@ -130,6 +135,17 @@ function createMockContext({ existingOp = null, serverTaskVersion = 1 } = {}) {
               error: null,
             };
           }
+          if (table === 'approvals') {
+            return {
+              data: {
+                id: APPROVAL_ID,
+                workspace_id: WS_ID,
+                status: state.payload?.status || approvalStatus,
+                version: 2,
+              },
+              error: null,
+            };
+          }
           return { data: null, error: { message: 'not_found' } };
         },
         maybeSingle: async () => {
@@ -144,6 +160,18 @@ function createMockContext({ existingOp = null, serverTaskVersion = 1 } = {}) {
           }
           if (table === 'tasks') {
             return { data: { id: TASK_ID, title: 'Server Title', version: serverTaskVersion }, error: null };
+          }
+          if (table === 'approvals') {
+            return {
+              data: {
+                id: APPROVAL_ID,
+                workspace_id: WS_ID,
+                status: approvalStatus,
+                approver_id: null,
+                version: 1,
+              },
+              error: null,
+            };
           }
           if (table === 'conflicts') {
             return {
@@ -228,6 +256,60 @@ describe('Phase 3: sync push/pull, conflicts, and audit logs', () => {
       assert.equal(res.body.results[0].conflict.id, CONFLICT_ID);
     } finally {
       conflictServer.close();
+    }
+  });
+
+  it('refuses to decide an approval that is already settled', async () => {
+    const decide = (approvalStatus) =>
+      createApp(TEST_CONFIG, createMockContext({ approvalStatus })).listen(0);
+
+    const pendingServer = decide('pending');
+    try {
+      const res = await request(pendingServer, {
+        method: 'POST',
+        path: `/api/workspaces/${WS_ID}/sync/push`,
+        headers: { Authorization: 'Bearer valid-token' },
+        body: {
+          operations: [
+            {
+              idempotency_key: 'idem-approval-decide-1',
+              entity_type: 'approval',
+              entity_id: APPROVAL_ID,
+              operation: 'upsert',
+              payload: { status: 'approved' },
+            },
+          ],
+        },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.results[0].status, 'applied');
+      assert.equal(res.body.results[0].entity.status, 'approved');
+    } finally {
+      pendingServer.close();
+    }
+
+    const settledServer = decide('approved');
+    try {
+      const res = await request(settledServer, {
+        method: 'POST',
+        path: `/api/workspaces/${WS_ID}/sync/push`,
+        headers: { Authorization: 'Bearer valid-token' },
+        body: {
+          operations: [
+            {
+              idempotency_key: 'idem-approval-decide-2',
+              entity_type: 'approval',
+              entity_id: APPROVAL_ID,
+              operation: 'upsert',
+              payload: { status: 'rejected' },
+            },
+          ],
+        },
+      });
+      assert.equal(res.status, 409);
+      assert.equal(res.body.error.code, 'approval_already_decided');
+    } finally {
+      settledServer.close();
     }
   });
 
