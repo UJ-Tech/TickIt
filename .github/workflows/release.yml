@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_type:
+        description: 'Release type'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - beta
 
 permissions:
   contents: write
@@ -18,9 +27,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install jq
-        run: sudo apt-get update && sudo apt-get install -y jq
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -38,56 +44,66 @@ jobs:
           VERSION=$(node -p "require('./app.json').expo.version")
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-      - name: Detect release tag suffix (beta / full)
-        id: tag
+      - name: Determine release tag and name
+        id: release
         run: |
-          TAG_SUFFIX=""
           VERSION="${{ steps.version.outputs.version }}"
-          # Look for existing tags matching v<version>-beta or v<version>-full
-          if git tag --list | grep -qE "^v${VERSION}-beta$|^v${VERSION}-full$"; then
-            if git tag --list | grep -qE "^v${VERSION}-beta$"; then
-              TAG_SUFFIX="-beta"
-            elif git tag --list | grep -qE "^v${VERSION}-full$"; then
-              TAG_SUFFIX="-full"
-            else
-              TAG_SUFFIX="-beta"
-            fi
-          else
-            TAG_SUFFIX=""
-          fi
-          echo "tag_suffix=$TAG_SUFFIX" >> $GITHUB_OUTPUT
+          # Manual dispatch overrides; otherwise default to full on push
+          RELEASE_TYPE="${{ github.event.inputs.release_type || 'full' }}"
 
-      - name: Build with EAS (production APK)
+          if [ "$RELEASE_TYPE" = "beta" ]; then
+            TAG="v${VERSION}-beta"
+            NAME="Tickit v${VERSION} (Beta)"
+          else
+            TAG="v${VERSION}"
+            NAME="Tickit v${VERSION}"
+          fi
+
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "name=$NAME" >> $GITHUB_OUTPUT
+
+      - name: Setup Expo
         uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build production APK with EAS
+        run: |
+          npx eas-cli@latest build --platform android --profile production --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Run EAS build
+      - name: Get latest build ID and artifact URL
+        id: artifact
         run: |
-          npx eas-cli@latest build --platform android --profile production --non-interactive --no-wait
+          BUILD_JSON=$(npx eas-cli@latest build:list --platform android --limit 1 --json)
+          BUILD_ID=$(echo "$BUILD_JSON" | jq -r '.[0].id')
+          echo "build_id=$BUILD_ID" >> $GITHUB_OUTPUT
+
+          # Try to extract the artifact download URL from build details
+          VIEW_JSON=$(npx eas-cli@latest build:view "$BUILD_ID" --platform android --json)
+          ARTIFACT_URL=$(echo "$VIEW_JSON" | jq -r '.artifacts[0].url // .artifacts[0].downloadUrl // empty')
+          echo "artifact_url=$ARTIFACT_URL" >> $GITHUB_OUTPUT
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Wait for build and download artifact
+      - name: Download APK from EAS
         run: |
-          BUILD_URL=$(npx eas-cli@latest build:list --platform=android --limit=1 --json | jq -r '.[0].buildDetailsUrl')
-          BUILD_ID=$(echo "$BUILD_URL" | sed -E 's/.*\/builds\/([^\/]+).*/\1/')
-          echo "Build ID: $BUILD_ID"
-          
-          npx eas-cli@latest build:watch "$BUILD_ID" --non-interactive
-          
-          npx eas-cli@latest build:download "$BUILD_ID" --platform=android --output=./tickit-release.apk
+          if [ -n "${{ steps.artifact.outputs.artifact_url }}" ]; then
+            curl -L -o tickit-release.apk "${{ steps.artifact.outputs.artifact_url }}"
+          else
+            echo "No artifact URL found; build may have failed."
+            exit 1
+          fi
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}${{ steps.tag.outputs.tag_suffix }}
-          name: Tickit v${{ steps.version.outputs.version }}${{ steps.tag.outputs.tag_suffix }}
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: ${{ steps.release.outputs.name }}
           files: tickit/tickit-release.apk
           generate_release_notes: true
         env:
