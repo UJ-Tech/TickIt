@@ -968,16 +968,16 @@ function AvatarStack({ people, extra, ring, label }) {
       accessibilityLabel={label ? `Assigned to ${label}` : undefined}
       style={styles.avatarStack}
     >
-      {people.map((label, index) => (
+      {people.map((person, index) => (
         <View
-          key={`${label}-${index}`}
+          key={`${person}-${index}`}
           style={[
             styles.stackAvatar,
             index > 0 && styles.stackAvatarOverlap,
             { backgroundColor: tints[index % tints.length], borderColor: ring },
           ]}
         >
-          <Text style={styles.stackAvatarText}>{label}</Text>
+          <Text style={styles.stackAvatarText}>{person}</Text>
         </View>
       ))}
       {extra ? (
