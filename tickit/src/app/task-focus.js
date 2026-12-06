@@ -5,15 +5,19 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { CheckGlyph, ChevronGlyph } from '../components/warm/WarmIcons';
+import { useProfile } from '../store/profile';
 import { useSession } from '../store/session';
 import { initialFor } from '../utils/profile';
-import { formatDeepMinutes, TODAY_ORDINAL } from '../data/tasks';
+import { createTaskComment, fetchTaskComments } from '../api/client';
+import { formatDeepMinutes, isDoneStatus, TODAY_ORDINAL } from '../data/tasks';
+import { hydrateMembers, useMembers } from '../store/members';
 import {
   addFocusMinutes,
   formatFocusClock,
@@ -24,7 +28,8 @@ import {
   toggleFocus,
   useFocus,
 } from '../store/focus';
-import { hydrateTasks, useTasks } from '../store/tasks';
+import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
+import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const INTERVAL_DOTS = [0, 1, 2];
@@ -34,64 +39,22 @@ const RING_STROKE = 11;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-const SUBTASKS = [
-  {
-    label: 'Audit existing layout grids & typography tokens',
-    note: 'Finished at 10:14 AM',
-    state: 'done',
-  },
-  {
-    label: 'Define 20px viewport gutters and bottom dock buffer',
-    note: 'Finished at 10:48 AM',
-    state: 'done',
-  },
-  {
-    label: 'Design Task Focus & Details interactive timer sheet',
-    note: 'Current Focus • 15 min left',
-    state: 'active',
-  },
-  {
-    label: 'Review edge cases with Ops B sync',
-    note: 'Scheduled for 12:15 PM',
-    state: 'pending',
-  },
-];
+/** Avatar tints rotate so a team of any size stays visually distinct. */
+const MEMBER_TINTS = ['#f9c98a', '#a7e8cc', '#cdbff5', '#f7c8d8', '#bcd6f7'];
 
-const COLLABORATORS = [
-  {
-    id: 'marcus',
-    initials: 'MC',
-    name: 'Marcus Chen',
-    role: 'Sync Engine',
-    badge: '85% done',
-    badgeTone: 'amber',
-    tint: '#f9c98a',
-    progress: 85,
-    details: [
-      { label: 'WebSocket reconnect logic & backoff', done: true },
-      { label: 'Local SQLite state reconciliation', done: true },
-      { label: 'Benchmarking under 3G throttling', done: false },
-    ],
-  },
-  {
-    id: 'elena',
-    initials: 'EV',
-    name: 'Elena Vance',
-    role: 'Asset Export',
-    badge: 'In Review',
-    badgeTone: 'emerald',
-    tint: '#a7e8cc',
-  },
-  {
-    id: 'rubel',
-    initials: 'RH',
-    name: 'Rubel Hossain',
-    role: 'QA Testing',
-    badge: '2/3 passed',
-    badgeTone: 'neutral',
-    tint: '#cdbff5',
-  },
-];
+const initialsFor = (name) => {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) return '?';
+
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+};
 
 export default function TaskFocusScreen() {
   const insets = useSafeAreaInsets();
@@ -104,14 +67,25 @@ export default function TaskFocusScreen() {
   const running = session.running;
   const intervalIndex = session.intervalIndex;
 
-  const [checked, setChecked] = useState({ 0: true, 1: true, 2: false, 3: false });
   const [soundEnabled, setSoundEnabled] = useState(false);
   const sessionUser = useSession();
-  const [openCollab, setOpenCollab] = useState('marcus');
+  const profile = useProfile();
+  const workspace = useWorkspace();
+  const membersState = useMembers();
+  const [openCollab, setOpenCollab] = useState(null);
+  const [comments, setComments] = useState([]);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState('');
+  const [draftSubtask, setDraftSubtask] = useState('');
 
   useEffect(() => {
     hydrateTasks();
   }, []);
+
+  useEffect(() => {
+    if (workspace.id) hydrateMembers(workspace.id);
+  }, [workspace.id]);
 
   useEffect(() => {
     if (id) linkFocusTask(String(id));
@@ -127,6 +101,28 @@ export default function TaskFocusScreen() {
       null,
     [id, tasks],
   );
+
+  // Comments live on the server; a demo session has no workspace to post to.
+  const taskId = task && !sessionUser.demo && workspace.id ? task.id : null;
+
+  useEffect(() => {
+    if (!workspace.id || !taskId) return undefined;
+
+    let active = true;
+
+    fetchTaskComments(workspace.id, taskId)
+      .then((data) => {
+        if (!active) return;
+        setComments(Array.isArray(data?.comments) ? data.comments : []);
+      })
+      .catch(() => {
+        if (active) setComments([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [workspace.id, taskId]);
 
   // Nothing in this workspace to focus on (new account): do not invent a task.
   if (!task) {
@@ -157,10 +153,92 @@ export default function TaskFocusScreen() {
   // Only show people the task actually has; an empty workspace has one person.
   const avatars = task.people?.length
     ? task.people
-    : [initialFor(sessionUser.user)];
+    : [initialFor(sessionUser.user, profile)];
   const extraPeople = task.extraPeople ?? 0;
   const contributors = avatars.length + extraPeople;
-  const doneCount = SUBTASKS.filter((_, index) => Boolean(checked[index])).length;
+  const checklist = Array.isArray(task.metadata?.checklist)
+    ? task.metadata.checklist
+    : [];
+  const doneCount = checklist.filter((item) => item.done).length;
+  const nextOpenId = checklist.find((item) => !item.done)?.id ?? null;
+
+  const membersById = new Map(
+    membersState.members.map((member) => [member.id, member]),
+  );
+
+  // Collaborators are the workspace's real members, and their progress is the
+  // share of this workspace's tasks actually assigned to and finished by them.
+  const collaboratorCards = membersState.members.map((member, index) => {
+    const assigned = tasks.filter((item) => item.assigneeId === member.id);
+    const finished = assigned.filter((item) => isDoneStatus(item.status)).length;
+    const progress = assigned.length
+      ? Math.round((finished / assigned.length) * 100)
+      : 0;
+
+    return {
+      id: member.id,
+      initials: initialsFor(member.name),
+      name: member.name,
+      role: member.job_title || member.role || 'Workspace member',
+      badge: assigned.length
+        ? `${finished}/${assigned.length} done`
+        : 'No tasks',
+      badgeTone:
+        assigned.length === 0
+          ? 'neutral'
+          : progress === 100
+            ? 'emerald'
+            : 'amber',
+      tint: MEMBER_TINTS[index % MEMBER_TINTS.length],
+      progress,
+      details: assigned.slice(0, 3).map((item) => ({
+        label: item.title,
+        done: isDoneStatus(item.status),
+      })),
+    };
+  });
+
+  const teamDone = tasks.filter((item) => isDoneStatus(item.status)).length;
+  const teamVelocity = tasks.length
+    ? Math.round((teamDone / tasks.length) * 100)
+    : 0;
+  const membersLabel = `${membersState.members.length} ${
+    membersState.members.length === 1 ? 'member' : 'members'
+  }`;
+
+  const persistChecklist = (nextChecklist) =>
+    updateTask(task.id, {
+      metadata: { ...(task.metadata || {}), checklist: nextChecklist },
+    });
+
+  const addSubtask = () => {
+    const label = draftSubtask.trim();
+    if (!label) return;
+
+    persistChecklist([
+      ...checklist,
+      { id: `check-${Date.now()}`, label, done: false },
+    ]);
+    setDraftSubtask('');
+  };
+
+  const postComment = async () => {
+    const content = commentDraft.trim();
+    if (!content || !taskId || !workspace.id || commentBusy) return;
+
+    setCommentBusy(true);
+    setCommentError('');
+
+    try {
+      const data = await createTaskComment(workspace.id, taskId, { content });
+      if (data?.comment) setComments((prev) => [...prev, data.comment]);
+      setCommentDraft('');
+    } catch (error) {
+      setCommentError(error?.message || 'Unable to post the comment.');
+    } finally {
+      setCommentBusy(false);
+    }
+  };
 
   const isBreak = session.phase === 'break';
   const progress = session.total > 0 ? Math.max(0, Math.min(1, session.remaining / session.total)) : 0;
@@ -185,8 +263,12 @@ export default function TaskFocusScreen() {
     }
   };
 
-  const toggleSubtask = (index) =>
-    setChecked((prev) => ({ ...prev, [index]: !prev[index] }));
+  const toggleSubtask = (itemId) =>
+    persistChecklist(
+      checklist.map((item) =>
+        item.id === itemId ? { ...item, done: !item.done } : item,
+      ),
+    );
 
   const handleToggleSession = () => toggleFocus(task.id);
 
@@ -436,7 +518,7 @@ export default function TaskFocusScreen() {
             <View style={styles.sectionTitleRow}>
               <Text style={styles.sectionTitle}>Milestones & Subtasks</Text>
               <Text style={styles.sectionCount}>
-                ({doneCount} of {SUBTASKS.length} done)
+                ({doneCount} of {checklist.length} done)
               </Text>
             </View>
             <View style={styles.addCircle}>
@@ -445,17 +527,16 @@ export default function TaskFocusScreen() {
           </View>
 
           <View style={styles.subtaskStack}>
-            {SUBTASKS.map((item, index) => {
-              const isActive = item.state === 'active';
-              const isDone = Boolean(checked[index]);
+            {checklist.map((item) => {
+              const isActive = item.id === nextOpenId;
+              const isDone = Boolean(item.done);
 
               return (
                 <Pressable
-                  key={item.label}
+                  key={item.id}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: isDone }}
-                  disabled={isActive}
-                  onPress={() => toggleSubtask(index)}
+                  onPress={() => toggleSubtask(item.id)}
                   style={({ pressed }) => [
                     styles.subtask,
                     isActive && styles.subtaskActive,
@@ -492,23 +573,39 @@ export default function TaskFocusScreen() {
                       ]}
                       numberOfLines={2}
                     >
-                      {index === 2 ? `${item.label} — ${task.title}` : item.label}
+                      {item.label}
                     </Text>
 
-                    {isActive ? (
-                      <View style={styles.subtaskMetaRow}>
-                        <View style={styles.currentFocusPill}>
-                          <Text style={styles.currentFocusText}>Current Focus</Text>
-                        </View>
-                        <Text style={styles.subtaskNote}>• 15 min left</Text>
-                      </View>
-                    ) : (
-                      <Text style={styles.subtaskNote}>{item.note}</Text>
-                    )}
+                    <Text style={styles.subtaskNote}>
+                      {isDone ? 'Completed' : isActive ? 'Next up' : 'Open'}
+                    </Text>
                   </View>
                 </Pressable>
               );
             })}
+
+            <View style={styles.subtaskComposer}>
+              <TextInput
+                accessibilityLabel="New subtask"
+                value={draftSubtask}
+                onChangeText={setDraftSubtask}
+                onSubmitEditing={addSubtask}
+                placeholder="Add a subtask…"
+                placeholderTextColor={colors.secondary}
+                style={styles.subtaskInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add subtask"
+                onPress={addSubtask}
+                style={({ pressed }) => [
+                  styles.subtaskAdd,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.subtaskAddText}>Add</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -518,7 +615,7 @@ export default function TaskFocusScreen() {
             <View style={styles.sectionTitleRow}>
               <Text style={styles.sectionTitle}>Collaborator Activity</Text>
               <View style={styles.activeNowPill}>
-                <Text style={styles.activeNowText}>3 Active Now</Text>
+                <Text style={styles.activeNowText}>{membersLabel}</Text>
               </View>
             </View>
             <View style={styles.addCircle}>
@@ -529,15 +626,21 @@ export default function TaskFocusScreen() {
           <View style={styles.velocityBox}>
             <View style={styles.velocityRow}>
               <Text style={styles.velocityLabel}>Team Velocity</Text>
-              <Text style={styles.velocityValue}>68% Overall</Text>
+              <Text style={styles.velocityValue}>{teamVelocity}% Overall</Text>
             </View>
             <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: '68%' }]} />
+              <View style={[styles.progressFill, { width: `${teamVelocity}%` }]} />
             </View>
           </View>
 
-          {COLLABORATORS.map((person) => {
-            const open = openCollab === person.id;
+          {collaboratorCards.length === 0 ? (
+            <Text style={styles.collabEmpty}>
+              No teammates yet. Invite people from Workspace Invites to plan
+              this work together.
+            </Text>
+          ) : (
+            collaboratorCards.map((person) => {
+              const open = openCollab === person.id;
 
             return (
               <View key={person.id} style={styles.collabCard}>
@@ -654,56 +757,101 @@ export default function TaskFocusScreen() {
                 ) : null}
               </View>
             );
-          })}
+            })
+          )}
         </View>
 
-        {/* Energy */}
+        {/* Team comments */}
+        <View style={styles.panel}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Team Comments</Text>
+              <Text style={styles.sectionCount}>({comments.length})</Text>
+            </View>
+          </View>
+
+          {taskId ? (
+            <>
+              {comments.length === 0 ? (
+                <Text style={styles.commentEmpty}>
+                  No comments yet. Ask the team anything about this task.
+                </Text>
+              ) : (
+                comments.map((comment) => {
+                  const author = membersById.get(comment.user_id);
+
+                  return (
+                    <View key={comment.id} style={styles.commentRow}>
+                      <View style={styles.commentAvatar}>
+                        <Text style={styles.commentInitial}>
+                          {initialsFor(author?.name)}
+                        </Text>
+                      </View>
+                      <View style={styles.commentBody}>
+                        <Text style={styles.commentAuthor} numberOfLines={1}>
+                          {author?.name || 'Teammate'}
+                        </Text>
+                        <Text style={styles.commentText}>{comment.content}</Text>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+
+              <View style={styles.commentComposer}>
+                <TextInput
+                  accessibilityLabel="Write a comment"
+                  value={commentDraft}
+                  onChangeText={setCommentDraft}
+                  placeholder="Write a comment…"
+                  placeholderTextColor={colors.secondary}
+                  multiline
+                  style={styles.commentInput}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Post comment"
+                  disabled={commentBusy || !commentDraft.trim()}
+                  onPress={postComment}
+                  style={({ pressed }) => [
+                    styles.commentSend,
+                    (commentBusy || !commentDraft.trim()) &&
+                      styles.commentSendDisabled,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.commentSendText}>
+                    {commentBusy ? 'Sending…' : 'Post'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {commentError ? (
+                <Text style={styles.commentError}>{commentError}</Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.commentEmpty}>
+              Comments appear on tasks saved to a workspace.
+            </Text>
+          )}
+        </View>
+
+        {/* Task context: real facts from the task itself. */}
         <View style={styles.energyCard}>
           <View style={styles.energyIcon}>
-            <Text style={styles.energyGlyph}>ϟ</Text>
+            <Text style={styles.energyGlyph}>◎</Text>
           </View>
           <View style={styles.energyBody}>
-            <Text style={styles.energyLabel}>ENERGY & FRICTION PROFILE</Text>
-            <Text style={styles.energyValue}>High Energy • Low Friction</Text>
+            <Text style={styles.energyLabel}>TASK CONTEXT</Text>
+            <Text style={styles.energyValue}>
+              {task.workspace || workspace.name} •{' '}
+              {formatDeepMinutes(task.deepMinutes || 0)} •{' '}
+              {task.priority === 'urgent'
+                ? 'Urgent'
+                : `${task.priority || 'normal'} priority`}
+            </Text>
           </View>
-          <Text style={styles.infoGlyph}>i</Text>
-        </View>
-
-        {/* Resources */}
-        <View style={styles.resources}>
-          <Text style={styles.resourcesLabel}>ATTACHED RESOURCES</Text>
-
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.resourceRow, pressed && styles.pressed]}
-          >
-            <View style={styles.resourceIcon}>
-              <Text style={styles.resourceGlyph}>{'▤'}</Text>
-            </View>
-            <View style={styles.resourceBody}>
-              <Text style={styles.resourceName} numberOfLines={1}>
-                Design_Tokens_v2.md
-              </Text>
-              <Text style={styles.resourceMeta}>4.2 KB • Updated 2h ago</Text>
-            </View>
-            <Text style={styles.resourceAction}>{'↓'}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.resourceRow, pressed && styles.pressed]}
-          >
-            <View style={[styles.resourceIcon, styles.resourceIconAmber]}>
-              <Text style={styles.resourceGlyphAmber}>↗</Text>
-            </View>
-            <View style={styles.resourceBody}>
-              <Text style={styles.resourceName} numberOfLines={1}>
-                Figma / Mobile-Shells-Spec
-              </Text>
-              <Text style={styles.resourceMeta}>Live Workspace • 3 active</Text>
-            </View>
-            <Text style={styles.resourceAction}>↗</Text>
-          </Pressable>
         </View>
       </ScrollView>
 
@@ -751,6 +899,121 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: spacing.xl,
     gap: spacing.sm,
+  },
+  collabEmpty: {
+    ...type.bodySm,
+    fontSize: 11,
+    color: colors.secondary,
+    paddingVertical: spacing.sm,
+  },
+  subtaskComposer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  subtaskInput: {
+    flex: 1,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...type.bodyMd,
+    color: colors.onSurface,
+  },
+  subtaskAdd: {
+    minHeight: 40,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subtaskAddText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onPrimaryFixed,
+  },
+  commentEmpty: {
+    ...type.bodySm,
+    fontSize: 11,
+    color: colors.secondary,
+    paddingVertical: spacing.sm,
+  },
+  commentRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  commentAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commentInitial: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.primary,
+  },
+  commentBody: {
+    flex: 1,
+  },
+  commentAuthor: {
+    ...type.labelLg,
+    fontSize: 11,
+  },
+  commentText: {
+    ...type.bodySm,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.onSurface,
+    marginTop: 1,
+  },
+  commentComposer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  commentInput: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 96,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...type.bodyMd,
+    color: colors.onSurface,
+  },
+  commentSend: {
+    minHeight: 40,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commentSendDisabled: {
+    opacity: 0.5,
+  },
+  commentSendText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onPrimaryFixed,
+  },
+  commentError: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: '#ba1a1a',
+    marginTop: 4,
   },
   emptyTitle: {
     ...type.headlineSm,

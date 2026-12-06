@@ -50,6 +50,20 @@ function loadConfig(envSource = process.env) {
     allowedOrigins: parseCsvList(envSource.ALLOWED_ORIGINS, []),
     supabaseUrl: supabaseUrl.origin,
     supabasePublishableKey: String(envSource.SUPABASE_PUBLISHABLE_KEY).trim(),
+    // This key is intentionally optional for the HTTP API. It is only needed
+    // by the separately scheduled account-deletion worker, where it is used
+    // to call Supabase Auth's admin delete endpoint. Keep it out of the app
+    // and normal request handling so RLS remains in force there.
+    supabaseSecretKey: String(
+      envSource.SUPABASE_SECRET_KEY || envSource.SUPABASE_SERVICE_ROLE_KEY || '',
+    ).trim(),
+    accountDeletionGraceDays: (() => {
+      const days = Number(envSource.ACCOUNT_DELETION_GRACE_DAYS || 14);
+      if (!Number.isInteger(days) || days < 1 || days > 90) {
+        throw new Error('Invalid ACCOUNT_DELETION_GRACE_DAYS: must be an integer between 1 and 90');
+      }
+      return days;
+    })(),
     passwordResetRedirectUrls: parseCsvList(envSource.PASSWORD_RESET_REDIRECT_URLS, []),
     emailProvider: envSource.EMAIL_PROVIDER || (envSource.RESEND_API_KEY ? 'resend' : 'log'),
     emailApiKey: envSource.RESEND_API_KEY || envSource.EMAIL_API_KEY || '',

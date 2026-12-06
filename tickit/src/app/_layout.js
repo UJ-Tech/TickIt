@@ -10,6 +10,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { transitionFor } from '../navigation/transitions';
@@ -100,6 +101,21 @@ export default function RootLayout() {
     if (!bootstrapped || !signedIn || session.demo) return;
     if (!workspace.ready) hydrateWorkspaces();
   }, [bootstrapped, signedIn, session.demo, workspace.ready]);
+
+  useEffect(() => {
+    const openReminder = (response) => {
+      const url = response?.notification?.request?.content?.data?.url;
+      if (typeof url !== 'string' || !url.startsWith('com.tickit.app://')) return;
+      const parsed = url.replace('com.tickit.app://', '/');
+      router.push(parsed);
+      Notifications.clearLastNotificationResponse();
+    };
+
+    const lastResponse = Notifications.getLastNotificationResponse();
+    if (lastResponse) openReminder(lastResponse);
+    const subscription = Notifications.addNotificationResponseReceivedListener(openReminder);
+    return () => subscription.remove();
+  }, [router]);
 
   useEffect(() => {
     if (!bootstrapped) return;

@@ -38,8 +38,29 @@ function createUserClient(config, accessToken) {
   });
 }
 
+/**
+ * Creates a privileged client for a short-lived server job. This must never
+ * be used for a user request: the secret/service-role key bypasses RLS.
+ */
+function createAdminClient(config) {
+  if (!config.supabaseSecretKey) {
+    throw new Error(
+      'SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) is required for account-deletion jobs.',
+    );
+  }
+
+  return createClient(config.supabaseUrl, config.supabaseSecretKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
 module.exports = {
   createAnonClient,
   createUserClient,
+  createAdminClient,
 };
 

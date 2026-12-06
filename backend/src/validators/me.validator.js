@@ -14,6 +14,7 @@ const ALLOWED_PREFERENCES_FIELDS = new Set([
   'analytics_consent',
   'offline_sync_enabled',
   'focus_cadence_minutes',
+  'daily_focus_minutes_goal',
 ]);
 
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
@@ -129,6 +130,22 @@ function validatePreferencesPatch(body) {
       throw new AppError(422, 'validation_failed', 'focus_cadence_minutes must be one of: 25, 45, 50.');
     }
     updates.focus_cadence_minutes = body.focus_cadence_minutes;
+  }
+
+  if (body.daily_focus_minutes_goal !== undefined) {
+    if (
+      typeof body.daily_focus_minutes_goal !== 'number' ||
+      !Number.isInteger(body.daily_focus_minutes_goal) ||
+      body.daily_focus_minutes_goal < 5 ||
+      body.daily_focus_minutes_goal > 480
+    ) {
+      throw new AppError(
+        422,
+        'validation_failed',
+        'daily_focus_minutes_goal must be a whole number between 5 and 480.',
+      );
+    }
+    updates.daily_focus_minutes_goal = body.daily_focus_minutes_goal;
   }
 
   if (Object.keys(updates).length === 0) {

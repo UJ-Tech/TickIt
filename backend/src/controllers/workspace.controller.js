@@ -21,6 +21,14 @@ function createWorkspaceController(service = workspaceService) {
     });
   }
 
+  async function listMembers(req, res) {
+    const members = await service.listWorkspaceMembers(
+      req.supabase,
+      req.params.workspaceId,
+    );
+    res.status(200).json({ members });
+  }
+
   async function create(req, res) {
     const payload = validateWorkspaceCreate(req.body);
     const workspace = await service.createWorkspace(
@@ -44,6 +52,7 @@ function createWorkspaceController(service = workspaceService) {
   return {
     list,
     getById,
+    listMembers,
     create,
     update,
   };

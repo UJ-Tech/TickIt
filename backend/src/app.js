@@ -48,6 +48,7 @@ function createApp(config, options = {}) {
   const app = express();
 
   app.disable('x-powered-by');
+  app.locals.accountDeletionGraceDays = config.accountDeletionGraceDays || 14;
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(createCompressionMiddleware());
@@ -73,10 +74,17 @@ function createApp(config, options = {}) {
 
   app.use(express.json({ limit: '100kb' }));
 
-  const limiter = options.rateLimiter || createRateLimiter({ windowMs: 15 * 60 * 1000, max: 100 });
-  app.use('/api', limiter);
-
+  // Health checks must not consume a client's budget: an uptime probe behind
+  // the same address would otherwise starve real users.
   app.use('/api/health', healthRoutes);
+
+  // 100 requests per 15 minutes was low enough that one app bootstrap plus a
+  // few screens of traffic could lock an account out, and the shared-IP key
+  // meant one busy network locked everyone out together.
+  const limiter =
+    options.rateLimiter ||
+    createRateLimiter({ windowMs: 15 * 60 * 1000, max: 600 });
+  app.use('/api', limiter);
 
   const mailService = options.mailService || createMailService(config);
   const authService = options.authService || createAuthService(config, options);
@@ -97,6 +105,11 @@ function createApp(config, options = {}) {
   app.use('/api/me/devices', createDeviceRouter({ communicationController, authenticate }));
   app.use('/api/me/notifications', createNotificationRouter({ communicationController, authenticate }));
   app.use('/api/me/exports', createExportRouter({ findControlController, authenticate }));
+  // Account deletion has an explicit lifecycle endpoint. Keep the former path
+  // mounted during the app rollout so an installed older client can still
+  // cancel a request it has already made.
+  const deletionRouter = createDeletionRouter({ findControlController, authenticate });
+  app.use('/api/me/delete', deletionRouter);
   app.use('/api/me/deletion', createDeletionRouter({ findControlController, authenticate }));
   app.use('/api/me', createMeRouter({ meController, authenticate }));
 

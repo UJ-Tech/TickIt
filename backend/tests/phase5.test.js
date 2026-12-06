@@ -55,6 +55,9 @@ function request(server, { method = 'GET', path = '/', headers = {}, body = null
 
 function createMockContext({ hasScheduledDeletion = false } = {}) {
   const user = { id: USER_ID, email: 'owner@example.com' };
+  let deletionRequestedAt = hasScheduledDeletion ? '2026-12-05T00:00:00Z' : null;
+  let deletionScheduledFor = hasScheduledDeletion ? '2026-12-19T00:00:00Z' : null;
+  let deletionStatus = hasScheduledDeletion ? 'scheduled' : null;
 
   const anonClient = {
     auth: {
@@ -127,13 +130,34 @@ function createMockContext({ hasScheduledDeletion = false } = {}) {
               error: null,
             };
           }
-          if (table === 'profiles') return { data: { id: USER_ID, email: user.email }, error: null };
+          if (table === 'profiles') {
+            if (state.op === 'update') {
+              if (Object.hasOwn(state.payload, 'deletion_requested_at')) {
+                deletionRequestedAt = state.payload.deletion_requested_at;
+              }
+              if (Object.hasOwn(state.payload, 'deletion_scheduled_for')) {
+                deletionScheduledFor = state.payload.deletion_scheduled_for;
+              }
+            }
+            return {
+              data: {
+                id: USER_ID,
+                email: user.email,
+                deletion_requested_at: deletionRequestedAt,
+                deletion_scheduled_for: deletionScheduledFor,
+              },
+              error: null,
+            };
+          }
           if (table === 'user_preferences') return { data: { theme: 'light' }, error: null };
           if (table === 'files') return { data: { id: FILE_ID, storage_path: `${WS_ID}/spec.pdf`, scan_status: 'clean' }, error: null };
           if (table === 'deletion_jobs') {
+            if (state.op === 'update' && state.payload.status) {
+              deletionStatus = state.payload.status;
+            }
             return {
-              data: hasScheduledDeletion
-                ? { id: DELETION_ID, status: 'scheduled', scheduled_for: '2026-12-19T00:00:00Z' }
+              data: deletionScheduledFor
+                ? { id: DELETION_ID, status: deletionStatus, scheduled_for: deletionScheduledFor }
                 : null,
               error: null,
             };
@@ -240,7 +264,7 @@ describe('Phase 5: search, files, exports, and account deletion', () => {
     }
   });
 
-  it('POST /api/me/exports and /api/me/deletion schedule/cancel work', async () => {
+  it('POST /api/me/exports and /api/me/delete schedule/cancel work', async () => {
     const app = createApp(TEST_CONFIG, createMockContext({ hasScheduledDeletion: false }));
     const server = app.listen(0);
     try {
@@ -256,12 +280,14 @@ describe('Phase 5: search, files, exports, and account deletion', () => {
 
       const del = await request(server, {
         method: 'POST',
-        path: '/api/me/deletion',
+        path: '/api/me/delete',
         headers: { Authorization: 'Bearer valid-token' },
         body: { reason: 'Testing' },
       });
       assert.equal(del.status, 201);
       assert.equal(del.body.deletion.status, 'scheduled');
+      assert.ok(del.body.deletion.requested_at);
+      assert.ok(del.body.deletion.scheduled_for);
     } finally {
       server.close();
     }
@@ -271,7 +297,7 @@ describe('Phase 5: search, files, exports, and account deletion', () => {
     try {
       const cancelled = await request(cancelServer, {
         method: 'POST',
-        path: '/api/me/deletion/cancel',
+        path: '/api/me/delete/cancel',
         headers: { Authorization: 'Bearer valid-token' },
       });
       assert.equal(cancelled.status, 200);

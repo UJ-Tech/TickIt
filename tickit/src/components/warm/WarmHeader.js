@@ -1,8 +1,14 @@
 import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '../../store/session';
 import { useProfile } from '../../store/profile';
+import {
+  hydrateNotifications,
+  notificationUnreadCount,
+  useNotifications,
+} from '../../store/notifications';
 import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { initialFor } from '../../utils/profile';
@@ -11,14 +17,22 @@ import { BellIcon, SearchIcon } from './WarmIcons';
 export default function WarmHeader({
   workspace = 'Personal',
   profileLabel,
-  unread = true,
+  unread,
   onSearch,
 }) {
   const router = useRouter();
   const session = useSession();
   const profile = useProfile();
+  const notificationState = useNotifications();
   const accent = useAccent();
   const initial = profileLabel || initialFor(session.user, profile);
+  const hasUnread = unread ?? notificationUnreadCount(notificationState.items) > 0;
+
+  useEffect(() => {
+    if (session.status === 'authenticated' && !session.demo) {
+      hydrateNotifications();
+    }
+  }, [session.status, session.demo]);
 
   return (
     <View style={styles.wrap}>
@@ -59,7 +73,7 @@ export default function WarmHeader({
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         >
           <BellIcon color={colors.secondary} size={17} />
-          {unread ? (
+          {hasUnread ? (
             <View
               style={[styles.badge, { backgroundColor: accent.container }]}
             />

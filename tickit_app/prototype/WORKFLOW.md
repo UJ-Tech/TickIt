@@ -43,25 +43,25 @@ The prototype uses sample data. Every button is clickable, but the data is not s
 
 | # | Screen | Route | Place in the loop | Built from |
 | --- | --- | --- | --- | --- |
-| 01 | Splash | `#splash` | Welcome | Custom redesign |
-| 02 | Sign In | `#signin` | Enter | Original layout |
-| 03 | Workspace Setup | `#workspace-setup` | Set up | Original layout |
-| 04 | Today | `#today` | Plan | Original layout |
-| 05 | Timeline | `#timeline` | Plan | Original layout |
-| 06 | Incoming Tray | `#tray` | Triage | Original layout |
-| 07 | Boards | `#boards` | Organize | Original layout |
-| 08 | Task Focus | `#task-focus` | Focus | Original layout |
-| 09 | Me | `#me` | Learn | Original layout |
-| 10 | Quick Add | `#quick-add` | Capture | Added flow |
-| 11 | Workspace Switcher | `#workspace-switcher` | Context | Added flow |
-| 12 | Notifications | `#notifications` | Triage | Added TopSheet |
-| 13 | Note Editor | `#note-editor` | Finish | Added flow |
-| 14 | Channels & Threads | `#chat` | Communicate | Added flow |
-| 15 | Rules & Automations | `#rules` | Automate | Added flow |
-| 16 | Rule Setup | `#rule-setup` | Automate | Added sheet |
-| 17 | Settings & Privacy | `#settings` | Control | Added flow |
-| 18 | Conflict Review | `#conflict` | Repair | Added sheet |
-| 19 | Search | `#search` | Find | Added sheet |
+| 01 | Splash | `/` | Welcome | Custom redesign |
+| 02 | Sign In | `/sign-in` | Enter | Original layout |
+| 03 | Workspace Setup | `/workspace-setup` | Set up | Original layout |
+| 04 | Today | `/(tabs)/today` | Plan | Original layout |
+| 05 | Timeline | `/(tabs)/timeline` | Plan | Original layout |
+| 06 | Incoming Tray | `/(tabs)/tray` | Triage | Original layout |
+| 07 | Boards | `/(tabs)/boards` | Organize | Original layout |
+| 08 | Task Focus | `/task-focus` | Focus | Original layout |
+| 09 | Me | `/(tabs)/me` | Learn | Original layout |
+| 10 | Quick Add | `/quick-add` | Capture | Added flow |
+| 11 | Workspace Switcher | `/workspace-switcher` | Context | Added flow |
+| 12 | Notifications | `/notifications` | Triage | Added TopSheet |
+| 13 | Note Editor | `/note-editor` | Finish | Added flow |
+| 14 | Channels & Threads | `/channels` | Communicate | Added flow |
+| 15 | Rules & Automations | `/rules` | Automate | Added flow |
+| 16 | Rule Setup | `/rule-setup` | Automate | Added sheet |
+| 17 | Settings & Privacy | `/settings` | Control | Added flow |
+| 18 | Conflict Review | `/conflict-review` | Repair | Added sheet |
+| 19 | Search | `/search` | Find | Added sheet |
 
 ---
 
@@ -243,14 +243,14 @@ The prototype uses sample data. Every button is clickable, but the data is not s
 - **Add workspace** → opens Workspace Switcher.
 - **Profile settings** → opens Settings & Privacy.
 - **Offline Sync & Local Storage** → opens Settings & Privacy.
-- **Privacy & Zero-Knowledge Vault** → opens Settings & Privacy.
+- **Privacy & Data Controls** → opens Settings & Privacy.
 - **Export Personal Archive** → shows an export message.
 - **App Preferences & Haptics** → opens Settings & Privacy.
 - **Log Out of Workspace** → returns to Splash.
 - **Bottom dock** → move between main screens.
 - **Amber +** → opens Quick Add.
 
-**What happens next:** Settings and preferences live in one place. Logging out should clear local session tokens but can keep an encrypted local copy if the person chose that option.
+**What happens next:** Settings and preferences live in one place. Logging out clears local session tokens; an optional local cache is not described as encrypted until encryption is implemented.
 
 **Backend note:** Load `GET /me`, `GET /me/stats`, and `GET /me/goals`. Export and delete are asynchronous jobs. Stats should be computed from focus sessions and completed tasks, not stored as loose numbers.
 
@@ -394,7 +394,7 @@ The prototype uses sample data. Every button is clickable, but the data is not s
 **You can tap:**
 - **Push notifications** → toggles notifications and shows a message.
 - **Analytics** → toggles anonymous analytics.
-- **Offline sync** → toggles the local encrypted copy.
+- **Offline sync** → toggles the local offline copy.
 - **Export my data** → shows an export-started message.
 - **Review a sync conflict** → opens Conflict Review.
 - **Delete account** → starts the deletion flow with a confirmation.

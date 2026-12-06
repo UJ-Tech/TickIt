@@ -14,6 +14,7 @@ module.exports = defineConfig([
         expect: 'readonly',
         it: 'readonly',
         jest: 'readonly',
+        test: 'readonly',
       },
     },
   },

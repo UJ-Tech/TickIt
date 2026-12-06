@@ -36,7 +36,13 @@ export default function SearchSheet({ visible, onClose, tasks = [] }) {
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const pool = tasks.slice().sort((a, b) => a.ordinal - b.ordinal);
+    const pool = tasks
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.ordinal ?? Number.MAX_SAFE_INTEGER) -
+          (b.ordinal ?? Number.MAX_SAFE_INTEGER),
+      );
     if (!needle) return pool.slice(0, 6);
 
     return pool

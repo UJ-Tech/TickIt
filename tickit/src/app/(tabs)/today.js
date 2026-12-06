@@ -67,7 +67,12 @@ export default function TodayScreen() {
   // Real carry-over list: anything still open on an earlier day. This replaced
   // a hardcoded "2 items gently moved to tomorrow" card.
   const carriedOver = tasks
-    .filter((task) => task.ordinal < TODAY_ORDINAL && !isDoneStatus(task.status))
+    .filter(
+      (task) =>
+        task.ordinal != null &&
+        task.ordinal < TODAY_ORDINAL &&
+        !isDoneStatus(task.status),
+    )
     .sort((a, b) => a.ordinal - b.ordinal)
     .slice(0, 5);
 

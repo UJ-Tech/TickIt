@@ -155,13 +155,17 @@ describe('Express app infrastructure', () => {
     const app = createApp(config, { rateLimiter: strictLimiter });
     const server = app.listen(0);
     try {
-      const r1 = await request(server, { path: '/api/health' });
-      const r2 = await request(server, { path: '/api/health' });
-      const r3 = await request(server, { path: '/api/health' });
-      assert.equal(r1.status, 200);
-      assert.equal(r2.status, 200);
+      // Health checks are deliberately exempt so uptime probes cannot spend a
+      // client's budget; a normal API request is what the limiter counts.
+      const r1 = await request(server, { path: '/api/does-not-exist' });
+      const r2 = await request(server, { path: '/api/does-not-exist' });
+      const r3 = await request(server, { path: '/api/does-not-exist' });
+      const health = await request(server, { path: '/api/health' });
+      assert.equal(r1.status, 404);
+      assert.equal(r2.status, 404);
       assert.equal(r3.status, 429);
       assert.equal(r3.body.error.code, 'rate_limited');
+      assert.equal(health.status, 200);
     } finally {
       server.close();
     }

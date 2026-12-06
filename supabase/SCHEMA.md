@@ -34,6 +34,7 @@ Apply in order. Each file is a Supabase CLI migration.
 | 6 | `2026..._communication.sql` | `channels`, `channel_members`, `messages`, `message_reactions`, `notifications`, `notification_preferences` | ⏳ (Milestone 4) |
 | 7 | `2026..._automation.sql` | `rules`, `rule_runs`, `events` | ⏳ (Milestone 5) |
 | 8 | `2026..._find_control.sql` | `files`, `export_jobs`, `deletion_jobs`, search indexes | ⏳ (Milestone 6) |
+| 9 | `20261206000014_account_deletion_and_goals.sql` | deletion request timestamps, job lifecycle, daily focus target | ⏳ (Milestone 7) |
 
 `BACKEND_WIRING.md` §18 lists the same milestones with acceptance criteria.
 
@@ -41,12 +42,14 @@ Apply in order. Each file is a Supabase CLI migration.
 
 ### `profiles`
 One row per `auth.users` row. Created automatically by the signup trigger.
-Holds `name`, `email` (display copy), `avatar_url`, `time_zone`, `locale`,
-soft-delete `deleted_at`.
+Holds `name`, optional self-managed `job_title`, `email` (display copy),
+`avatar_url`, `time_zone`, `locale`, soft-delete `deleted_at`, and the
+server-owned `deletion_requested_at` / `deletion_scheduled_for` lifecycle.
 
 ### `user_preferences`
 One row per user. `theme`, `push_enabled`, `quiet_hours` (jsonb),
-`analytics_consent`, `offline_sync_enabled`, `focus_cadence_minutes`
+`analytics_consent`, `offline_sync_enabled`, `focus_cadence_minutes`, and the
+personal `daily_focus_minutes_goal`
 (25 / 45 / 50 — the Workspace Setup cadence).
 
 ### `devices`

@@ -42,3 +42,6 @@ yarn-error.*
 # editor
 .idea/
 .vscode/
+
+# Supabase CLI scratch state
+supabase/.temp/

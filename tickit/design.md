@@ -402,7 +402,7 @@ Ujjwal taps **Me**. Ujjwal sees **Me**. It has:
 - **DailyFocusGoals:** focus goal progress.
 - **GrowthItems:** growth and habits.
 - **OfflineSyncCard:** offline sync and local storage.
-- **PrivacyVaultCard:** privacy and zero-knowledge vault.
+- **PrivacyVaultCard:** privacy and data controls.
 - **AppPreferencesRow:** app preferences and haptics.
 - **LogoutAction:** log out.
 - **MainNav:** main dock.
@@ -416,7 +416,7 @@ Ujjwal sees **Settings & Privacy**. It has:
 - **SettingsProfileStrip:** profile and workspace summary.
 - **NotificationToggles:** push notifications and quiet hours.
 - **PrivacyToggles:** analytics and consent.
-- **OfflineSyncToggle:** encrypted local copy.
+- **OfflineSyncToggle:** local offline copy.
 - **DataControls:** export my data and delete account.
 - **WorkspaceSessionActions:** switch workspace and log out.
 - **LegalNote:** privacy and consent explanation.

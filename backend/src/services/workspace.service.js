@@ -4,6 +4,8 @@ const { AppError } = require('../middleware/errorHandler');
 const logger = require('../utils/logger');
 
 const WORKSPACE_COLUMNS = 'id, name, kind, owner_id, icon, settings, created_at, updated_at';
+const MEMBER_COLUMNS = 'user_id, role, status, joined_at';
+const MEMBER_PROFILE_COLUMNS = 'id, name, job_title, avatar_url';
 
 async function listWorkspaces(userClient) {
   const { data, error } = await userClient
@@ -38,6 +40,52 @@ async function getWorkspaceById(userClient, workspaceId) {
   }
 
   return data;
+}
+
+/**
+ * Return the active people in a workspace for assignment controls. Profiles
+ * are deliberately reduced to collaboration-safe fields; membership roles
+ * remain authoritative and are never editable through this endpoint.
+ */
+async function listWorkspaceMembers(userClient, workspaceId) {
+  const { data: memberships, error: membershipsError } = await userClient
+    .from('memberships')
+    .select(MEMBER_COLUMNS)
+    .eq('workspace_id', workspaceId)
+    .eq('status', 'active')
+    .order('joined_at', { ascending: true });
+
+  if (membershipsError) {
+    logger.warn('Failed to list workspace members', { code: membershipsError.code });
+    throw new AppError(500, 'internal_error', 'Unable to fetch workspace members.');
+  }
+
+  const activeMembers = memberships || [];
+  if (activeMembers.length === 0) return [];
+
+  const memberIds = activeMembers.map((membership) => membership.user_id);
+  const { data: profiles, error: profilesError } = await userClient
+    .from('profiles')
+    .select(MEMBER_PROFILE_COLUMNS)
+    .in('id', memberIds);
+
+  if (profilesError) {
+    logger.warn('Failed to list workspace member profiles', { code: profilesError.code });
+    throw new AppError(500, 'internal_error', 'Unable to fetch workspace members.');
+  }
+
+  const profilesById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  return activeMembers.map((membership) => {
+    const profile = profilesById.get(membership.user_id) || {};
+    return {
+      id: membership.user_id,
+      name: profile.name || 'Workspace member',
+      job_title: profile.job_title || null,
+      avatar_url: profile.avatar_url || null,
+      role: membership.role,
+      joined_at: membership.joined_at,
+    };
+  });
 }
 
 /**
@@ -117,6 +165,7 @@ async function updateWorkspace(userClient, workspaceId, updates) {
 module.exports = {
   listWorkspaces,
   getWorkspaceById,
+  listWorkspaceMembers,
   createWorkspace,
   updateWorkspace,
 };

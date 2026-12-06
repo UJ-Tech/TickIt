@@ -18,10 +18,18 @@ import DateTimeSheet, {
   clockLabel,
   dateLabel,
 } from '../components/warm/DateTimeSheet';
+import {
+  fetchFiles,
+  fetchNotes,
+  getFileDownloadUrl,
+} from '../api/client';
 import { permissionsForTask } from '../data/permissions';
 import { RECURRENCE_OPTIONS, normalizeRecurrence } from '../data/recurrence';
-import { TODAY_ORDINAL } from '../data/tasks';
+import { ordinalToDateInfo, TODAY_ORDINAL } from '../data/tasks';
+import { scheduleTaskReminder } from '../store/reminders';
 import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
+import { hydrateMembers, useMembers } from '../store/members';
+import { useProfile } from '../store/profile';
 import { useWorkspace } from '../store/workspace';
 import { pickDocument } from '../utils/documentPicker';
 import { uploadWorkspaceFile } from '../utils/fileUpload';
@@ -41,6 +49,19 @@ const KINDS = [
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 240;
 const STEP_MINUTES = 15;
+const REMINDERS = [
+  { value: 0, label: 'Off' },
+  { value: 15, label: '15 min' },
+  { value: 60, label: '1 hour' },
+  { value: 1440, label: '1 day' },
+];
+
+function dueAtForReminder(ordinal, start) {
+  const info = ordinalToDateInfo(ordinal);
+  const date = new Date(info.year, info.month - 1, info.day, 0, 0, 0, 0);
+  date.setMinutes(start || 0);
+  return date.toISOString();
+}
 
 export default function TaskEditScreen() {
   const insets = useSafeAreaInsets();
@@ -48,6 +69,8 @@ export default function TaskEditScreen() {
   const { id } = useLocalSearchParams();
   const { tasks } = useTasks();
   const workspace = useWorkspace();
+  const profile = useProfile();
+  const { members, ready: membersReady, error: membersError } = useMembers();
 
   const task = useMemo(
     () => tasks.find((item) => item.id === id) ?? null,
@@ -76,10 +99,42 @@ export default function TaskEditScreen() {
   const [attaching, setAttaching] = useState(false);
   const [attachedFile, setAttachedFile] = useState('');
   const [attachError, setAttachError] = useState('');
+  const [attachments, setAttachments] = useState([]);
+  const [availableNotes, setAvailableNotes] = useState([]);
+  const [assigneeId, setAssigneeId] = useState(task?.assigneeId || null);
+  const [linkedNoteId, setLinkedNoteId] = useState(task?.metadata?.linked_note_id || null);
+  const [reminderMinutes, setReminderMinutes] = useState(
+    Number(task?.metadata?.reminder_minutes) || 0,
+  );
 
   useEffect(() => {
     hydrateTasks();
   }, []);
+
+  useEffect(() => {
+    if (workspace.mode !== 'team' || !workspace.id) return;
+    hydrateMembers(workspace.id);
+  }, [workspace.id, workspace.mode]);
+
+  useEffect(() => {
+    let active = true;
+    if (!workspace.id || !task?.source) return undefined;
+
+    Promise.all([
+      fetchNotes(workspace.id).catch(() => ({ notes: [] })),
+      fetchFiles(workspace.id).catch(() => ({ files: [] })),
+    ]).then(([notesResult, filesResult]) => {
+      if (!active) return;
+      setAvailableNotes(notesResult?.notes || []);
+      setAttachments(
+        (filesResult?.files || []).filter((file) => file.task_id === task.id),
+      );
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [workspace.id, task?.id, task?.source]);
 
   // Seed the form the first time a task becomes available. Adjusting state
   // during render keeps the fields in sync in the same paint, and because it
@@ -97,6 +152,9 @@ export default function TaskEditScreen() {
     setWhenOrdinal(task.ordinal ?? TODAY_ORDINAL);
     setWhenStart(task.start ?? 540);
     setRecurrence(normalizeRecurrence(task.recurrence ?? task.metadata?.recurrence));
+    setAssigneeId(task.assigneeId || null);
+    setLinkedNoteId(task.metadata?.linked_note_id || null);
+    setReminderMinutes(Number(task.metadata?.reminder_minutes) || 0);
     setDirty(false);
   }
 
@@ -112,6 +170,10 @@ export default function TaskEditScreen() {
     if (!task || !permissions.canEdit) return;
 
     const metadata = { ...(task.metadata || {}) };
+    if (linkedNoteId) metadata.linked_note_id = linkedNoteId;
+    else delete metadata.linked_note_id;
+    if (reminderMinutes > 0) metadata.reminder_minutes = reminderMinutes;
+    else delete metadata.reminder_minutes;
     if (kind === 'meeting') {
       metadata.meeting_url = meetingUrl.trim() || null;
       metadata.location = location.trim() || null;
@@ -121,7 +183,7 @@ export default function TaskEditScreen() {
 
     updateTask(task.id, {
       title: title.trim() || 'Untitled task',
-      description: description.trim() || task.description,
+      description: description.trim(),
       priority,
       kind,
       metadata,
@@ -132,6 +194,13 @@ export default function TaskEditScreen() {
       ordinal: whenOrdinal,
       start: whenStart,
       recurrence,
+      assigneeId,
+    });
+    void scheduleTaskReminder({
+      taskId: task.id,
+      title: title.trim() || task.title,
+      dueAt: dueAtForReminder(whenOrdinal, whenStart),
+      minutesBefore: reminderMinutes,
     });
     close();
   };
@@ -161,11 +230,24 @@ export default function TaskEditScreen() {
         task_id: task.id,
       });
 
-      setAttachedFile(data?.file?.file_name || picked.asset.file_name);
+      const file = data?.file;
+      setAttachedFile(file?.file_name || picked.asset.file_name);
+      if (file) setAttachments((previous) => [file, ...previous]);
     } catch (fileError) {
       setAttachError(fileError?.message || 'Unable to attach the file.');
     } finally {
       setAttaching(false);
+    }
+  };
+
+  const openAttachment = async (file) => {
+    if (!workspace.id) return;
+    try {
+      const data = await getFileDownloadUrl(workspace.id, file.id);
+      if (!data?.signedUrl) throw new Error('The download link was unavailable.');
+      await Linking.openURL(data.signedUrl);
+    } catch (fileError) {
+      setAttachError(fileError?.message || 'Unable to open the attachment.');
     }
   };
 
@@ -319,6 +401,112 @@ export default function TaskEditScreen() {
                 />
               </View>
 
+              {workspace.mode === 'team' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Assign to</Text>
+                  <Text style={styles.fieldHint}>
+                    {membersReady
+                      ? 'Anyone active in this workspace can be assigned.'
+                      : 'Loading workspace members…'}
+                  </Text>
+                  <View style={styles.memberGrid}>
+                    <Pressable
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: !assigneeId }}
+                      onPress={() => {
+                        setAssigneeId(null);
+                        setDirty(true);
+                      }}
+                      style={({ pressed }) => [
+                        styles.memberChip,
+                        !assigneeId && styles.memberChipActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={[styles.memberText, !assigneeId && styles.memberTextActive]}>
+                        Unassigned
+                      </Text>
+                    </Pressable>
+                    {members.map((member) => {
+                      const active = assigneeId === member.id;
+                      const self = member.id === profile.id;
+                      return (
+                        <Pressable
+                          key={member.id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            setAssigneeId(member.id);
+                            setDirty(true);
+                          }}
+                          style={({ pressed }) => [
+                            styles.memberChip,
+                            active && styles.memberChipActive,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text style={[styles.memberText, active && styles.memberTextActive]}>
+                            {self ? 'You' : member.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {membersError ? <Text style={styles.fieldError}>{membersError}</Text> : null}
+                </View>
+              ) : null}
+
+              {task.source === 'remote' ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Linked note</Text>
+                  <Text style={styles.fieldHint}>
+                    Keep the brief, decision log, or checklist attached to this task.
+                  </Text>
+                  <View style={styles.memberGrid}>
+                    <Pressable
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: !linkedNoteId }}
+                      onPress={() => {
+                        setLinkedNoteId(null);
+                        setDirty(true);
+                      }}
+                      style={({ pressed }) => [
+                        styles.memberChip,
+                        !linkedNoteId && styles.memberChipActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={[styles.memberText, !linkedNoteId && styles.memberTextActive]}>
+                        No linked note
+                      </Text>
+                    </Pressable>
+                    {availableNotes.map((note) => {
+                      const active = linkedNoteId === note.id;
+                      return (
+                        <Pressable
+                          key={note.id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            setLinkedNoteId(note.id);
+                            setDirty(true);
+                          }}
+                          style={({ pressed }) => [
+                            styles.memberChip,
+                            active && styles.memberChipActive,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text style={[styles.memberText, active && styles.memberTextActive]} numberOfLines={1}>
+                            {note.title || 'Untitled note'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Type</Text>
                 <View style={styles.segmented}>
@@ -465,6 +653,38 @@ export default function TaskEditScreen() {
               </View>
 
               <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Reminder</Text>
+                <Text style={styles.fieldHint}>
+                  A local notification on this device before the task is due.
+                </Text>
+                <View style={styles.repeatRow}>
+                  {REMINDERS.map((item) => {
+                    const active = reminderMinutes === item.value;
+                    return (
+                      <Pressable
+                        key={item.value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          setReminderMinutes(item.value);
+                          setDirty(true);
+                        }}
+                        style={({ pressed }) => [
+                          styles.repeatSegment,
+                          active && styles.segmentActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={[styles.repeatText, active && styles.segmentTextActive]}>
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Repeat</Text>
                 <View style={styles.repeatRow}>
                   {RECURRENCE_OPTIONS.map((item) => {
@@ -568,6 +788,24 @@ export default function TaskEditScreen() {
 
                   {attachError ? (
                     <Text style={styles.attachError}>{attachError}</Text>
+                  ) : null}
+
+                  {attachments.length > 0 ? (
+                    <View style={styles.attachmentList}>
+                      {attachments.map((file) => (
+                        <Pressable
+                          key={file.id}
+                          accessibilityRole="link"
+                          accessibilityLabel={`Open ${file.file_name}`}
+                          onPress={() => openAttachment(file)}
+                          style={({ pressed }) => [styles.attachmentRow, pressed && styles.pressed]}
+                        >
+                          <Ionicons name="document-outline" size={15} color={colors.primary} />
+                          <Text style={styles.attachmentName} numberOfLines={1}>{file.file_name}</Text>
+                          <Ionicons name="open-outline" size={14} color={colors.secondary} />
+                        </Pressable>
+                      ))}
+                    </View>
                   ) : null}
                 </View>
               ) : null}
@@ -698,6 +936,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
+  fieldHint: {
+    ...type.bodySm,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.secondary,
+  },
+  fieldError: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
   input: {
     minHeight: 50,
     borderRadius: radii.md,
@@ -786,6 +1035,33 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     color: colors.onSurface,
   },
+  memberGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  memberChip: {
+    maxWidth: '100%',
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  memberChipActive: {
+    backgroundColor: colors.inverseSurface,
+    borderColor: colors.inverseSurface,
+  },
+  memberText: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: colors.onSurface,
+  },
+  memberTextActive: {
+    color: colors.white,
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -848,6 +1124,24 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     fontSize: 10.5,
     color: '#ba1a1a',
+  },
+  attachmentList: {
+    gap: spacing.xs,
+  },
+  attachmentRow: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  attachmentName: {
+    ...type.labelMd,
+    flex: 1,
+    fontSize: 11,
+    color: colors.onSurface,
   },
   accessNote: {
     flexDirection: 'row',

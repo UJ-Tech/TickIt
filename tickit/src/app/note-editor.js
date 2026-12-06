@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -19,9 +20,11 @@ import {
   createChecklistItem,
   createNote,
   decideApproval,
+  fetchFiles,
   fetchApprovals,
   fetchChecklists,
   fetchNote,
+  getFileDownloadUrl,
   updateChecklistItem,
   updateNote,
 } from '../api/client';
@@ -58,6 +61,7 @@ export default function NoteEditorScreen() {
   const [attaching, setAttaching] = useState(false);
   const [attachedFile, setAttachedFile] = useState('');
   const [attachError, setAttachError] = useState('');
+  const [attachments, setAttachments] = useState([]);
   const [checklist, setChecklist] = useState([]);
   const [newCheckLabel, setNewCheckLabel] = useState('');
   const [approval, setApproval] = useState(null);
@@ -104,6 +108,30 @@ export default function NoteEditorScreen() {
     };
   }, [requestedId, workspace.id]);
 
+  useEffect(() => {
+    let active = true;
+
+    // Nothing to fetch yet. The list is derived below instead of clearing
+    // state inside the effect, which would trigger a render on every mount.
+    if (!workspace.id || !noteId) return undefined;
+
+    fetchFiles(workspace.id)
+      .then((data) => {
+        if (active) {
+          setAttachments((data?.files || []).filter((file) => file.note_id === noteId));
+        }
+      })
+      .catch(() => {
+        if (active) setAttachments([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [workspace.id, noteId]);
+
+  const visibleAttachments = workspace.id && noteId ? attachments : [];
+
   const canSave =
     Boolean(workspace.id) && title.trim().length > 0 && !saving && !loading;
 
@@ -137,7 +165,9 @@ export default function NoteEditorScreen() {
         note_id: noteId,
       });
 
-      setAttachedFile(data?.file?.file_name || picked.asset.file_name);
+      const file = data?.file;
+      setAttachedFile(file?.file_name || picked.asset.file_name);
+      if (file) setAttachments((previous) => [file, ...previous]);
     } catch (fileError) {
       setAttachError(fileError?.message || 'Unable to attach the file.');
     } finally {
@@ -180,13 +210,28 @@ export default function NoteEditorScreen() {
   }
 
   async function handleConvertToTask() {
-    if (!title.trim()) return;
+    if (!title.trim() || !noteId) {
+      setWorkflowMsg('Save this note first, then create a linked task.');
+      return;
+    }
     await addTask({
       title: title.trim(),
       description: content.trim() || 'Converted from Note Editor.',
       kind: 'focus',
+      metadata: { linked_note_id: noteId },
     });
-    setWorkflowMsg('Converted to a task in Today.');
+    setWorkflowMsg('Created a task linked to this note.');
+  }
+
+  async function openAttachment(file) {
+    if (!workspace.id) return;
+    try {
+      const data = await getFileDownloadUrl(workspace.id, file.id);
+      if (!data?.signedUrl) throw new Error('The download link was unavailable.');
+      await Linking.openURL(data.signedUrl);
+    } catch (fileError) {
+      setAttachError(fileError?.message || 'Unable to open the attachment.');
+    }
   }
 
   async function handleSendForReview() {
@@ -417,6 +462,29 @@ export default function NoteEditorScreen() {
                 <Text style={styles.error}>{attachError}</Text>
               ) : null}
 
+              {visibleAttachments.length > 0 ? (
+                <View style={styles.attachmentList}>
+                  {visibleAttachments.map((file) => (
+                    <Pressable
+                      key={file.id}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open ${file.file_name}`}
+                      onPress={() => openAttachment(file)}
+                      style={({ pressed }) => [
+                        styles.attachmentRow,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons name="document-outline" size={15} color={colors.primary} />
+                      <Text style={styles.attachmentName} numberOfLines={1}>
+                        {file.file_name}
+                      </Text>
+                      <Ionicons name="open-outline" size={14} color={colors.secondary} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
               {noteId ? (
                 <View style={styles.attachCard}>
                   <View style={styles.checklistWrap}>
@@ -462,7 +530,13 @@ export default function NoteEditorScreen() {
               ) : null}
 
               <View style={styles.workflowRow}>
-                <Pressable onPress={handleConvertToTask} style={styles.attachBtn}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !noteId }}
+                  disabled={!noteId}
+                  onPress={handleConvertToTask}
+                  style={[styles.attachBtn, !noteId && styles.attachBtnDisabled]}
+                >
                   <Text style={styles.attachBtnText}>Convert to task</Text>
                 </Pressable>
                 {noteId && !approval ? (
@@ -688,6 +762,24 @@ const styles = StyleSheet.create({
     ...type.labelMd,
     fontSize: 10,
     color: colors.primary,
+  },
+  attachmentList: {
+    gap: spacing.xs,
+  },
+  attachmentRow: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  attachmentName: {
+    ...type.labelMd,
+    flex: 1,
+    fontSize: 11,
+    color: colors.onSurface,
   },
   saveBtn: {
     height: 48,

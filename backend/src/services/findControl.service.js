@@ -6,7 +6,10 @@ const { MAX_FILE_BYTES } = require('../validators/findControl.validator');
 const ATTACHMENTS_BUCKET = process.env.SUPABASE_ATTACHMENTS_BUCKET || 'attachments';
 const FILE_COLS = 'id, workspace_id, task_id, note_id, uploaded_by, file_name, mime_type, size_bytes, storage_path, scan_status, created_at';
 const EXPORT_COLS = 'id, user_id, format, status, payload, created_at, completed_at';
-const DELETION_COLS = 'id, user_id, status, reason, scheduled_for, cancelled_at, created_at';
+const DELETION_COLS =
+  'id, user_id, status, reason, scheduled_for, cancelled_at, processing_at, completed_at, failed_at, failure_code, attempt_count, created_at';
+const PROFILE_DELETION_COLS =
+  'id, deletion_requested_at, deletion_scheduled_for';
 
 function escapeLike(value) {
   return value.replace(/[%_\\]/g, '\\$&');
@@ -219,26 +222,72 @@ async function createExportJob(userClient, userId, { format }, mailService = nul
 }
 
 async function getDeletionStatus(userClient, userId) {
-  const { data, error } = await userClient
+  const { data: profile, error: profileError } = await userClient
+    .from('profiles')
+    .select(PROFILE_DELETION_COLS)
+    .eq('id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (profileError) {
+    throw mapDbError(profileError, 'Unable to fetch deletion status.', 'internal_error');
+  }
+  if (!profile?.deletion_requested_at || !profile?.deletion_scheduled_for) {
+    return null;
+  }
+
+  const { data: job, error: jobError } = await userClient
     .from('deletion_jobs')
     .select(DELETION_COLS)
     .eq('user_id', userId)
-    .eq('status', 'scheduled')
-    .order('created_at', { ascending: false })
+    .eq('scheduled_for', profile.deletion_scheduled_for)
     .maybeSingle();
 
-  if (error) throw mapDbError(error, 'Unable to fetch deletion status.', 'internal_error');
-  return data || null;
+  if (jobError) {
+    throw mapDbError(jobError, 'Unable to fetch deletion status.', 'internal_error');
+  }
+
+  return {
+    id: job?.id || null,
+    status: job?.status || 'scheduled',
+    requested_at: profile.deletion_requested_at,
+    scheduled_for: profile.deletion_scheduled_for,
+    ...(job?.failed_at ? { failed_at: job.failed_at } : null),
+  };
 }
 
-async function scheduleDeletion(userClient, userId, { reason }) {
+async function scheduleDeletion(userClient, userId, { reason }, { graceDays = 14 } = {}) {
   const existing = await getDeletionStatus(userClient, userId);
   if (existing) {
     throw new AppError(409, 'conflict', 'Account deletion is already scheduled.');
   }
 
-  const scheduledFor = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await userClient
+  const requestedAt = new Date().toISOString();
+  const scheduledFor = new Date(
+    Date.now() + graceDays * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  // The profile is the account-level source of truth. The separate job makes
+  // the delayed destructive work observable and claimable by a worker.
+  const { data: profile, error: profileError } = await userClient
+    .from('profiles')
+    .update({
+      deletion_requested_at: requestedAt,
+      deletion_scheduled_for: scheduledFor,
+    })
+    .eq('id', userId)
+    .is('deleted_at', null)
+    .select(PROFILE_DELETION_COLS)
+    .maybeSingle();
+
+  if (profileError) {
+    throw mapDbError(profileError, 'Unable to request account deletion.');
+  }
+  if (!profile) {
+    throw new AppError(404, 'not_found', 'Profile not found.');
+  }
+
+  const { data: job, error: jobError } = await userClient
     .from('deletion_jobs')
     .insert({
       user_id: userId,
@@ -249,8 +298,22 @@ async function scheduleDeletion(userClient, userId, { reason }) {
     .select(DELETION_COLS)
     .single();
 
-  if (error) throw mapDbError(error, 'Unable to schedule account deletion.');
-  return data;
+  if (jobError) {
+    // Avoid a profile flag that promises a deletion no worker can see. The
+    // rollback is best-effort, but any failure still surfaces as an API error.
+    await userClient
+      .from('profiles')
+      .update({ deletion_requested_at: null, deletion_scheduled_for: null })
+      .eq('id', userId);
+    throw mapDbError(jobError, 'Unable to schedule account deletion.');
+  }
+
+  return {
+    id: job.id,
+    status: job.status,
+    requested_at: profile.deletion_requested_at || requestedAt,
+    scheduled_for: profile.deletion_scheduled_for || scheduledFor,
+  };
 }
 
 async function cancelDeletion(userClient, userId) {
@@ -259,7 +322,7 @@ async function cancelDeletion(userClient, userId) {
     throw new AppError(404, 'not_found', 'No scheduled account deletion found.');
   }
 
-  const { data, error } = await userClient
+  const { data: job, error: jobError } = await userClient
     .from('deletion_jobs')
     .update({
       status: 'cancelled',
@@ -270,8 +333,24 @@ async function cancelDeletion(userClient, userId) {
     .select(DELETION_COLS)
     .single();
 
-  if (error) throw mapDbError(error, 'Unable to cancel account deletion.');
-  return data;
+  if (jobError) throw mapDbError(jobError, 'Unable to cancel account deletion.');
+
+  const { error: profileError } = await userClient
+    .from('profiles')
+    .update({ deletion_requested_at: null, deletion_scheduled_for: null })
+    .eq('id', userId)
+    .is('deleted_at', null);
+
+  if (profileError) {
+    throw mapDbError(profileError, 'Unable to cancel account deletion.');
+  }
+
+  return {
+    id: job.id,
+    status: job.status,
+    requested_at: existing.requested_at,
+    scheduled_for: existing.scheduled_for,
+  };
 }
 
 module.exports = {

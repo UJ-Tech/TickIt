@@ -32,6 +32,8 @@ Secure Node.js + Express.js backend foundation for **TickIt** (Ujjwalit Technolo
 | `ALLOWED_ORIGINS` | No | Comma-separated CORS allowlist |
 | `SUPABASE_URL` | Yes | Your Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | Your Supabase publishable key (`sb_publishable_...`; never use `sb_secret_...` here) |
+| `SUPABASE_SECRET_KEY` | Only for the deletion worker | Supabase secret key; never expose it to the app or HTTP API. `SUPABASE_SERVICE_ROLE_KEY` is accepted for older projects. |
+| `ACCOUNT_DELETION_GRACE_DAYS` | No | Reversible deletion window, from 1–90 days (default: `14`) |
 | `PASSWORD_RESET_REDIRECT_URLS` | No | Comma-separated allowlisted redirect URLs for password recovery |
 
 ## Commands
@@ -39,6 +41,16 @@ Secure Node.js + Express.js backend foundation for **TickIt** (Ujjwalit Technolo
 - `npm start` — Start the server
 - `npm run dev` — Start with `node --watch`
 - `npm test` — Run the test suite (`node --test`)
+
+## Account-deletion worker
+
+Run `npm run process-account-deletions` from a daily scheduler in the secure
+server environment that holds `SUPABASE_SECRET_KEY`. It runs outside the HTTP
+request that schedules deletion, deletes personal workspaces first so their
+data can cascade, then permanently deletes the Supabase Auth user. It
+intentionally fails an owned team workspace instead of silently erasing
+collaborators' data; transfer ownership or explicitly close that workspace
+before the next run.
 
 ## Endpoints (Phase 3)
 

@@ -15,6 +15,7 @@ import {
   cancelAccountDeletion,
   createExport,
   fetchAccountDeletion,
+  fetchFocusSessions,
   scheduleAccountDeletion,
 } from '../../api/client';
 import {
@@ -25,12 +26,11 @@ import {
 } from '../../components/warm';
 import {
   formatDeepMinutes,
-  isDoneStatus,
   TODAY_ORDINAL,
-  tasksForOrdinal,
   weekDaysFor,
 } from '../../data/tasks';
-import { hydrateTasks, useTasks } from '../../store/tasks';
+import { hydrateTasks } from '../../store/tasks';
+import { usePreferences } from '../../store/preferences';
 import { signOut, useSession } from '../../store/session';
 import { saveProfile, useProfile } from '../../store/profile';
 import { selectWorkspace, useWorkspace } from '../../store/workspace';
@@ -38,6 +38,16 @@ import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { displayNameFor, initialFor, roleFor } from '../../utils/profile';
 
 const MAX_BAR_MINUTES = 300;
+
+function localDayKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+}
 
 const GOVERNANCE_ROWS = [
   {
@@ -48,8 +58,8 @@ const GOVERNANCE_ROWS = [
   },
   {
     key: 'privacy',
-    title: 'Privacy & Zero-Knowledge Vault',
-    meta: 'Private to your account',
+    title: 'Privacy & Data Controls',
+    meta: 'Manage your account data settings',
     glyph: '◈',
   },
   {
@@ -67,7 +77,15 @@ export default function MeScreen() {
   const session = useSession();
   const profile = useProfile();
   const workspace = useWorkspace();
-  const { tasks } = useTasks();
+  const preferences = usePreferences();
+  // Focus history is derived from the loaded snapshot rather than kept as a
+  // separate loading flag, so the fetch effect never has to set state
+  // synchronously and cascade a render.
+  const [focusHistory, setFocusHistory] = useState({
+    workspaceId: null,
+    sessions: [],
+    state: 'idle',
+  });
   const [activeChip, setActiveChip] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
@@ -99,6 +117,42 @@ export default function MeScreen() {
       active = false;
     };
   }, [session.demo, session.status]);
+
+  const focusEnabled =
+    !session.demo && session.status === 'authenticated' && Boolean(workspace.id);
+  const focusLoaded = focusHistory.workspaceId === workspace.id;
+
+  const focusSessions = focusLoaded ? focusHistory.sessions : [];
+  const focusHistoryState = !focusEnabled
+    ? 'ready'
+    : focusLoaded
+      ? focusHistory.state
+      : 'loading';
+
+  useEffect(() => {
+    if (!focusEnabled) return undefined;
+
+    const workspaceId = workspace.id;
+    let active = true;
+
+    fetchFocusSessions(workspaceId, { mine: true })
+      .then((data) => {
+        if (!active) return;
+        setFocusHistory({
+          workspaceId,
+          sessions: Array.isArray(data?.sessions) ? data.sessions : [],
+          state: 'ready',
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setFocusHistory({ workspaceId, sessions: [], state: 'error' });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [focusEnabled, workspace.id]);
 
   const user = session.user;
   const displayName = session.demo
@@ -143,71 +197,79 @@ export default function MeScreen() {
   };
 
   const week = weekDaysFor(TODAY_ORDINAL);
-  const dayStats = week.map((day) => {
-    const minutes = tasksForOrdinal(tasks, day.ordinal, {
-      includeBreaks: false,
-    }).reduce((sum, task) => sum + (task.deepMinutes || 0), 0);
+  const focusMinutesByDay = focusSessions.reduce((minutesByDay, focusSession) => {
+    if (
+      focusSession?.status !== 'completed' ||
+      Number(focusSession.actual_seconds) <= 0
+    ) {
+      return minutesByDay;
+    }
 
-    return { ...day, minutes };
-  });
+    const when = new Date(focusSession.ended_at || focusSession.started_at);
+    if (Number.isNaN(when.getTime())) return minutesByDay;
+
+    const dayKey = localDayKey(when);
+    if (!dayKey) return minutesByDay;
+    minutesByDay[dayKey] =
+      (minutesByDay[dayKey] || 0) + Number(focusSession.actual_seconds) / 60;
+    return minutesByDay;
+  }, {});
+  const dayStats = week.map((day) => ({
+    ...day,
+    minutes: Math.round(focusMinutesByDay[day.key] || 0),
+  }));
 
   const weekMinutes = dayStats.reduce((sum, day) => sum + day.minutes, 0);
   const dailyAverage = Math.round(weekMinutes / 7);
 
-  const todayTasks = tasksForOrdinal(tasks, TODAY_ORDINAL, {
-    includeBreaks: false,
-  });
-  const focusBlocks = todayTasks.filter((task) => task.kind === 'focus');
-  const focusDone = focusBlocks.filter((task) =>
-    isDoneStatus(task.status),
-  ).length;
-  const trayPending = tasks.filter(
-    (task) =>
-      task.status === 'draft' ||
-      (task.priority === 'urgent' && !isDoneStatus(task.status)),
-  ).length;
-  const overdue = tasks.filter(
-    (task) => !isDoneStatus(task.status) && task.ordinal < TODAY_ORDINAL,
-  ).length;
+  const todayFocusMinutes = dayStats.find(
+    (day) => day.ordinal === TODAY_ORDINAL,
+  )?.minutes || 0;
+  const dailyFocusGoal = preferences.dailyFocusMinutesGoal || 60;
 
   const goals = [
     {
       key: 'focus',
-      title: 'Complete 3 focus blocks',
-      meta: `${focusDone} completed • ${focusBlocks.length} planned`,
-      done: focusDone >= 3,
-      progress: `${Math.min(100, Math.round((focusDone / 3) * 100))}%`,
-    },
-    {
-      key: 'tray',
-      title: 'Clear incoming tray before noon',
-      meta: trayPending
-        ? `${trayPending} item${trayPending === 1 ? '' : 's'} waiting`
-        : 'All notes triaged',
-      done: trayPending === 0,
-    },
-    {
-      key: 'overdue',
-      title: 'Zero overdue items',
-      meta: overdue ? `${overdue} overdue` : 'Nothing overdue',
-      done: overdue === 0,
+      title: `Focus for ${formatDeepMinutes(dailyFocusGoal)} today`,
+      meta:
+        focusHistoryState === 'loading'
+          ? 'Loading completed focus sessions...'
+          : focusHistoryState === 'error'
+            ? 'Focus history is unavailable while offline'
+            : `${formatDeepMinutes(todayFocusMinutes)} logged from completed sessions`,
+      done: todayFocusMinutes >= dailyFocusGoal,
+      progress: `${Math.min(
+        100,
+        Math.round((todayFocusMinutes / dailyFocusGoal) * 100),
+      )}%`,
     },
   ];
   const goalsDone = goals.filter((goal) => goal.done).length;
 
-  // Consecutive days with logged focus time, counting back from today.
+  // Consecutive days with completed focus time, counting from today (or the
+  // most recent completed day when today's first session has not started).
   let streak = 0;
-  let streakIndex = dayStats.length - 1;
-  if (dayStats[streakIndex]?.minutes === 0) streakIndex -= 1;
-  while (streakIndex >= 0 && dayStats[streakIndex].minutes > 0) {
+  const streakDay = new Date();
+  streakDay.setHours(0, 0, 0, 0);
+  if (!focusMinutesByDay[localDayKey(streakDay)]) {
+    streakDay.setDate(streakDay.getDate() - 1);
+  }
+  while (focusMinutesByDay[localDayKey(streakDay)] > 0) {
     streak += 1;
-    streakIndex -= 1;
+    streakDay.setDate(streakDay.getDate() - 1);
   }
 
-  const peakTask = todayTasks
-    .filter((task) => task.startLabel && task.startLabel !== 'Anytime')
-    .sort((a, b) => a.start - b.start)[0];
-  const peakLabel = peakTask ? peakTask.startLabel : 'Not set';
+  const peakSession = focusSessions
+    .filter(
+      (item) => item.status === 'completed' && Number(item.actual_seconds) > 0,
+    )
+    .sort((a, b) => Number(b.actual_seconds) - Number(a.actual_seconds))[0];
+  const peakLabel = peakSession?.started_at
+    ? new Date(peakSession.started_at).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : 'Not set';
 
   const workspaceChips = workspace.workspaces.length
     ? workspace.workspaces.map((item) => ({

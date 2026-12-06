@@ -177,11 +177,10 @@ export async function signIn({ email, password }) {
       error: null,
     });
 
-    hydrateProfile()
+    void hydrateProfile();
+    hydratePreferences()
       .catch(() => {})
-      .finally(() => hydratePreferences()
-      .catch(() => {})
-      .finally(() => registerPushDevice(getSessionSnapshot())));
+      .finally(() => registerPushDevice(getSessionSnapshot()));
 
     return { ok: true };
   } catch (error) {
@@ -215,11 +214,10 @@ export async function completeOAuthSession({ accessToken, refreshToken, expiresI
       error: null,
     });
 
-    hydrateProfile()
+    void hydrateProfile();
+    hydratePreferences()
       .catch(() => {})
-      .finally(() => hydratePreferences()
-      .catch(() => {})
-      .finally(() => registerPushDevice(getSessionSnapshot())));
+      .finally(() => registerPushDevice(getSessionSnapshot()));
 
     return { ok: true };
   } catch (error) {
@@ -293,11 +291,10 @@ export async function signUp({ email, password, fullName }) {
       error: null,
     });
 
-    hydrateProfile()
+    void hydrateProfile();
+    hydratePreferences()
       .catch(() => {})
-      .finally(() => hydratePreferences()
-      .catch(() => {})
-      .finally(() => registerPushDevice(getSessionSnapshot())));
+      .finally(() => registerPushDevice(getSessionSnapshot()));
 
     return { ok: true, requiresEmailVerification: false };
   } catch (error) {

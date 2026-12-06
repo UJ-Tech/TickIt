@@ -1,3 +1,4 @@
+import { watchDayRollover } from './dayRollover';
 import { hydratePreferences } from './preferences';
 import { hydrateProfile } from './profile';
 import { registerPushDevice } from './push';
@@ -7,9 +8,9 @@ import { hydrateTasks } from './tasks';
 import { hydrateWorkspaces } from './workspace';
 
 /**
- * One-time app bootstrap: restore the saved session, load workspaces (making a
- * personal one for an account that has none), then pull tasks for the active
- * space. Safe to call from multiple places.
+ * One-time app bootstrap: restore the saved session, load the workspace list,
+ * then pull profile, preference, and task data. Accounts with no workspaces
+ * are routed to the first-space setup screen by the root layout.
  */
 let bootstrapping = null;
 
@@ -27,6 +28,7 @@ export function bootstrapData() {
     ]);
 
     void registerPushDevice(getSessionSnapshot());
+    watchDayRollover();
     watchSyncConnectivity();
     void syncNow();
 

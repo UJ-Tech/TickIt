@@ -8,11 +8,14 @@ import {
 } from '../api/client';
 import { getAccessToken } from '../api/session';
 import {
+  daysBetweenKeys,
   isDoneStatus,
+  MAX_ORDINAL,
   ordinalForDate,
   ordinalToDateInfo,
   SEED_TASKS,
   TODAY_ORDINAL,
+  todayKey,
 } from '../data/tasks';
 import {
   nextRecurrenceOrdinal,
@@ -50,8 +53,14 @@ async function readTaskCache(workspaceId) {
       return null;
     }
 
+    // Cache ordinals are relative to the day they were written. Slide them onto
+    // today, or an offline launch the next morning shows yesterday's plan.
+    const shift = cached.anchor
+      ? daysBetweenKeys(cached.anchor, todayKey())
+      : 0;
+
     return cached.tasks.map((task) => ({
-      ...task,
+      ...(shift ? rebaseTask(task, shift) : task),
       source: task.source || 'remote',
     }));
   } catch {
@@ -64,7 +73,7 @@ function saveTaskCache(workspaceId, tasks) {
 
   AsyncStorage.setItem(
     TASKS_CACHE_KEY,
-    JSON.stringify({ workspaceId, tasks }),
+    JSON.stringify({ workspaceId, anchor: todayKey(), tasks }),
   ).catch(() => {});
 }
 
@@ -117,6 +126,43 @@ export function resetTasks() {
   AsyncStorage.removeItem(LEGACY_TASKS_CACHE_KEY).catch(() => {});
 }
 
+/**
+ * Slide one task's day ordinal after the calendar anchor moves.
+ *
+ * Ordinals are relative to "today", so when the real day advances every stored
+ * ordinal moves back by the same amount. Clamped to the window so a long
+ * absence keeps the task reachable instead of dropping it off the grid.
+ */
+export function rebaseTask(task, shift) {
+  if (!task || !shift || task.ordinal == null) return task;
+
+  return {
+    ...task,
+    ordinal: Math.min(MAX_ORDINAL, Math.max(0, task.ordinal - shift)),
+  };
+}
+
+/**
+ * Apply a midnight rollover to the task store.
+ *
+ * Seeded demo rows are fixtures written as "today", so they are re-anchored
+ * rather than slid into the past; real tasks slide with the calendar.
+ */
+export function handleDayRollover(shift) {
+  if (!shift) return state;
+
+  const seeds = new Map(SEED_TASKS.map((task) => [task.id, task]));
+
+  const tasks = state.tasks.map((task) => {
+    const seed = task.source === 'remote' ? null : seeds.get(task.id);
+    return seed ? cloneTask(seed) : rebaseTask(task, shift);
+  });
+
+  setState({ tasks });
+  saveTaskCache(state.workspaceId, tasks);
+  return state;
+}
+
 /* ------------------------------------------------------------- Server mapping */
 
 const STATUS_FROM_REMOTE = {
@@ -144,7 +190,7 @@ function formatTime(date) {
   return `${pad(hours)}:${minutes} ${suffix}`;
 }
 
-function mapRemoteTask(task, workspaceName) {
+export function mapRemoteTask(task, workspaceName) {
   const due = task.due_at ? new Date(task.due_at) : null;
   const validDue = Boolean(due) && !Number.isNaN(due.getTime());
   const startMinutes = validDue ? due.getHours() * 60 + due.getMinutes() : 540;
@@ -160,12 +206,18 @@ function mapRemoteTask(task, workspaceName) {
     id: task.id,
     version: task.version ?? 1,
     source: 'remote',
-    ordinal: validDue ? ordinalForDate(due) : TODAY_ORDINAL,
-    start: startMinutes,
+    // A task with no due date is genuinely unscheduled. Pinning it to 9:00 AM
+    // today was inventing a slot, so it now stays out of the day grid and waits
+    // in the tray until someone gives it a time.
+    ordinal: validDue ? ordinalForDate(due) : null,
+    start: validDue ? startMinutes : null,
     startLabel: validDue ? formatTime(due) : 'Anytime',
     endLabel: validDue ? formatTime(end) : '',
     kind,
     metadata,
+    boardId: task.board_id || null,
+    columnId: task.column_id || null,
+    remoteStatus: task.status || 'todo',
     meetingUrl: metadata.meeting_url || '',
     location: metadata.location || '',
     deliverable: metadata.deliverable || '',
@@ -179,7 +231,7 @@ function mapRemoteTask(task, workspaceName) {
       : `${priority.charAt(0).toUpperCase()}${priority.slice(1)} priority`,
     priority,
     deepMinutes,
-    assigneeId: task.assignee_id || 'me',
+    assigneeId: task.assigned_to || null,
     approverId: task.approver_id || null,
     access: task.access || 'edit',
     workspace: workspaceName || 'Workspace',
@@ -418,6 +470,8 @@ function applyStatus(id, status) {
  * daily task keeps its slot tomorrow instead of disappearing from the plan.
  */
 function scheduleNextOccurrence(task) {
+  if (task.ordinal == null) return;
+
   const nextOrdinal = nextRecurrenceOrdinal(task.ordinal, task.recurrence);
   if (nextOrdinal == null) return;
 
@@ -529,6 +583,7 @@ export async function addTask({
   kind = 'focus',
   recurrence = 'none',
   metadata = {},
+  assigneeId = null,
   workspace,
 } = {}) {
   localTaskCount += 1;
@@ -557,6 +612,7 @@ export async function addTask({
     endLabel: minutesToLabel(start + deepMinutes),
     kind,
     metadata: cleanMetadata,
+    assigneeId,
     recurrence: repeat,
     meetingUrl: cleanMetadata.meeting_url || '',
     location: cleanMetadata.location || '',
@@ -596,6 +652,7 @@ export async function addTask({
       duration_minutes: deepMinutes,
       metadata: cleanMetadata,
       due_at: dueAtFor(ordinal, start),
+      ...(assigneeId ? { assigned_to: assigneeId } : null),
     });
 
     const saved = data?.task
@@ -626,6 +683,7 @@ export async function addTask({
         duration_minutes: deepMinutes,
         metadata: cleanMetadata,
         due_at: dueAtFor(ordinal, start),
+        ...(assigneeId ? { assigned_to: assigneeId } : null),
       },
     });
 
@@ -702,8 +760,20 @@ export function updateTask(id, patch) {
     kind: next.kind || 'focus',
     duration_minutes: next.deepMinutes || 30,
     metadata: next.metadata || {},
+    ...(patch.status !== undefined
+      ? { status: toRemoteStatus(next.status) }
+      : null),
+    ...(patch.assigneeId !== undefined
+      ? { assigned_to: next.assigneeId || null }
+      : null),
+    ...(patch.boardId !== undefined
+      ? { board_id: next.boardId || null }
+      : null),
+    ...(patch.columnId !== undefined
+      ? { column_id: next.columnId || null }
+      : null),
     ...(patch.ordinal != null || patch.start != null
-      ? { due_at: dueAtFor(next.ordinal, next.start ?? 540) }
+      ? { due_at: dueAtFor(next.ordinal ?? TODAY_ORDINAL, next.start ?? 540) }
       : null),
   })
     .then(() => {
@@ -725,6 +795,24 @@ export function updateTask(id, patch) {
           title: next.title,
           description: next.description,
           priority: REMOTE_PRIORITY[next.priority] || 'medium',
+          kind: next.kind || 'focus',
+          duration_minutes: next.deepMinutes || 30,
+          metadata: next.metadata || {},
+          ...(patch.status !== undefined
+            ? { status: toRemoteStatus(next.status) }
+            : null),
+          ...(patch.assigneeId !== undefined
+            ? { assigned_to: next.assigneeId || null }
+            : null),
+          ...(patch.boardId !== undefined
+            ? { board_id: next.boardId || null }
+            : null),
+          ...(patch.columnId !== undefined
+            ? { column_id: next.columnId || null }
+            : null),
+          ...(patch.ordinal != null || patch.start != null
+            ? { due_at: dueAtFor(next.ordinal ?? TODAY_ORDINAL, next.start ?? 540) }
+            : null),
         },
       });
 
@@ -734,22 +822,6 @@ export function updateTask(id, patch) {
       });
       return next;
     });
-}
-
-/** Move a tray item to tomorrow. Local only, so no server write is attempted. */
-export function snoozeTask(id) {
-  const task = state.tasks.find((item) => item.id === id);
-  if (!task) return Promise.resolve();
-
-  setState({
-    tasks: state.tasks.map((item) =>
-      item.id === id
-        ? { ...item, ordinal: item.ordinal + 1, snoozedAt: Date.now() }
-        : item,
-    ),
-  });
-
-  return Promise.resolve();
 }
 
 registerSyncTaskHandlers({ applyRemoteChanges, remapTaskId });

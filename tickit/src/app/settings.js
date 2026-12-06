@@ -24,9 +24,11 @@ import {
   setPreference,
   usePreferences,
 } from '../store/preferences';
+import { useProfile } from '../store/profile';
 import { signOut, useSession } from '../store/session';
 import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
+import { displayNameFor, initialFor, roleFor } from '../utils/profile';
 
 const TOGGLES = [
   {
@@ -46,16 +48,19 @@ const TOGGLES = [
   },
   {
     key: 'offline',
-    title: 'Encrypted offline copy',
-    meta: 'Keep a local-first cache on this device',
+    title: 'Offline copy',
+    meta: 'Keep a local cache on this device',
   },
 ];
+
+const DAILY_FOCUS_GOAL_OPTIONS = [25, 45, 60, 90];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const session = useSession();
+  const profile = useProfile();
   const workspace = useWorkspace();
   const preferences = usePreferences();
   const [signingOut, setSigningOut] = useState(false);
@@ -90,6 +95,11 @@ export default function SettingsScreen() {
   }, [session.demo, session.status]);
 
   const email = session.user?.email || 'Not signed in';
+  const profileName = session.demo
+    ? 'Demo account'
+    : displayNameFor(session.user, profile);
+  const profileRole = session.demo ? null : roleFor(session.user, profile);
+  const profileInitial = initialFor(session.user, profile);
 
   const logOut = async () => {
     setSigningOut(true);
@@ -156,6 +166,15 @@ export default function SettingsScreen() {
     }
   }
 
+  const cycleDailyFocusGoal = () => {
+    const current = preferences.dailyFocusMinutesGoal;
+    const index = DAILY_FOCUS_GOAL_OPTIONS.indexOf(current);
+    const next = DAILY_FOCUS_GOAL_OPTIONS[
+      (index + 1) % DAILY_FOCUS_GOAL_OPTIONS.length
+    ];
+    setPreference('dailyFocusMinutesGoal', next);
+  };
+
   return (
     <ScreenFade style={styles.root}>
       <ScrollView
@@ -194,12 +213,14 @@ export default function SettingsScreen() {
         <View style={styles.profileStrip}>
           <View style={styles.profileAvatar}>
             <Text style={styles.profileInitial}>
-              {email.charAt(0).toUpperCase()}
+              {profileInitial}
             </Text>
           </View>
           <View style={styles.profileCopy}>
-            <Text style={styles.profileName}>{email}</Text>
+            <Text style={styles.profileName}>{profileName}</Text>
             <Text style={styles.profileMeta}>
+              {profileRole ? `${profileRole} · ` : ''}
+              {email} ·{' '}
               {workspace.name} ·{' '}
               {session.demo ? 'Demo session' : 'Signed in'}
             </Text>
@@ -342,6 +363,26 @@ export default function SettingsScreen() {
           ) : null}
         </View>
 
+        <Text style={styles.groupLabel}>FOCUS GOAL</Text>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Daily focus target: ${preferences.dailyFocusMinutesGoal} minutes. Tap to change.`}
+            onPress={cycleDailyFocusGoal}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Daily completed focus</Text>
+              <Text style={styles.rowMeta}>
+                Uses time from completed focus sessions
+              </Text>
+            </View>
+            <Text style={styles.goalValue}>
+              {preferences.dailyFocusMinutesGoal}m
+            </Text>
+          </Pressable>
+        </View>
+
         <Text style={styles.groupLabel}>ACCOUNT</Text>
         <View style={styles.group}>
           <Pressable
@@ -462,7 +503,8 @@ export default function SettingsScreen() {
         </View>
 
         <Text style={styles.legal}>
-          Your notes and sessions are end-to-end encrypted. Turning off offline
+          Tickit uses server-side access controls and encrypted transport in
+          production. Notes are not end-to-end encrypted. Turning off offline
           copy removes the local cache but keeps server data intact.
         </Text>
 
@@ -620,6 +662,11 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     fontSize: 10,
     marginTop: 1,
+  },
+  goalValue: {
+    ...type.labelLg,
+    fontSize: 11,
+    color: colors.primary,
   },
   chevron: {
     fontSize: 16,

@@ -78,6 +78,16 @@ function validateMetadata(value) {
   if (value.deliverable !== undefined && value.deliverable !== null && typeof value.deliverable !== 'string') {
     throw new AppError(422, 'validation_failed', 'metadata.deliverable must be a string.');
   }
+  if (value.linked_note_id !== undefined && value.linked_note_id !== null && !isValidUuid(value.linked_note_id)) {
+    throw new AppError(422, 'validation_failed', 'metadata.linked_note_id must be a valid UUID or null.');
+  }
+  if (
+    value.reminder_minutes !== undefined &&
+    value.reminder_minutes !== null &&
+    (!Number.isInteger(value.reminder_minutes) || ![0, 15, 60, 1440].includes(value.reminder_minutes))
+  ) {
+    throw new AppError(422, 'validation_failed', 'metadata.reminder_minutes must be 0, 15, 60, 1440, or null.');
+  }
   return value;
 }
 

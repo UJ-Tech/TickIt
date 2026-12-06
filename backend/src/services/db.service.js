@@ -54,6 +54,19 @@ async function ensureActiveTaskInWorkspace(userClient, workspaceId, taskId) {
   return data;
 }
 
+async function ensureActiveNoteInWorkspace(userClient, workspaceId, noteId) {
+  const { data, error } = await userClient
+    .from('notes')
+    .select('id, workspace_id')
+    .eq('id', noteId)
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw mapDbError(error, 'Unable to validate note.');
+  if (!data) throw new AppError(404, 'not_found', 'Note not found.');
+  return data;
+}
+
 async function ensureActiveWorkspaceMember(userClient, workspaceId, userId) {
   const { data, error } = await userClient
     .from('memberships')
@@ -67,4 +80,4 @@ async function ensureActiveWorkspaceMember(userClient, workspaceId, userId) {
   return data;
 }
 
-module.exports = { mapDbError, ensureBoardInWorkspace, ensureColumnInBoard, ensureActiveTaskInWorkspace, ensureActiveWorkspaceMember };
+module.exports = { mapDbError, ensureBoardInWorkspace, ensureColumnInBoard, ensureActiveTaskInWorkspace, ensureActiveNoteInWorkspace, ensureActiveWorkspaceMember };

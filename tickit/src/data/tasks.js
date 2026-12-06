@@ -767,7 +767,7 @@ export function tasksForOrdinal(tasks, ordinal, { includeBreaks = true } = {}) {
     .filter((task) => task.ordinal === ordinal)
     .filter((task) => includeBreaks || !['break', 'wrap'].includes(task.kind))
     .slice()
-    .sort((a, b) => a.start - b.start);
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
 }
 
 export function formatDeepMinutes(minutes) {

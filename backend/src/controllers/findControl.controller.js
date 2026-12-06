@@ -59,7 +59,9 @@ function createFindControlController(service = findControlService, mailService =
 
   async function scheduleDeletion(req, res) {
     const payload = validateDeletionCreate(req.body);
-    const deletion = await service.scheduleDeletion(req.supabase, req.user.id, payload);
+    const deletion = await service.scheduleDeletion(req.supabase, req.user.id, payload, {
+      graceDays: req.app.locals.accountDeletionGraceDays,
+    });
     res.status(201).json({ deletion });
   }
 

@@ -26,12 +26,46 @@ export const API_BASE_URL = (
 
 const TIMEOUT_MS = 15000;
 
+// A short 429 is worth absorbing for a safe read; anything longer is surfaced
+// so the UI can say "try again in N minutes" instead of freezing.
+const MAX_RATE_RETRIES = 2;
+const MAX_RATE_WAIT_SECONDS = 10;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const backoffSeconds = (attempt) => Math.min(4, 0.5 * 2 ** attempt);
+
+/** Seconds the server asked us to wait, from Retry-After or RateLimit-Reset. */
+function retryAfterSeconds(response) {
+  const header = response.headers?.get?.('Retry-After');
+
+  if (header != null && header !== '') {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+
+    const date = Date.parse(header);
+    if (!Number.isNaN(date)) {
+      return Math.max(0, Math.ceil((date - Date.now()) / 1000));
+    }
+  }
+
+  const reset = Number(response.headers?.get?.('RateLimit-Reset'));
+  return Number.isFinite(reset) && reset >= 0 ? Math.ceil(reset) : 0;
+}
+
+const formatWait = (seconds) =>
+  seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds}s`;
+
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = 'request_failed' } = {}) {
+  constructor(
+    message,
+    { status = 0, code = 'request_failed', retryAfter = null } = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -44,6 +78,7 @@ async function request(
     auth = true,
     timeout = TIMEOUT_MS,
     retried = false,
+    rateAttempt = 0,
   } = {},
 ) {
   const controller = new AbortController();
@@ -87,6 +122,35 @@ async function request(
             retried: true,
           });
         }
+      }
+
+      if (response.status === 429) {
+        const wait = retryAfterSeconds(response);
+        const reReadable = method === 'GET';
+
+        if (
+          reReadable &&
+          rateAttempt < MAX_RATE_RETRIES &&
+          wait <= MAX_RATE_WAIT_SECONDS
+        ) {
+          await sleep((wait || backoffSeconds(rateAttempt)) * 1000);
+          return request(path, {
+            method,
+            body,
+            token,
+            auth,
+            timeout,
+            retried,
+            rateAttempt: rateAttempt + 1,
+          });
+        }
+
+        throw new ApiError(
+          wait
+            ? `The Tickit server is busy. Try again in ${formatWait(wait)}.`
+            : 'The Tickit server is busy. Try again in a moment.',
+          { status: 429, code: 'rate_limited', retryAfter: wait || null },
+        );
       }
 
       const message =
@@ -268,18 +332,18 @@ export function fetchExports() {
 }
 
 export function fetchAccountDeletion() {
-  return request('/api/me/deletion');
+  return request('/api/me/delete');
 }
 
 export function scheduleAccountDeletion({ reason = null } = {}) {
-  return request('/api/me/deletion', {
+  return request('/api/me/delete', {
     method: 'POST',
     body: json({ reason }),
   });
 }
 
 export function cancelAccountDeletion() {
-  return request('/api/me/deletion/cancel', { method: 'POST' });
+  return request('/api/me/delete/cancel', { method: 'POST' });
 }
 
 /* -------------------------------------------------------------- Workspaces */
@@ -301,6 +365,12 @@ export function updateWorkspace(workspaceId, updates) {
     method: 'PATCH',
     body: json(updates),
   });
+}
+
+export function fetchWorkspaceMembers(workspaceId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/members`,
+  );
 }
 
 /* ----------------------------------------------------------------- Invites */
@@ -535,6 +605,13 @@ export function createFile(workspaceId, file) {
     method: 'POST',
     body: json(file),
   });
+}
+
+export function deleteFile(workspaceId, fileId) {
+  return request(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/files/${encodeURIComponent(fileId)}`,
+    { method: 'DELETE' },
+  );
 }
 
 /* ----------------------------------------------------------------- Search */

@@ -1,5 +1,5 @@
 ﻿const { AppError } = require('../middleware/errorHandler');
-const { mapDbError, ensureBoardInWorkspace, ensureColumnInBoard, ensureActiveWorkspaceMember } = require('./db.service');
+const { mapDbError, ensureBoardInWorkspace, ensureColumnInBoard, ensureActiveNoteInWorkspace, ensureActiveWorkspaceMember } = require('./db.service');
 
 const TASK_COLS = 'id, workspace_id, board_id, column_id, title, description, status, priority, kind, duration_minutes, metadata, due_at, position, created_by, assigned_to, created_at, updated_at';
 
@@ -16,6 +16,12 @@ async function validateTaskPlacement(userClient, workspaceId, payload) {
 async function validateAssignee(userClient, workspaceId, assignedTo) {
   if (assignedTo) {
     await ensureActiveWorkspaceMember(userClient, workspaceId, assignedTo);
+  }
+}
+
+async function validateLinkedNote(userClient, workspaceId, metadata) {
+  if (metadata?.linked_note_id) {
+    await ensureActiveNoteInWorkspace(userClient, workspaceId, metadata.linked_note_id);
   }
 }
 
@@ -38,6 +44,7 @@ async function listTasks(userClient, workspaceId, filters = {}) {
 async function createTask(userClient, workspaceId, userId, payload) {
   await validateTaskPlacement(userClient, workspaceId, payload);
   await validateAssignee(userClient, workspaceId, payload.assigned_to);
+  await validateLinkedNote(userClient, workspaceId, payload.metadata);
   const { data, error } = await userClient
     .from('tasks')
     .insert({ workspace_id: workspaceId, created_by: userId, ...payload })
@@ -75,6 +82,9 @@ async function updateTask(userClient, workspaceId, taskId, updates) {
   }
   if (updates.assigned_to !== undefined) {
     await validateAssignee(userClient, workspaceId, updates.assigned_to);
+  }
+  if (updates.metadata !== undefined) {
+    await validateLinkedNote(userClient, workspaceId, updates.metadata);
   }
   const { data, error } = await userClient
     .from('tasks')

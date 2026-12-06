@@ -20,6 +20,7 @@ const DEFAULTS = {
   analytics: false,
   offline: true,
   cadence: 50,
+  dailyFocusMinutesGoal: 60,
   theme: 'system',
 };
 
@@ -72,6 +73,8 @@ function fromRemote(preferences) {
     analytics: preferences.analytics_consent ?? DEFAULTS.analytics,
     offline: preferences.offline_sync_enabled ?? DEFAULTS.offline,
     cadence: preferences.focus_cadence_minutes ?? DEFAULTS.cadence,
+    dailyFocusMinutesGoal:
+      preferences.daily_focus_minutes_goal ?? DEFAULTS.dailyFocusMinutesGoal,
     theme: preferences.theme || DEFAULTS.theme,
   };
 }
@@ -92,6 +95,9 @@ function toRemote(patch) {
   }
   if (patch.cadence !== undefined) {
     payload.focus_cadence_minutes = Number(patch.cadence);
+  }
+  if (patch.dailyFocusMinutesGoal !== undefined) {
+    payload.daily_focus_minutes_goal = Number(patch.dailyFocusMinutesGoal);
   }
   if (patch.theme !== undefined) payload.theme = patch.theme;
 

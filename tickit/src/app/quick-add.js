@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -18,8 +18,11 @@ import DateTimeSheet, {
   dateLabel,
 } from '../components/warm/DateTimeSheet';
 import { RECURRENCE_OPTIONS } from '../data/recurrence';
-import { TODAY_ORDINAL } from '../data/tasks';
+import { ordinalToDateInfo, TODAY_ORDINAL } from '../data/tasks';
 import { addTask, retrySync, useTasks } from '../store/tasks';
+import { hydrateMembers, useMembers } from '../store/members';
+import { useProfile } from '../store/profile';
+import { scheduleTaskReminder } from '../store/reminders';
 import { useWorkspace } from '../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
@@ -46,12 +49,28 @@ const KINDS = [
   { key: 'deadline', label: 'Deadline' },
 ];
 
+const REMINDERS = [
+  { value: 0, label: 'Off' },
+  { value: 15, label: '15 min' },
+  { value: 60, label: '1 hour' },
+  { value: 1440, label: '1 day' },
+];
+
+function dueAtForReminder(ordinal, start) {
+  const info = ordinalToDateInfo(ordinal);
+  const date = new Date(info.year, info.month - 1, info.day, 0, 0, 0, 0);
+  date.setMinutes(start || 0);
+  return date.toISOString();
+}
+
 export default function QuickAddScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const { syncState } = useTasks();
-  const { name: workspaceName, cadence } = useWorkspace();
+  const { id: workspaceId, name: workspaceName, cadence, mode } = useWorkspace();
+  const profile = useProfile();
+  const { members, ready: membersReady } = useMembers();
 
   // The workspace focus rhythm is the default block length, so Quick Add and
   // the timer agree on what a "block" means.
@@ -77,6 +96,12 @@ export default function QuickAddScreen() {
   const [deliverable, setDeliverable] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [assigneeId, setAssigneeId] = useState(null);
+  const [reminderMinutes, setReminderMinutes] = useState(0);
+
+  useEffect(() => {
+    if (mode === 'team' && workspaceId) hydrateMembers(workspaceId);
+  }, [mode, workspaceId]);
 
   const canSave = title.trim().length > 0 && !saving;
 
@@ -98,9 +123,10 @@ export default function QuickAddScreen() {
     } else if (kind === 'deadline') {
       if (deliverable.trim()) metadata.deliverable = deliverable.trim();
     }
+    if (reminderMinutes > 0) metadata.reminder_minutes = reminderMinutes;
 
     try {
-      await addTask({
+      const task = await addTask({
         title,
         description: notes,
         ordinal: when.ordinal,
@@ -110,7 +136,14 @@ export default function QuickAddScreen() {
         kind,
         recurrence,
         metadata,
+        assigneeId,
         workspace: workspaceName,
+      });
+      void scheduleTaskReminder({
+        taskId: task?.id,
+        title: title.trim(),
+        dueAt: dueAtForReminder(when.ordinal, when.start),
+        minutesBefore: reminderMinutes,
       });
       close();
     } catch (error) {
@@ -342,6 +375,35 @@ export default function QuickAddScreen() {
           </View>
 
           <View style={styles.field}>
+            <Text style={styles.label}>REMINDER</Text>
+            <Text style={styles.memberHint}>
+              Send a local reminder on this device before the task is due.
+            </Text>
+            <View style={styles.chipRow}>
+              {REMINDERS.map((option) => {
+                const active = reminderMinutes === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setReminderMinutes(option.value)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.field}>
             <Text style={styles.label}>FOCUS LENGTH</Text>
             <View style={styles.chipRow}>
               {durationOptions.map((minutes) => {
@@ -404,6 +466,53 @@ export default function QuickAddScreen() {
               })}
             </View>
           </View>
+
+          {mode === 'team' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>ASSIGN TO</Text>
+              <Text style={styles.memberHint}>
+                {membersReady
+                  ? 'Pick an active teammate, or leave it unassigned for the team.'
+                  : 'Loading active teammates…'}
+              </Text>
+              <View style={styles.memberGrid}>
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: !assigneeId }}
+                  onPress={() => setAssigneeId(null)}
+                  style={({ pressed }) => [
+                    styles.memberChip,
+                    !assigneeId && styles.memberChipActive,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={[styles.memberChipText, !assigneeId && styles.memberChipTextActive]}>
+                    Unassigned
+                  </Text>
+                </Pressable>
+                {members.map((member) => {
+                  const active = assigneeId === member.id;
+                  return (
+                    <Pressable
+                      key={member.id}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setAssigneeId(member.id)}
+                      style={({ pressed }) => [
+                        styles.memberChip,
+                        active && styles.memberChipActive,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={[styles.memberChipText, active && styles.memberChipTextActive]}>
+                        {member.id === profile.id ? 'You' : member.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={styles.label}>NOTES (OPTIONAL)</Text>
@@ -598,6 +707,39 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
   },
   chipTextActive: {
+    color: colors.white,
+  },
+  memberHint: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: colors.secondary,
+  },
+  memberGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  memberChip: {
+    minHeight: 38,
+    maxWidth: '100%',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  memberChipActive: {
+    backgroundColor: colors.inverseSurface,
+    borderColor: colors.inverseSurface,
+  },
+  memberChipText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onSurface,
+  },
+  memberChipTextActive: {
     color: colors.white,
   },
   whenRow: {

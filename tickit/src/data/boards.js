@@ -50,45 +50,30 @@ export function prioritizedTasks(tasks) {
       const byPriority =
         (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2);
       if (byPriority !== 0) return byPriority;
-      return a.start - b.start;
+      return (a.start ?? 0) - (b.start ?? 0);
     });
 }
 
-export function quadrantsFor(tasks) {
+export function quadrantsFor(tasks, todayOrdinal) {
   const open = tasks.filter((task) => !isDoneStatus(task.status));
-  const urgent = open.filter((task) => task.priority === 'urgent');
-  const deep = open.filter(
-    (task) => task.priority !== 'urgent' && (task.deepMinutes || 0) >= 60,
-  );
-  const later = open.filter(
-    (task) => task.priority !== 'urgent' && (task.deepMinutes || 0) < 60,
-  );
-  const closed = tasks.filter((task) => isDoneStatus(task.status));
+  const groups = { do: [], schedule: [], delegate: [], later: [] };
+
+  for (const task of open) {
+    const important = task.priority === 'urgent' || task.priority === 'high';
+    const urgent =
+      task.priority === 'urgent' ||
+      (task.ordinal != null && task.ordinal <= todayOrdinal);
+
+    if (important && urgent) groups.do.push(task);
+    else if (important) groups.schedule.push(task);
+    else if (urgent) groups.delegate.push(task);
+    else groups.later.push(task);
+  }
 
   return [
-    {
-      key: 'do',
-      label: 'Do First',
-      hint: 'Urgent & important',
-      items: urgent,
-    },
-    {
-      key: 'schedule',
-      label: 'Schedule',
-      hint: 'Important, not urgent',
-      items: deep,
-    },
-    {
-      key: 'delegate',
-      label: 'Delegate',
-      hint: 'Urgent, already closed',
-      items: closed,
-    },
-    {
-      key: 'later',
-      label: 'Later',
-      hint: 'Light or optional',
-      items: later,
-    },
+    { key: 'do', label: 'Do First', hint: 'Urgent & important', items: groups.do },
+    { key: 'schedule', label: 'Schedule', hint: 'Important, not urgent', items: groups.schedule },
+    { key: 'delegate', label: 'Delegate', hint: 'Urgent, not important', items: groups.delegate },
+    { key: 'later', label: 'Later', hint: 'Neither urgent nor important', items: groups.later },
   ];
 }

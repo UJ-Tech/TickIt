@@ -10,6 +10,11 @@ function createWorkspaceRouter({ workspaceController, inviteController, authenti
   router.get('/', asyncHandler(workspaceController.list));
   router.post('/', asyncHandler(workspaceController.create));
   router.get('/:workspaceId', requireWorkspaceMember(), asyncHandler(workspaceController.getById));
+  router.get(
+    '/:workspaceId/members',
+    requireWorkspaceMember(),
+    asyncHandler(workspaceController.listMembers)
+  );
   router.patch(
     '/:workspaceId',
     requireWorkspaceMember(),

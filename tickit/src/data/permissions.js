@@ -20,6 +20,27 @@ export const CURRENT_USER = {
 };
 
 export function permissionsForTask(task = {}) {
+  // The API enforces workspace roles. Remote tasks are writable by active
+  // owner/admin/member collaborators irrespective of who is assigned, while
+  // the seeded demo keeps its illustrative per-task restrictions.
+  if (task.source === 'remote') {
+    const readOnly = task.workspaceRole === 'guest' || (task.access ?? 'edit') === 'view';
+    return {
+      assignedToMe: task.assigneeId === CURRENT_USER.id,
+      needsApproval: Boolean(task.approverId),
+      isApprover: false,
+      ownRequest: false,
+      readOnly,
+      canEdit: !readOnly,
+      canApprove: false,
+      approverName: task.approverName || null,
+      editBlockedReason: readOnly
+        ? 'Guests can view this workspace but cannot change its tasks.'
+        : null,
+      approveBlockedReason: 'Approval is not available right now.',
+    };
+  }
+
   const assigneeId = task.assigneeId ?? CURRENT_USER.id;
   const assignedToMe = assigneeId === CURRENT_USER.id;
   const needsApproval = Boolean(task.approverId);

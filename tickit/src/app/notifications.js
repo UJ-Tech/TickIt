@@ -11,12 +11,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  fetchNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from '../api/client';
 import { ScreenFade, WarmBottomBar } from '../components/warm';
+import {
+  hydrateNotifications,
+  notificationUnreadCount,
+  readAllNotifications,
+  readNotification,
+  useNotifications,
+} from '../store/notifications';
 import { useSession } from '../store/session';
 import { useTasks } from '../store/tasks';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
@@ -73,6 +75,7 @@ export default function NotificationsScreen() {
   const session = useSession();
   const { tasks } = useTasks();
   const demo = session.demo;
+  const notificationState = useNotifications();
 
   const demoNotifications = useMemo(() => {
     const assignment = tasks.find((task) => task.id === 'draft-shells');
@@ -119,56 +122,38 @@ export default function NotificationsScreen() {
     return items;
   }, [tasks]);
 
-  const [notifications, setNotifications] = useState(
+  const [demoItems, setDemoItems] = useState(
     demo ? demoNotifications : [],
   );
-  const [loading, setLoading] = useState(
-    !demo && session.status === 'authenticated',
-  );
   const [markingAll, setMarkingAll] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setError] = useState('');
+  const notifications = demo ? demoItems : notificationState.items;
+  const loading = !demo && (!notificationState.ready || notificationState.loading);
+  const error = localError || notificationState.error;
 
   useEffect(() => {
-    let active = true;
-
     if (demo || session.status !== 'authenticated') return undefined;
-
-    fetchNotifications()
-      .then((data) => {
-        if (active) setNotifications(data?.notifications ?? []);
-      })
-      .catch((err) => {
-        if (active) setError(err?.message || 'Unable to load notifications.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    hydrateNotifications({ force: true });
+    return undefined;
   }, [demo, session.status]);
 
-  const unreadCount = notifications.filter((item) => !item.read_at).length;
+  const unreadCount = notificationUnreadCount(notifications);
 
   async function markRead(notification) {
     if (notification.read_at) return;
 
-    setNotifications((current) =>
-      current.map((item) =>
-        item.id === notification.id
-          ? { ...item, read_at: new Date().toISOString() }
-          : item,
-      ),
-    );
-
-    if (demo) return;
-
-    try {
-      await markNotificationRead(notification.id);
-    } catch {
-      // The local read state is still useful for this session.
+    if (demo) {
+      setDemoItems((current) =>
+        current.map((item) =>
+          item.id === notification.id
+            ? { ...item, read_at: new Date().toISOString() }
+            : item,
+        ),
+      );
+      return;
     }
+
+    await readNotification(notification.id);
   }
 
   async function open(notification) {
@@ -187,21 +172,15 @@ export default function NotificationsScreen() {
     setMarkingAll(true);
     setError('');
 
-    const previous = notifications;
-    setNotifications((current) =>
-      current.map((item) => ({
-        ...item,
-        read_at: item.read_at || new Date().toISOString(),
-      })),
-    );
-
-    if (!demo) {
-      try {
-        await markAllNotificationsRead();
-      } catch (err) {
-        setNotifications(previous);
-        setError(err?.message || 'Unable to mark notifications read.');
-      }
+    if (demo) {
+      setDemoItems((current) =>
+        current.map((item) => ({
+          ...item,
+          read_at: item.read_at || new Date().toISOString(),
+        })),
+      );
+    } else {
+      await readAllNotifications();
     }
 
     setMarkingAll(false);

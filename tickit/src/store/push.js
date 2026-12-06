@@ -4,6 +4,15 @@ import { Platform } from 'react-native';
 import { registerDevice } from '../api/client';
 import { getPreferencesSnapshot } from './preferences';
 
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
 /**
  * Push device registration.
  *

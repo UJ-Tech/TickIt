@@ -1,10 +1,13 @@
 /**
  * Calendar helpers shared by Today, Timeline, and Search.
  *
- * The demo window still uses ordinals so the task data stays simple, but the
- * ordinals are anchored to the real current day: ordinal 23 is always today.
- * That keeps the highlighted day, week rows, and month grids in sync with the
- * device date instead of a fixed prototype month.
+ * Day "ordinals" are 0-based offsets inside a rolling window whose 23rd cell is
+ * always the current day, so screens can index day strips and month grids with
+ * plain numbers. The anchor is not frozen at module load: leaving the app open
+ * past midnight (or resuming it the next morning) rebases it through
+ * `refreshCalendarAnchor`, and the task store slides its ordinals to match, so
+ * "today" never drifts onto yesterday and an offline cache written yesterday
+ * still lands on the right day.
  */
 
 export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -65,20 +68,51 @@ const addDays = (date, days) => {
 const daysBetween = (from, to) =>
   Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS);
 
-/** Ordinal 23 is the real current day. */
+/** Ordinal 23 is the current day. */
 export const TODAY_ORDINAL = 23;
 
 /**
- * Three weeks of history and a full year of planning ahead. The window used to
- * be five weeks forward, which is why the app could not schedule beyond
- * tomorrow: any ordinal past 60 had no date, no month, and no strip cell.
+ * Three weeks of history and two years of planning ahead. The window used to be
+ * five weeks forward, which is why the app could not schedule beyond tomorrow;
+ * any ordinal past 60 had no date, no month, and no strip cell.
  */
-export const WINDOW_DAYS = TODAY_ORDINAL + 366;
+export const WINDOW_DAYS = TODAY_ORDINAL + 732;
 export const MAX_ORDINAL = WINDOW_DAYS - 1;
 
-const TODAY = startOfDay(new Date());
+/** The day the ordinals are currently anchored to. Moved by rollover. */
+let today = startOfDay(new Date());
 
-const dateForOrdinal = (ordinal) => addDays(TODAY, ordinal - TODAY_ORDINAL);
+const dateForOrdinal = (ordinal) => addDays(today, ordinal - TODAY_ORDINAL);
+
+/** Local `YYYY-MM-DD` key for a date (defaults to now). */
+export function dayKeyFor(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Today's local `YYYY-MM-DD` key. */
+export function todayKey() {
+  return dayKeyFor(new Date());
+}
+
+const parseDayKey = (key) => {
+  const [year, month, day] = String(key ?? '')
+    .split('-')
+    .map(Number);
+
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
+};
+
+/**
+ * Whole days from one `YYYY-MM-DD` key to another. Positive means `to` is
+ * later. Unparseable keys report 0 so a legacy cache is treated as current.
+ */
+export function daysBetweenKeys(fromKey, toKey) {
+  const from = parseDayKey(fromKey);
+  const to = parseDayKey(toKey);
+  if (!from || !to) return 0;
+  return daysBetween(from, to);
+}
 
 /** Convert a day ordinal into display metadata backed by a real date. */
 export function ordinalToDateInfo(ordinal) {
@@ -94,23 +128,31 @@ export function ordinalToDateInfo(ordinal) {
     year,
     monthLabel: `${MONTH_LONG[monthIndex]} ${year}`,
     monthShort: MONTH_SHORT[monthIndex],
-    key: `${year}-${pad(monthIndex + 1)}-${pad(day)}`,
+    key: dayKeyFor(date),
     weekdayIndex: date.getDay(),
   };
 }
 
-/** Ordinal that contains a real date. */
+/**
+ * Ordinal that contains a real date.
+ *
+ * Clamped to the window: a task dated three years out lands on the last cell
+ * instead of producing an ordinal no screen can reach.
+ */
 export function ordinalForDate(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     return TODAY_ORDINAL;
   }
-  return TODAY_ORDINAL + daysBetween(TODAY, date);
+
+  const ordinal = TODAY_ORDINAL + daysBetween(today, date);
+  return Math.min(MAX_ORDINAL, Math.max(0, ordinal));
 }
 
-/** Carousel range: the whole demo window. */
-export const CAROUSEL_DAYS = Array.from({ length: WINDOW_DAYS }, (_, index) =>
-  ordinalToDateInfo(index),
-);
+const buildCarousel = () =>
+  Array.from({ length: WINDOW_DAYS }, (_, index) => ordinalToDateInfo(index));
+
+/** Carousel range: the whole demo window, one entry per ordinal. */
+export const CAROUSEL_DAYS = buildCarousel();
 
 /** The 7 days of the week that contains `ordinal` (Sunday first). */
 export function weekDaysFor(ordinal) {
@@ -136,7 +178,7 @@ const buildMonthSequence = () => {
       year,
       label: `${MONTH_LONG[monthIndex]} ${year}`,
       short: MONTH_SHORT[monthIndex],
-      firstOrdinal: TODAY_ORDINAL + daysBetween(TODAY, cursor),
+      firstOrdinal: TODAY_ORDINAL + daysBetween(today, cursor),
       days: new Date(year, monthIndex + 1, 0).getDate(),
     });
 
@@ -146,8 +188,31 @@ const buildMonthSequence = () => {
   return months;
 };
 
-/** Months touched by the demo window, in calendar order. */
+/** Months touched by the window, in calendar order. */
 export const MONTH_SEQUENCE = buildMonthSequence();
+
+/**
+ * Re-anchor the calendar to the device's current day.
+ *
+ * Returns how many days the anchor moved (0 when nothing changed). The exported
+ * arrays are rebuilt in place so components that captured them keep working.
+ */
+export function refreshCalendarAnchor() {
+  const next = startOfDay(new Date());
+  const shift = daysBetween(today, next);
+
+  if (shift === 0) return 0;
+
+  today = next;
+
+  const days = buildCarousel();
+  CAROUSEL_DAYS.splice(0, CAROUSEL_DAYS.length, ...days);
+
+  const months = buildMonthSequence();
+  MONTH_SEQUENCE.splice(0, MONTH_SEQUENCE.length, ...months);
+
+  return shift;
+}
 
 /**
  * Display metadata for any calendar month, independent of the built-in window.

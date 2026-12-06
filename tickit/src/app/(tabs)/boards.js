@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchBoards, fetchNotes } from '../../api/client';
+import { fetchBoardColumns, fetchBoards, fetchNotes } from '../../api/client';
 import {
   CheckGlyph,
   MoonGlyph,
@@ -22,10 +22,9 @@ import {
   groupByColumn,
   prioritizedTasks,
   quadrantsFor,
-  tasksForBoard,
 } from '../../data/boards';
 import { isDoneStatus, TODAY_ORDINAL } from '../../data/tasks';
-import { useTasks } from '../../store/tasks';
+import { updateTask, useTasks } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
@@ -33,12 +32,6 @@ const VIEWS = [
   { key: 'kanban', label: 'Kanban', glyph: '▥' },
   { key: 'eisenhower', label: 'Eisenhower', glyph: '⊞' },
   { key: 'list', label: 'List & Notes', glyph: '▤' },
-];
-
-const MEMO_ITEMS = [
-  { id: 'memo-1', text: 'Replace all sharp modals with generous 32px pill sheets', done: true },
-  { id: 'memo-2', text: 'Verify bottom floating dock safe margin (pb-36)', done: true },
-  { id: 'memo-3', text: 'Integrate tactile haptic click on Kanban column card drop', done: false },
 ];
 
 const PRIORITY_LABEL = { urgent: 'P0', high: 'P1', normal: 'P2', low: 'P3' };
@@ -53,36 +46,80 @@ export default function BoardsScreen() {
   const [view, setView] = useState(params.boardId ? 'kanban' : 'list');
   const [query, setQuery] = useState('');
   const [urgentOnly, setUrgentOnly] = useState(false);
-  const [memo, setMemo] = useState(MEMO_ITEMS);
   const [remoteBoards, setRemoteBoards] = useState([]);
   const [remoteNotes, setRemoteNotes] = useState([]);
+  const [remoteColumns, setRemoteColumns] = useState([]);
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
+  const [workspaceError, setWorkspaceError] = useState({
+    for: null,
+    message: '',
+  });
+
+  // Derived rather than reset inside the effect, so the effects below only
+  // update state from async callbacks.
+  const loadingWorkspaceData =
+    Boolean(workspaceId) && loadedWorkspaceId !== workspaceId;
+  const workspaceDataError =
+    workspaceError.for === workspaceId ? workspaceError.message : '';
 
   useEffect(() => {
     let active = true;
     if (!workspaceId) return undefined;
 
-    Promise.all([
-      fetchBoards(workspaceId).catch(() => ({ boards: [] })),
-      fetchNotes(workspaceId).catch(() => ({ notes: [] })),
-    ]).then(([boardsRes, notesRes]) => {
-      if (!active) return;
-      setRemoteBoards(boardsRes?.boards || []);
-      setRemoteNotes(notesRes?.notes || []);
-    });
+    Promise.all([fetchBoards(workspaceId), fetchNotes(workspaceId)])
+      .then(([boardsRes, notesRes]) => {
+        if (!active) return;
+        setRemoteBoards(boardsRes?.boards || []);
+        setRemoteNotes(notesRes?.notes || []);
+        setWorkspaceError({ for: workspaceId, message: '' });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setWorkspaceError({
+          for: workspaceId,
+          message: error?.message || 'Unable to refresh boards and notes.',
+        });
+      })
+      .finally(() => {
+        if (active) setLoadedWorkspaceId(workspaceId);
+      });
 
     return () => {
       active = false;
     };
   }, [workspaceId]);
 
+  const activeBoard = useMemo(() => {
+    const requested = typeof params.boardId === 'string' ? params.boardId : null;
+    return remoteBoards.find((board) => board.id === requested) ||
+      remoteBoards.find((board) => board.kind === 'kanban') ||
+      null;
+  }, [params.boardId, remoteBoards]);
+
+  useEffect(() => {
+    let active = true;
+    // Columns are read through the active board below, so a missing board
+    // shows an empty list without clearing state inside the effect.
+    if (!workspaceId || !activeBoard?.id) return undefined;
+
+    fetchBoardColumns(workspaceId, activeBoard.id)
+      .then((data) => {
+        if (active) setRemoteColumns(data?.columns || []);
+      })
+      .catch(() => {
+        if (active) setRemoteColumns([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [workspaceId, activeBoard?.id]);
+
   const boardTasks = useMemo(() => {
-    const windowTasks = tasksForBoard(tasks, {
-      from: TODAY_ORDINAL - 1,
-      to: TODAY_ORDINAL + 7,
-    });
     const needle = query.trim().toLowerCase();
 
-    return windowTasks.filter((task) => {
+    return tasks.filter((task) => {
+      if (task.kind === 'break' || task.kind === 'wrap') return false;
       if (urgentOnly && task.priority !== 'urgent') return false;
       if (!needle) return true;
       return `${task.title} ${task.description || ''} ${task.workspace || ''}`
@@ -93,6 +130,14 @@ export default function BoardsScreen() {
 
   const openTask = (task) =>
     router.push({ pathname: '/task-focus', params: { id: task.id } });
+
+  const moveTaskToColumn = (task, column) => {
+    if (!activeBoard?.id || !column?.id) return;
+    updateTask(task.id, {
+      boardId: activeBoard.id,
+      columnId: column.id,
+    });
+  };
 
   return (
     <ScreenFade style={styles.root}>
@@ -206,8 +251,18 @@ export default function BoardsScreen() {
           })}
         </View>
 
+        {workspaceDataError ? (
+          <Text style={styles.inlineError}>{workspaceDataError}</Text>
+        ) : null}
+
         {view === 'kanban' ? (
-          <KanbanView tasks={boardTasks} onOpenTask={openTask} />
+          <KanbanView
+            tasks={activeBoard ? boardTasks.filter((task) => task.boardId === activeBoard.id) : boardTasks}
+            board={activeBoard}
+            columns={activeBoard?.id ? remoteColumns : []}
+            onOpenTask={openTask}
+            onMoveTask={moveTaskToColumn}
+          />
         ) : null}
 
         {view === 'eisenhower' ? (
@@ -217,21 +272,15 @@ export default function BoardsScreen() {
         {view === 'list' ? (
           <ListView
             tasks={boardTasks}
-            memo={memo}
             remoteBoards={remoteBoards}
             remoteNotes={remoteNotes}
+            loading={loadingWorkspaceData}
             onOpenNote={(noteId) =>
               router.push({ pathname: '/note-editor', params: { id: noteId } })
             }
-            onToggleMemo={(id) =>
-              setMemo((prev) =>
-                prev.map((item) =>
-                  item.id === id ? { ...item, done: !item.done } : item,
-                ),
-              )
-            }
             onOpenTask={openTask}
             onNewCard={() => router.push('/quick-add')}
+            onNewNote={() => router.push('/note-editor')}
           />
         ) : null}
       </ScrollView>
@@ -251,8 +300,27 @@ export default function BoardsScreen() {
 
 /* ----------------------------------------------------------------- Kanban */
 
-function KanbanView({ tasks, onOpenTask }) {
-  const columns = groupByColumn(tasks);
+function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onMoveTask }) {
+  const columns = remoteColumns.length > 0
+    ? remoteColumns.map((column) => ({
+      ...column,
+      key: column.id,
+      label: column.title,
+      hint: 'Changes save to this board',
+      items: tasks.filter((task) => task.columnId === column.id),
+    }))
+    : groupByColumn(tasks);
+
+  if (board && remoteColumns.length === 0) {
+    return (
+      <View style={styles.emptyBoard}>
+        <Text style={styles.emptyBoardTitle}>{board.title}</Text>
+        <Text style={styles.emptyBoardText}>
+          This board has no columns yet. Add columns before placing task cards on it.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -279,9 +347,21 @@ function KanbanView({ tasks, onOpenTask }) {
               <Text style={styles.columnEmptyText}>Nothing here</Text>
             </View>
           ) : (
-            column.items.map((task) => (
-              <KanbanCard key={task.id} task={task} onPress={() => onOpenTask(task)} />
-            ))
+            column.items.map((task) => {
+              const currentIndex = remoteColumns.findIndex((item) => item.id === column.id);
+              const nextColumn = currentIndex >= 0
+                ? remoteColumns[(currentIndex + 1) % remoteColumns.length]
+                : null;
+              return (
+                <KanbanCard
+                  key={task.id}
+                  task={task}
+                  onPress={() => onOpenTask(task)}
+                  nextColumn={nextColumn}
+                  onMove={onMoveTask}
+                />
+              );
+            })
           )}
         </View>
       ))}
@@ -289,20 +369,12 @@ function KanbanView({ tasks, onOpenTask }) {
   );
 }
 
-function KanbanCard({ task, onPress }) {
+function KanbanCard({ task, onPress, nextColumn, onMove }) {
   const urgent = task.priority === 'urgent';
   const done = isDoneStatus(task.status);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={task.title}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.kanbanCard,
-        pressed && styles.cardPressed,
-      ]}
-    >
+    <View style={styles.kanbanCard}>
       <View style={styles.kanbanTop}>
         <View
           style={[
@@ -319,24 +391,41 @@ function KanbanCard({ task, onPress }) {
         </View>
       </View>
 
-      <Text
-        style={[styles.kanbanTitle, done && styles.doneText]}
-        numberOfLines={3}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${task.title}`}
+        onPress={onPress}
+        style={({ pressed }) => pressed && styles.pressed}
       >
-        {task.title}
-      </Text>
+        <Text
+          style={[styles.kanbanTitle, done && styles.doneText]}
+          numberOfLines={3}
+        >
+          {task.title}
+        </Text>
+      </Pressable>
 
       <Text style={styles.kanbanMeta} numberOfLines={1}>
         {task.workspace} · {task.meta}
       </Text>
-    </Pressable>
+      {nextColumn ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Move ${task.title} to ${nextColumn.title}`}
+          onPress={() => onMove(task, nextColumn)}
+          style={({ pressed }) => [styles.moveBtn, pressed && styles.pressed]}
+        >
+          <Text style={styles.moveBtnText}>Move to {nextColumn.title}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 /* ------------------------------------------------------------- Eisenhower */
 
 function EisenhowerView({ tasks, onOpenTask }) {
-  const quadrants = quadrantsFor(tasks);
+  const quadrants = quadrantsFor(tasks, TODAY_ORDINAL);
 
   return (
     <View style={styles.matrix}>
@@ -390,9 +479,15 @@ function EisenhowerView({ tasks, onOpenTask }) {
 
 /* --------------------------------------------------------- List & Notes */
 
-function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote, onToggleMemo, onOpenTask, onNewCard }) {
+function ListView({ tasks, remoteBoards = [], remoteNotes = [], loading, onOpenNote, onOpenTask, onNewCard, onNewNote }) {
   const prioritized = prioritizedTasks(tasks).slice(0, 6);
-  const memoDone = memo.filter((item) => item.done).length;
+  const openTasks = tasks.filter((task) => !isDoneStatus(task.status)).length;
+  const urgentTasks = tasks.filter((task) => task.priority === 'urgent').length;
+  const memo = remoteNotes.slice(0, 5).map((note) => ({
+    id: note.id,
+    text: note.title || 'Untitled note',
+    done: false,
+  }));
 
   return (
     <View style={styles.listWrap}>
@@ -402,23 +497,25 @@ function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote
             <Text style={styles.canvasGlyph}>▤</Text>
           </View>
           <View style={styles.canvasCopy}>
-            <Text style={styles.canvasTitle}>Structured Thought Canvas</Text>
-            <Text style={styles.canvasMeta}>Updated 12m ago</Text>
+            <Text style={styles.canvasTitle}>Workspace overview</Text>
+            <Text style={styles.canvasMeta}>
+              {loading ? 'Refreshing workspace…' : `${remoteBoards.length} board${remoteBoards.length === 1 ? '' : 's'} available`}
+            </Text>
           </View>
         </View>
 
         <View style={styles.canvasTiles}>
           {[
-            { label: 'Focus', tone: '#ffd9a8' },
-            { label: 'Flow', tone: '#ffe8c7' },
-            { label: 'Review', tone: '#f4d3c4' },
+            { label: `${openTasks} open`, tone: '#ffd9a8' },
+            { label: `${urgentTasks} urgent`, tone: '#ffe8c7' },
+            { label: `${remoteNotes.length} notes`, tone: '#f4d3c4' },
           ].map((tile, index) => (
             <View
               key={tile.label}
               style={[styles.canvasTile, { backgroundColor: tile.tone }]}
             >
               <Text style={styles.canvasTileKicker}>
-                {index === 0 ? 'POMODORO' : 'FOCUS'}
+                {index === 0 ? 'TASKS' : index === 1 ? 'PRIORITY' : 'NOTES'}
               </Text>
               <Text style={styles.canvasTileTitle}>{tile.label}</Text>
             </View>
@@ -428,11 +525,11 @@ function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote
         <Text style={styles.canvasCaption} numberOfLines={2}>
           {remoteBoards.length > 0
             ? `${remoteBoards.length} workspace board${remoteBoards.length === 1 ? '' : 's'} synced`
-            : 'Sprint 14 retrospective & high priority checklist'}
+            : 'Create a board to organize this workspace visually.'}
         </Text>
       </View>
 
-      {remoteNotes.length > 0 ? (
+      {false && remoteNotes.length > 0 ? (
         <View style={styles.memoCard}>
           <View style={styles.memoHeader}>
             <Text style={styles.memoLabel}>✎ WORKSPACE NOTES</Text>
@@ -456,38 +553,31 @@ function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote
         <View style={styles.memoHeader}>
           <Text style={styles.memoLabel}>⚑ PINNED MEMO</Text>
           <Text style={styles.memoTime}>
-            {memoDone}/{memo.length} done
+            {memo.length} notes
           </Text>
         </View>
 
-        <Text style={styles.memoTitle}>Sprint 14 Retrospective Notes</Text>
+        <Text style={styles.memoTitle}>Workspace Notes</Text>
         <Text style={styles.memoBody}>
-          Core takeaways from the cross-functional mobile UX audit and touch
-          target reviews:
+          {memo.length > 0
+            ? 'Open a note to continue writing, review its checklist, or create a linked task.'
+            : 'Capture decisions, research, and meeting context here.'}
         </Text>
 
         <View style={styles.memoList}>
           {memo.map((item) => (
             <Pressable
               key={item.id}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.done }}
+              accessibilityRole="button"
               accessibilityLabel={item.text}
-              onPress={() => onToggleMemo(item.id)}
+              onPress={() => onOpenNote(item.id)}
               style={({ pressed }) => [
                 styles.memoRow,
                 pressed && styles.pressed,
               ]}
             >
-              <View
-                style={[styles.checkbox, item.done && styles.checkboxDone]}
-              >
-                {item.done ? (
-                  <CheckGlyph color={colors.white} size={10} />
-                ) : null}
-              </View>
               <Text
-                style={[styles.memoRowText, item.done && styles.memoRowDone]}
+                style={styles.memoRowText}
               >
                 {item.text}
               </Text>
@@ -495,13 +585,22 @@ function ListView({ tasks, memo, remoteBoards = [], remoteNotes = [], onOpenNote
           ))}
         </View>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Create a workspace note"
+          onPress={onNewNote}
+          style={styles.newNoteButton}
+        >
+          <Text style={styles.newNoteButtonText}>+ Create note</Text>
+        </Pressable>
+
         <View style={styles.memoFooter}>
           <View style={styles.memoTags}>
             <View style={styles.memoTag}>
-              <Text style={styles.memoTagText}>#sprint</Text>
+              <Text style={styles.memoTagText}>+ New note</Text>
             </View>
             <View style={styles.memoTag}>
-              <Text style={styles.memoTagText}>#retro</Text>
+              <Text style={styles.memoTagText}>{remoteBoards.length} boards</Text>
             </View>
           </View>
           <Text style={styles.memoExpand}>Expand Note ›</Text>
@@ -611,6 +710,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
   },
+  inlineError: {
+    ...type.bodySm,
+    fontSize: 11,
+    lineHeight: 16,
+    color: '#ba1a1a',
+    marginBottom: spacing.lg,
+  },
   filterBtn: {
     width: 40,
     height: 40,
@@ -715,6 +821,24 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xl,
     paddingBottom: spacing.sm,
   },
+  emptyBoard: {
+    padding: spacing.xl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    gap: spacing.xs,
+  },
+  emptyBoardTitle: {
+    ...type.headlineSm,
+    fontSize: 16,
+  },
+  emptyBoardText: {
+    ...type.bodySm,
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: colors.secondary,
+  },
   column: {
     width: 236,
     gap: spacing.sm,
@@ -814,6 +938,19 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     fontSize: 9.5,
     color: colors.secondary,
+  },
+  moveBtn: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+  },
+  moveBtnText: {
+    ...type.labelSm,
+    fontSize: 9.5,
+    color: colors.primary,
   },
 
   /* Eisenhower */
@@ -1020,6 +1157,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: spacing.xs,
+  },
+  newNoteButton: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+  },
+  newNoteButtonText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.primary,
   },
   memoTags: {
     flexDirection: 'row',

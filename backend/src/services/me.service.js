@@ -1,9 +1,10 @@
 const { AppError } = require('../middleware/errorHandler');
 const logger = require('../utils/logger');
 
-const PROFILE_COLUMNS = 'id, name, job_title, email, avatar_url, time_zone, locale, created_at, updated_at';
+const PROFILE_COLUMNS =
+  'id, name, job_title, email, avatar_url, time_zone, locale, deletion_requested_at, deletion_scheduled_for, created_at, updated_at';
 const PREFERENCES_COLUMNS =
-  'user_id, theme, push_enabled, quiet_hours, analytics_consent, offline_sync_enabled, focus_cadence_minutes, updated_at';
+  'user_id, theme, push_enabled, quiet_hours, analytics_consent, offline_sync_enabled, focus_cadence_minutes, daily_focus_minutes_goal, updated_at';
 
 async function getProfile(userClient, userId) {
   const { data, error } = await userClient
