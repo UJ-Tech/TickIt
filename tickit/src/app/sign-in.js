@@ -18,7 +18,10 @@ import { completeOAuthCallback, signIn } from '../store/session';
 import { hydrateTasks } from '../store/tasks';
 import { ensurePersonalWorkspace, hydrateWorkspaces } from '../store/workspace';
 import { colors, radius, spacing, typography } from '../theme';
-import { getOAuthRedirectUri } from '../utils/oauthRedirect';
+import {
+  getOAuthRedirectFailureMessage,
+  getOAuthRedirectUri,
+} from '../utils/oauthRedirect';
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -66,12 +69,8 @@ export default function SignInScreen() {
       const session = await WebBrowser.openAuthSessionAsync(url, redirectTo);
       if (session.type === 'success' && session.url) {
         await finishGoogleSignIn(session.url);
-      } else if (session.type === 'dismiss') {
-        setErrors({
-          form:
-            'Google sign-in closed before returning to the app. Make sure ' +
-            `${redirectTo} is allowed in Supabase → Authentication → URL Configuration.`,
-        });
+      } else if (session.type === 'cancel' || session.type === 'dismiss') {
+        setErrors({ form: getOAuthRedirectFailureMessage(redirectTo) });
       }
     } catch (error) {
       setErrors({ form: error?.message || 'Unable to start Google sign-in.' });
@@ -219,11 +218,11 @@ export default function SignInScreen() {
             </View>
 
             <View style={styles.legalRow}>
-              <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
+              <Pressable onPress={() => router.push('/legal?section=privacy')} hitSlop={8}>
                 <Text style={styles.legalLink}>Privacy Policy</Text>
               </Pressable>
               <Text style={styles.legalDot}>•</Text>
-              <Pressable onPress={() => router.push('/legal')} hitSlop={8}>
+              <Pressable onPress={() => router.push('/legal?section=terms')} hitSlop={8}>
                 <Text style={styles.legalLink}>Terms of Service</Text>
               </Pressable>
             </View>

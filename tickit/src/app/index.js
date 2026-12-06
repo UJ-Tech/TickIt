@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, radius, spacing, typography } from '../theme';
+import BrandLogo from '../components/warm/BrandLogo';
 import {
   isPasswordRecoveryUrl,
   setPendingRecoveryLink,
@@ -253,12 +254,7 @@ export default function SplashScreen() {
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <View style={styles.logoWrap}>
-                <View style={styles.logoSquare}>
-                  <Ionicons name="timer-outline" size={22} color={colors.card} />
-                </View>
-                <View style={styles.logoCheck}>
-                  <Ionicons name="checkmark" size={10} color={colors.card} />
-                </View>
+                <BrandLogo size={48} />
               </View>
 
               <View style={styles.brandCopy}>
@@ -416,28 +412,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   logoWrap: {
-    position: 'relative',
-  },
-  logoSquare: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoCheck: {
-    position: 'absolute',
-    right: -3,
-    bottom: -3,
-    width: 18,
-    height: 18,
-    borderRadius: radius.full,
-    backgroundColor: colors.dark,
-    borderWidth: 2,
-    borderColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    overflow: 'hidden',
   },
   brandCopy: {
     gap: 1,

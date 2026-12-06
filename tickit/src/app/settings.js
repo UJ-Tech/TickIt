@@ -519,6 +519,23 @@ export default function SettingsScreen() {
           copy removes the local cache but keeps server data intact.
         </Text>
 
+        <View style={styles.legalLinks}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal?section=privacy')}
+            style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.legalLinkText}>Privacy Policy</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal?section=terms')}
+            style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.legalLinkText}>Terms and Conditions</Text>
+          </Pressable>
+        </View>
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Log out"
@@ -786,6 +803,21 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: colors.secondary,
     paddingHorizontal: spacing.xs,
+  },
+  legalLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xs,
+  },
+  legalLink: {
+    paddingVertical: spacing.xs,
+  },
+  legalLinkText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   logoutBtn: {
     alignItems: 'center',

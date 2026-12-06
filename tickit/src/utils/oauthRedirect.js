@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import * as Linking from 'expo-linking';
+import Constants from 'expo-constants';
 
 /**
  * Where Supabase should send the user after Google sign-in.
@@ -29,4 +30,21 @@ export function getOAuthRedirectUri() {
   }
 
   return Linking.createURL(OAUTH_CALLBACK_PATH);
+}
+
+export function getOAuthRedirectFailureMessage(redirectTo) {
+  if (Constants.appOwnership === 'expo') {
+    return (
+      'Google sign-in cannot reliably return to the app in Expo Go because Expo Go ' +
+      'does not use Tickit’s custom URL scheme. Run Tickit in a development build, ' +
+      'then allowlist com.tickit.app://auth/callback in Supabase Authentication → URL Configuration.'
+    );
+  }
+
+  return (
+    'Google sign-in closed before Tickit received the callback. Add ' +
+    `${redirectTo} to Supabase Authentication → URL Configuration → Redirect URLs. ` +
+    'In Google Cloud, the authorized redirect URI must be your Supabase project’s ' +
+    'https://<project-ref>.supabase.co/auth/v1/callback URL.'
+  );
 }

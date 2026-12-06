@@ -19,6 +19,7 @@ import { setFocusCadence } from '../store/focus';
 import { useSession } from '../store/session';
 import { hydrateWorkspaces, useWorkspace } from '../store/workspace';
 import { colors } from '../theme/tokens';
+import BrandLogo from '../components/warm/BrandLogo';
 
 /**
  * Root layout and auth gate.
@@ -180,9 +181,7 @@ export default function RootLayout() {
 function Splash() {
   return (
     <View style={styles.splash}>
-      <View style={styles.splashMark}>
-        <Text style={styles.splashCheck}>✓</Text>
-      </View>
+      <BrandLogo size={72} />
       <Text style={styles.splashWord}>Tickit</Text>
       <Text style={styles.splashCaption}>Preparing your workspace</Text>
       <ActivityIndicator size="small" color={colors.primary} />
@@ -209,19 +208,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.8,
     color: colors.primary,
-  },
-  splashMark: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primaryContainer,
-  },
-  splashCheck: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.onPrimaryFixed,
   },
   splashCaption: {
     marginTop: -8,

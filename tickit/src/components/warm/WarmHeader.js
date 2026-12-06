@@ -14,6 +14,7 @@ import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { initialFor } from '../../utils/profile';
 import { BellIcon, SearchIcon, SyncStatusDot } from './WarmIcons';
+import BrandLogo from './BrandLogo';
 
 export default function WarmHeader({
   workspace = 'Personal',
@@ -39,6 +40,7 @@ export default function WarmHeader({
   return (
     <View style={styles.wrap}>
       <View style={styles.left}>
+        <BrandLogo size={30} accessibilityLabel="Tickit" />
         <View style={[styles.avatarRing, { borderColor: accent.ring }]}>
           <View style={[styles.avatar, { backgroundColor: accent.soft }]}>
             <Text style={[styles.avatarText, { color: accent.deep }]}>
