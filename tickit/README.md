@@ -10,16 +10,17 @@ This repository is the Expo app being built for **Ujjwalit Technologies Pvt Ltd*
 
 ## Current status
 
-This is a **navigation and component scaffold**, not a finished UI.
+The app runs on real data. Every screen is designed and wired to the Express API in `backend/`; there is no wireframe layer left.
 
-- All 19 screens exist as Expo Router routes.
-- Navigation between screens is wired with plain `Link`s and text actions.
-- Every screen lists its future components in order with `[COMPONENT]` labels.
-- Actions that need real behavior are marked `[ACTION] ... - placeholder`.
-- There is no final visual design, theme, animation, state, or backend wiring yet.
-- A temporary **wireframe-only** style layer is applied so content is not cut off, component slots have dashed borders, action buttons have borders and padding, and the `+` Quick Add button is larger and yellow. See `src/styles/wireframe.js`; comments mark it for removal before production.
+- **Auth:** email/password, Google OAuth, forgot/reset password, change password, sign-out, 14-day account deletion, personal archive export.
+- **Tasks:** capture (Quick Add), a date/time sheet, repeats (once, daily, weekdays, weekly), edit, complete, carry-over, tray triage, search.
+- **Planning:** Today, Timeline (day/week/month), Boards with column moves, notes, channels.
+- **Team:** workspaces, invites, member directory, assignees, task comments, approvals, synced conflicts.
+- **Offline:** optimistic writes with a persisted outbox, pull-based change feed, conflict review, and a date-stable local cache.
+- **Focus:** timer with workspace cadence, focus-session history, streak and daily goal from logged sessions.
+- **Platform:** push registration, device-local task reminders, OTA updates through `expo-updates`.
 
-The complete product behavior lives in the prototype and workflow documents. Those documents, not this scaffold, are the source of truth for how Tickit should work.
+The product behaviour lives in the prototype and workflow documents under `tickit_app/prototype/`; where they disagree with what is buildable, the code follows the audit rather than the document (for example, there is no client-side encryption claim).
 
 ## Run the app
 
@@ -36,54 +37,40 @@ npm run android
 npm run ios
 npm run web
 npm run lint
+npm test
 ```
+
+Lint and Jest must both pass before a change is done; CI runs the same commands
+plus `backend/npm test` and a web export.
 
 Web preview is supported by the installed `react-dom` and `react-native-web` packages.
 
-The app uses **Expo SDK 58**, **React Native**, and **Expo Router**. Package entry is `expo-router/entry`, and the URL scheme is `tickit`.
+The app uses **Expo SDK 58**, **React Native**, and **Expo Router**. Package entry is `expo-router/entry`, the URL scheme is `com.tickit.app`, and the API base comes from `EXPO_PUBLIC_API_URL` (see `.env.example`).
 
 ## Project structure
 
 ```text
 tickit/
   src/
-    app/                  Expo Router screens (one file per route)
-      _layout.js          Headerless root Stack
-      index.js            Splash
-      sign-in.js
-      workspace-setup.js
-      today.js
-      timeline.js
-      tray.js
-      boards.js
-      task-focus.js
-      me.js
-      quick-add.js
-      workspace-switcher.js
-      notifications.js
-      note-editor.js
-      channels.js
-      rules.js
-      rule-setup.js
-      settings.js
-      conflict-review.js
-      search.js
-    components/
-      Screen.js           Shared blank screen scaffold
-      ComponentSlot.js    Ordered [COMPONENT] label
-      MainNav.js          Today / Timeline / Tray / Boards / Me links
-      TopBar.js           Workspace chip, notifications, search
-      WorkspaceChip.js
-      NotificationButton.js
-      SearchButton.js
-      QuickAddButton.js
-      FocusCapsule.js
-      ActionLink.js
-      ActionText.js
-    styles/
-      wireframe.js      Wireframe-only temporary styles; remove before production
+    app/                 Expo Router screens
+      (tabs)/            Today, Timeline, Tray, Boards, Me
+      auth/callback.js   Google OAuth return
+      quick-add.js       Capture sheet
+      task-edit.js       Edit sheet
+      task-focus.js      Timer, subtasks, team comments
+      note-editor.js     Notes and checklists
+      boards / channels / rules / settings / conflict-review / search …
+      _layout.js         Root Stack, auth gate, splash
+    api/                 client.js (fetch, 401 refresh, 429 backoff) + session.js
+    store/               tasks, sync, workspace, members, session, focus,
+                         preferences, profile, push, reminders, notifications
+    data/                calendar (day ordinals), recurrence, boards, permissions
+    components/warm/     Design-system components (DateCarousel, DateTimeSheet…)
+    theme/               tokens and accent
+    __tests__/           Jest suites (flows, date model, API retry, team screen)
   app.json
-  package.json
+  eas.json
+  jest.setup.js
 ```
 
 Route files only compose the scaffold. Reusable interface pieces belong in `src/components`; state, hooks, API clients, and data models should also live outside `src/app` when they are added.
@@ -114,18 +101,17 @@ Route files only compose the scaffold. Reusable interface pieces belong in `src/
 
 The five main screens share `MainNav`: Today, Timeline, Tray, Boards, and Me. Quick Add is available from that dock. Secondary screens have their own close or back links so every flow can be exercised.
 
-## What is intentionally not here
+## What is not built yet
 
-This scaffold does not include:
+- Drag-to-reschedule on the Timeline (every time change goes through the edit sheet).
+- Realtime updates; the app pulls changes on launch, resume and manual retry.
+- Notes/boards/approvals in the change feed (only tasks are merged).
+- Rules dry-run and a background worker; a rule run executes inside the request.
+- Crash reporting; production failures are not shipped anywhere yet.
 
-- final visual design, production colors, typography, or icons;
-- state management or persisted sample data;
-- authentication, workspace permissions, or sync;
-- API clients, local database, outbox, or conflict handling;
-- notifications, realtime chat, search indexing, or rules execution;
-- tests or production build configuration.
-
-Those layers should be added after the screen structure and visual design are agreed on.
+Operational prerequisites before a public release: deploy `backend/`, set
+`EXPO_PUBLIC_API_URL` per EAS profile, run `eas init` + `eas update:configure`, and
+schedule `backend` `npm run process-account-deletions` daily.
 
 ## Design and product references
 
@@ -143,7 +129,7 @@ The original screen references are in the sibling folders under `tickit_app/`. K
 
 ## Next steps
 
-1. Agree on the visual direction and apply the Warm Pill Productivity tokens.
-2. Replace the blank `Screen` composition with designed screen layouts while keeping the route map.
-3. Add local-first state, seed data, and navigation context such as the selected workspace.
-4. Wire the flows in `BACKEND_WIRING.md` once the backend contract is ready.
+1. Deploy `backend/` and point `EXPO_PUBLIC_API_URL` at it.
+2. Link the Expo project (`eas init`) so OTA channels resolve to a real URL.
+3. Schedule the account-deletion worker daily.
+4. Add crash reporting, then finish Timeline drag and conflict-feed breadth.

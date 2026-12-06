@@ -13,8 +13,8 @@ import {
   WarmBottomBar,
   WarmHeader,
 } from '../../components/warm';
-import { isDoneStatus } from '../../data/tasks';
-import { approveTask, retrySync, useTasks } from '../../store/tasks';
+import { isDoneStatus, TODAY_ORDINAL } from '../../data/tasks';
+import { approveTask, retrySync, updateTask, useTasks } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
@@ -119,6 +119,12 @@ export default function TrayScreen() {
     });
   };
 
+  // Tasks captured without a date stay unscheduled until someone gives them a
+  // slot; this is the one-tap way to put one on tomorrow morning.
+  const scheduleItem = (task) => {
+    updateTask(task.id, { ordinal: TODAY_ORDINAL + 1, start: 9 * 60 });
+  };
+
   const publish = async (task) => {
     if (task._approvalId && workspaceId) {
       try {
@@ -221,6 +227,11 @@ export default function TrayScreen() {
                 onAccept={() => accept(task)}
                 onEdit={() => editItem(task)}
                 onAsk={() => router.push('/channels')}
+                onSchedule={
+                  task.ordinal == null
+                    ? () => scheduleItem(task)
+                    : undefined
+                }
                 onOpen={() =>
                   router.push({
                     pathname: '/task-focus',
@@ -264,15 +275,20 @@ function SenderRow({ sender, meta }) {
   );
 }
 
-function UrgentCard({ task, sender, onAccept, onEdit, onAsk, onOpen }) {
+function UrgentCard({ task, sender, onAccept, onEdit, onAsk, onOpen, onSchedule }) {
   const done = isDoneStatus(task.status);
+  const unscheduled = task.ordinal == null;
 
   return (
     <View style={styles.card}>
       <View style={styles.cardTop}>
         <View style={styles.urgentPill}>
           <Text style={styles.urgentPillText}>
-            {done ? 'APPROVED • MOVED TO TODAY' : 'URGENT • DUE TODAY'}
+            {unscheduled
+              ? 'UNSCHEDULED • PICK A DAY'
+              : done
+                ? 'APPROVED • MOVED TO TODAY'
+                : 'URGENT • DUE TODAY'}
           </Text>
         </View>
         <Text style={styles.moreGlyph}>•••</Text>
@@ -347,6 +363,20 @@ function UrgentCard({ task, sender, onAccept, onEdit, onAsk, onOpen }) {
         >
           <Text style={styles.commentGlyph}>▢</Text>
         </Pressable>
+
+        {onSchedule ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Schedule ${task.title} for tomorrow`}
+            onPress={onSchedule}
+            style={({ pressed }) => [
+              styles.softBtn,
+              pressed && styles.btnPressed,
+            ]}
+          >
+            <Text style={styles.softBtnText}>◷ Tomorrow</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

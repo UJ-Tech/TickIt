@@ -42,11 +42,6 @@ const TOGGLES = [
     meta: 'Silence pings from 8 PM to 7 AM',
   },
   {
-    key: 'analytics',
-    title: 'Usage analytics',
-    meta: 'Share anonymous product signals',
-  },
-  {
     key: 'offline',
     title: 'Offline copy',
     meta: 'Keep a local cache on this device',

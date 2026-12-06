@@ -23,6 +23,8 @@ import {
   recurrenceLabel,
 } from '../data/recurrence';
 import { uuidv4 } from '../utils/ids';
+import { getPreferencesSnapshot } from './preferences';
+import { cancelTaskReminder } from './reminders';
 import { enqueueSyncOperation, registerSyncTaskHandlers, syncNow } from './sync';
 import { getWorkspaceSnapshot } from './workspace';
 
@@ -42,6 +44,9 @@ const LEGACY_TASKS_CACHE_KEY = 'tickit.tasks.cache.v1';
 const cloneTask = (task) => ({ ...task, source: task.source || 'demo' });
 
 async function readTaskCache(workspaceId) {
+  // "Encrypted offline copy" off means the device keeps no local task copy.
+  if (getPreferencesSnapshot().offline === false) return null;
+
   try {
     const raw =
       (await AsyncStorage.getItem(TASKS_CACHE_KEY)) ??
@@ -69,7 +74,7 @@ async function readTaskCache(workspaceId) {
 }
 
 function saveTaskCache(workspaceId, tasks) {
-  if (!workspaceId) return;
+  if (!workspaceId || getPreferencesSnapshot().offline === false) return;
 
   AsyncStorage.setItem(
     TASKS_CACHE_KEY,
@@ -287,6 +292,7 @@ export function applyRemoteChanges(workspaceId, changes, workspaceName) {
       if (remaining.length !== tasks.length) {
         tasks = remaining;
         changed = true;
+        void cancelTaskReminder(id);
       }
 
       continue;
@@ -460,7 +466,11 @@ function applyStatus(id, status) {
   setState({ tasks });
   saveTaskCache(state.workspaceId, tasks);
 
-  if (becomingDone) scheduleNextOccurrence(current);
+  if (becomingDone) {
+    // A finished task must not remind you later that it is due.
+    void cancelTaskReminder(id);
+    scheduleNextOccurrence(current);
+  }
 
   return persistStatus(id, status);
 }

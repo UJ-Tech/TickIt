@@ -44,6 +44,31 @@ function loadConfig(envSource = process.env) {
     throw new Error('Invalid PORT: must be an integer between 1 and 65535');
   }
 
+  // `EMAIL_PROVIDER` wins; otherwise infer from whichever credentials exist so a
+  // single SMTP_HOST (Brevo, Mailgun, SES) is enough to switch transports.
+  const emailProvider =
+    envSource.EMAIL_PROVIDER ||
+    (envSource.SMTP_HOST ? 'smtp' : envSource.RESEND_API_KEY ? 'resend' : 'log');
+
+  if (!['log', 'resend', 'smtp'].includes(emailProvider)) {
+    throw new Error('Invalid EMAIL_PROVIDER: use log, resend, or smtp');
+  }
+
+  const smtpPort = Number(envSource.SMTP_PORT || 587);
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    throw new Error('Invalid SMTP_PORT: must be an integer between 1 and 65535');
+  }
+
+  if (emailProvider === 'smtp') {
+    const missingSmtp = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].filter(
+      (key) => !envSource[key] || String(envSource[key]).trim() === '',
+    );
+
+    if (missingSmtp.length > 0) {
+      throw new Error(`Missing SMTP configuration: ${missingSmtp.join(', ')}`);
+    }
+  }
+
   return Object.freeze({
     nodeEnv: envSource.NODE_ENV || 'development',
     port,
@@ -65,9 +90,15 @@ function loadConfig(envSource = process.env) {
       return days;
     })(),
     passwordResetRedirectUrls: parseCsvList(envSource.PASSWORD_RESET_REDIRECT_URLS, []),
-    emailProvider: envSource.EMAIL_PROVIDER || (envSource.RESEND_API_KEY ? 'resend' : 'log'),
+    emailProvider,
     emailApiKey: envSource.RESEND_API_KEY || envSource.EMAIL_API_KEY || '',
     emailFrom: envSource.EMAIL_FROM || 'Tickit <no-reply@tickit.app>',
+    smtpHost: String(envSource.SMTP_HOST || '').trim(),
+    smtpPort,
+    // 465 is implicit TLS; 587 and 25 upgrade with STARTTLS.
+    smtpSecure: String(envSource.SMTP_SECURE || '').toLowerCase() === 'true' || smtpPort === 465,
+    smtpUser: String(envSource.SMTP_USER || '').trim(),
+    smtpPass: String(envSource.SMTP_PASS || ''),
     appDeepLinkBase: envSource.APP_DEEP_LINK_BASE || 'com.tickit.app://',
   });
 }

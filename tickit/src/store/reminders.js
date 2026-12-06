@@ -3,6 +3,7 @@ import {
   AndroidImportance,
   cancelScheduledNotificationAsync,
   getPermissionsAsync,
+  requestPermissionsAsync,
   scheduleNotificationAsync,
   setNotificationChannelAsync,
 } from 'expo-notifications';
@@ -12,6 +13,15 @@ import { getPreferencesSnapshot } from './preferences';
 
 const REMINDERS_KEY = 'tickit.task-reminders.v1';
 const CHANNEL_ID = 'task-reminders';
+
+// Quiet hours mirror the Settings copy: 8 PM to 7 AM.
+const QUIET_START_HOUR = 20;
+const QUIET_END_HOUR = 7;
+
+const isQuiet = (date) => {
+  const hour = new Date(date).getHours();
+  return hour >= QUIET_START_HOUR || hour < QUIET_END_HOUR;
+};
 
 async function readScheduled() {
   try {
@@ -35,6 +45,22 @@ async function ensureChannel() {
     name: 'Task reminders',
     importance: AndroidImportance.DEFAULT,
   });
+}
+
+/**
+ * Reminders silently never appeared when permission had never been requested:
+ * this asks once, and reports whether scheduling can proceed.
+ */
+async function ensurePermission() {
+  const current = await getPermissionsAsync();
+
+  if (current?.status === 'granted') return true;
+  if (current?.status === 'denied' && current?.canAskAgain === false) {
+    return false;
+  }
+
+  const requested = await requestPermissionsAsync();
+  return requested?.status === 'granted';
 }
 
 /** Cancel an earlier device-local reminder for one task. */
@@ -64,13 +90,15 @@ export async function scheduleTaskReminder({ taskId, title, dueAt, minutesBefore
   const minutes = Number(minutesBefore) || 0;
   const dueDate = dueAt ? new Date(dueAt) : null;
   const triggerAt = dueDate ? dueDate.getTime() - minutes * 60 * 1000 : NaN;
-  if (!taskId || minutes <= 0 || Number.isNaN(triggerAt) || triggerAt <= Date.now()) return null;
-  if (getPreferencesSnapshot().push === false) return null;
+  if (!taskId || Number.isNaN(triggerAt) || triggerAt <= Date.now()) return null;
+
+  const preferences = getPreferencesSnapshot();
+  if (preferences.push === false) return null;
+  if (preferences.quiet && isQuiet(dueDate)) return null;
 
   try {
     await ensureChannel();
-    const permissions = await getPermissionsAsync();
-    if (permissions?.status !== 'granted') return null;
+    if (!(await ensurePermission())) return null;
 
     const notificationId = await scheduleNotificationAsync({
       content: {

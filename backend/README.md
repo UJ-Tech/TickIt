@@ -35,6 +35,30 @@ Secure Node.js + Express.js backend foundation for **TickIt** (Ujjwalit Technolo
 | `SUPABASE_SECRET_KEY` | Only for the deletion worker | Supabase secret key; never expose it to the app or HTTP API. `SUPABASE_SERVICE_ROLE_KEY` is accepted for older projects. |
 | `ACCOUNT_DELETION_GRACE_DAYS` | No | Reversible deletion window, from 1–90 days (default: `14`) |
 | `PASSWORD_RESET_REDIRECT_URLS` | No | Comma-separated allowlisted redirect URLs for password recovery |
+| `EMAIL_PROVIDER` | No | `smtp`, `resend`, or `log` (default: inferred, else `log`) |
+| `SMTP_HOST` | With SMTP | Relay host, e.g. `smtp-relay.brevo.com` |
+| `SMTP_PORT` | No | Relay port (default `587`; `465` implies TLS) |
+| `SMTP_USER` | With SMTP | SMTP login (for Brevo, your account email) |
+| `SMTP_PASS` | With SMTP | SMTP key (for Brevo, the SMTP key, not your password) |
+| `SMTP_SECURE` | No | Force implicit TLS; inferred from port `465` |
+| `EMAIL_FROM` | No | Verified sender, e.g. `Tickit <no-reply@yourdomain.com>` |
+| `RESEND_API_KEY` | No | Only when `EMAIL_PROVIDER=resend` |
+
+## Email delivery
+
+Invites and "export ready" notices go through one of three transports:
+
+- **SMTP** (`EMAIL_PROVIDER=smtp`) — works with Brevo, Mailgun, SES, or a company
+  relay. For Brevo: host `smtp-relay.brevo.com`, port `587`, `SMTP_USER` is your
+  Brevo login, `SMTP_PASS` is an SMTP key from Brevo → SMTP & API → SMTP. The
+  `EMAIL_FROM` address must be verified as a sender in Brevo or the relay will
+  reject the message.
+- **Resend** (`EMAIL_PROVIDER=resend`) — HTTPS API, needs `RESEND_API_KEY`.
+- **Log** (default) — structured logging only, so invite flows never fail in
+  local or test runs.
+
+A rejected message is returned as `{ sent: false, reason }`, so the invite still
+succeeds in-app and the caller can show the invite code as a fallback.
 
 ## Commands
 

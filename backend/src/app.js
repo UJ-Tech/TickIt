@@ -86,7 +86,7 @@ function createApp(config, options = {}) {
     createRateLimiter({ windowMs: 15 * 60 * 1000, max: 600 });
   app.use('/api', limiter);
 
-  const mailService = options.mailService || createMailService(config);
+  const mailService = options.mailService || createMailService(config, options);
   const authService = options.authService || createAuthService(config, options);
   const authController = createAuthController(authService, config);
   const authenticate = options.authenticate || createAuthenticateMiddleware(config, options);

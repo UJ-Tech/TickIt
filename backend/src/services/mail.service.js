@@ -1,28 +1,61 @@
+const nodemailer = require('nodemailer');
+
 const logger = require('../utils/logger');
 
 /**
  * Transactional email service.
  *
- * Uses Resend HTTPS API when `EMAIL_API_KEY` (or `RESEND_API_KEY`) is configured,
- * and falls back to structured logging in local/test environments so flows never
- * fail when mail credentials are not set.
+ * Three transports, chosen by `EMAIL_PROVIDER` (or inferred from the credentials
+ * that exist):
+ *
+ * - `smtp`   — any SMTP relay, including Brevo (`smtp-relay.brevo.com:587`),
+ *              Mailgun, SES, or a company mail server.
+ * - `resend` — Resend's HTTPS API.
+ * - `log`    — structured logging, the default in local and test runs so an
+ *              invite flow never fails just because mail is unconfigured.
  */
-function createMailService(config = {}) {
-  const provider = config.emailProvider || (config.emailApiKey ? 'resend' : 'log');
+function createMailService(config = {}, overrides = {}) {
+  const provider =
+    config.emailProvider || (config.emailApiKey ? 'resend' : 'log');
   const apiKey = config.emailApiKey || '';
   const from = config.emailFrom || 'Tickit <no-reply@tickit.app>';
   const deepLinkBase = (config.appDeepLinkBase || 'tickit://').replace(/\/+$/, '');
 
-  async function sendEmail({ to, subject, text, html }) {
-    if (!to) return { sent: false, reason: 'missing_recipient' };
+  const smtpTransport =
+    overrides.transporter ||
+    (provider === 'smtp'
+      ? nodemailer.createTransport({
+          host: config.smtpHost,
+          port: config.smtpPort || 587,
+          secure: Boolean(config.smtpSecure),
+          auth: {
+            user: config.smtpUser,
+            pass: config.smtpPass,
+          },
+        })
+      : null);
 
-    if (provider !== 'resend' || !apiKey) {
-      logger.info('Email queued (log transport)', { to, subject });
-      return { sent: true, transport: 'log' };
+  async function sendViaSmtp({ to, subject, text, html }) {
+    try {
+      const info = await smtpTransport.sendMail({
+        from,
+        to,
+        subject,
+        text,
+        html,
+      });
+
+      return { sent: true, transport: 'smtp', id: info?.messageId || null };
+    } catch (err) {
+      logger.warn('SMTP delivery failed', { errorMessage: err.message });
+      return { sent: false, transport: 'smtp', reason: err.message };
     }
+  }
 
+  async function sendViaResend({ to, subject, text, html }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
+
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -47,6 +80,21 @@ function createMailService(config = {}) {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function sendEmail({ to, subject, text, html }) {
+    if (!to) return { sent: false, reason: 'missing_recipient' };
+
+    if (provider === 'smtp' && smtpTransport) {
+      return sendViaSmtp({ to, subject, text, html });
+    }
+
+    if (provider === 'resend' && apiKey) {
+      return sendViaResend({ to, subject, text, html });
+    }
+
+    logger.info('Email queued (log transport)', { to, subject });
+    return { sent: true, transport: 'log' };
   }
 
   async function sendWorkspaceInvite({ to, workspaceName, role, inviteToken }) {
@@ -75,6 +123,7 @@ function createMailService(config = {}) {
   }
 
   return {
+    provider,
     sendEmail,
     sendWorkspaceInvite,
     sendExportReady,
