@@ -20,6 +20,7 @@ import {
   createChecklistItem,
   createNote,
   decideApproval,
+  deleteNote,
   fetchFiles,
   fetchApprovals,
   fetchChecklists,
@@ -54,6 +55,8 @@ export default function NoteEditorScreen() {
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(Boolean(requestedId));
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [queued, setQueued] = useState(false);
@@ -554,6 +557,49 @@ export default function NoteEditorScreen() {
                 <Text style={styles.metaText}>{workflowMsg}</Text>
               ) : null}
 
+              {noteId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    confirmDelete ? 'Confirm delete note' : 'Delete note'
+                  }
+                  disabled={deleting}
+                  onPress={async () => {
+                    if (!confirmDelete) {
+                      setConfirmDelete(true);
+                      return;
+                    }
+
+                    setDeleting(true);
+                    try {
+                      await deleteNote(workspace.id, noteId);
+                      router.back();
+                    } catch {
+                      setDeleting(false);
+                      setWorkflowMsg('Unable to delete this note. Try again.');
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    styles.deleteBtn,
+                    confirmDelete && styles.deleteBtnArmed,
+                    pressed && styles.btnPressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.deleteText,
+                      confirmDelete && styles.deleteTextArmed,
+                    ]}
+                  >
+                    {deleting
+                      ? 'Deleting…'
+                      : confirmDelete
+                        ? 'Tap again to delete'
+                        : 'Delete note'}
+                  </Text>
+                </Pressable>
+              ) : null}
+
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Save note"
@@ -780,6 +826,25 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     color: colors.onSurface,
+  },
+  deleteBtn: {
+    minHeight: 44,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff1f0',
+    marginTop: spacing.sm,
+  },
+  deleteBtnArmed: {
+    backgroundColor: '#ba1a1a',
+  },
+  deleteText: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: '#ba1a1a',
+  },
+  deleteTextArmed: {
+    color: colors.white,
   },
   saveBtn: {
     height: 48,

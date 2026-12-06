@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import {
   createTask,
+  deleteTask as deleteRemoteTask,
   fetchTasks,
   updateTask as patchRemoteTask,
 } from '../api/client';
@@ -831,6 +832,46 @@ export function updateTask(id, patch) {
         syncState: 'offline',
       });
       return next;
+    });
+}
+
+/**
+ * Delete a task.
+ *
+ * The row disappears immediately so the UI never waits on the network. Remote
+ * tasks delete on the server; a failed call queues the delete in the outbox so
+ * the next sync finishes the job.
+ */
+export function removeTask(id) {
+  const task = state.tasks.find((item) => item.id === id);
+  if (!task) return Promise.resolve();
+
+  const tasks = state.tasks.filter((item) => item.id !== id);
+
+  setState({ tasks, pending: withoutKey(state.pending, id) });
+  saveTaskCache(state.workspaceId, tasks);
+  void cancelTaskReminder(id);
+
+  const { workspaceId } = state;
+
+  if (task.source !== 'remote' || !workspaceId || !getAccessToken()) {
+    setState({ syncState: 'idle' });
+    return Promise.resolve();
+  }
+
+  return deleteRemoteTask(workspaceId, id)
+    .then(() => {
+      setState({ syncState: 'synced', lastSyncedAt: Date.now() });
+    })
+    .catch(() => {
+      enqueueSyncOperation({
+        workspaceId,
+        entityType: 'task',
+        entityId: id,
+        operation: 'delete',
+        baseVersion: task.version,
+      });
+      setState({ syncState: 'offline' });
     });
 }
 

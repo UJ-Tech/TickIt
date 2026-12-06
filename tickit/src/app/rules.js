@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  deleteRule,
   fetchRuleRuns,
   fetchRules,
   runRule,
@@ -67,6 +68,7 @@ export default function RulesScreen() {
   const [historyOpen, setHistoryOpen] = useState({});
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +135,32 @@ export default function RulesScreen() {
       );
     } catch (err) {
       setError(err?.message || 'Unable to dry-run the rule.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeRule(rule) {
+    if (demo || !workspace.id || busyId) return;
+
+    if (confirmDeleteId !== rule.id) {
+      setConfirmDeleteId(rule.id);
+      setNotice('');
+      setError('');
+      return;
+    }
+
+    setBusyId(rule.id);
+    setError('');
+    setNotice('');
+
+    try {
+      await deleteRule(workspace.id, rule.id);
+      setRules((current) => current.filter((item) => item.id !== rule.id));
+      setConfirmDeleteId(null);
+      setNotice(`Deleted “${rule.name}”.`);
+    } catch (err) {
+      setError(err?.message || 'Unable to delete the rule.');
     } finally {
       setBusyId(null);
     }
@@ -375,6 +403,32 @@ export default function RulesScreen() {
                       History{historyOpen[rule.id] ? ' · hide' : ''}
                     </Text>
                   </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      confirmDeleteId === rule.id
+                        ? `Confirm delete ${rule.name}`
+                        : `Delete ${rule.name}`
+                    }
+                    accessibilityState={{ disabled: busy || demo }}
+                    disabled={busy || demo}
+                    onPress={() => removeRule(rule)}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      confirmDeleteId === rule.id && styles.actionBtnDanger,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.actionText,
+                        confirmDeleteId === rule.id && styles.actionTextDanger,
+                      ]}
+                    >
+                      {confirmDeleteId === rule.id ? 'Confirm delete' : 'Delete'}
+                    </Text>
+                  </Pressable>
                 </View>
 
                 {busy ? (
@@ -590,6 +644,12 @@ const styles = StyleSheet.create({
   },
   actionBtnOpen: {
     backgroundColor: colors.primaryFixed,
+  },
+  actionBtnDanger: {
+    backgroundColor: '#fff1f0',
+  },
+  actionTextDanger: {
+    color: '#ba1a1a',
   },
   actionText: {
     ...type.labelSm,

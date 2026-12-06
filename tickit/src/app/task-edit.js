@@ -27,7 +27,7 @@ import { permissionsForTask } from '../data/permissions';
 import { RECURRENCE_OPTIONS, normalizeRecurrence } from '../data/recurrence';
 import { ordinalToDateInfo, TODAY_ORDINAL } from '../data/tasks';
 import { scheduleTaskReminder } from '../store/reminders';
-import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
+import { hydrateTasks, removeTask, updateTask, useTasks } from '../store/tasks';
 import { hydrateMembers, useMembers } from '../store/members';
 import { useProfile } from '../store/profile';
 import { useWorkspace } from '../store/workspace';
@@ -106,6 +106,8 @@ export default function TaskEditScreen() {
   const [reminderMinutes, setReminderMinutes] = useState(
     Number(task?.metadata?.reminder_minutes) || 0,
   );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     hydrateTasks();
@@ -855,6 +857,40 @@ export default function TaskEditScreen() {
           >
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={
+                confirmDelete ? 'Confirm delete task' : 'Delete task'
+              }
+              accessibilityState={{ busy: deleting }}
+              disabled={deleting}
+              onPress={async () => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true);
+                  return;
+                }
+
+                setDeleting(true);
+                await removeTask(task.id);
+                setDeleting(false);
+                close();
+              }}
+              style={({ pressed }) => [
+                styles.deleteTaskBtn,
+                confirmDelete && styles.deleteTaskBtnArmed,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.deleteTaskText,
+                  confirmDelete && styles.deleteTaskTextArmed,
+                ]}
+              >
+                {deleting ? 'Deleting…' : confirmDelete ? 'Confirm' : 'Delete'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Cancel edit"
               onPress={close}
               style={({ pressed }) => [
@@ -886,6 +922,25 @@ export default function TaskEditScreen() {
 }
 
 const styles = StyleSheet.create({
+  deleteTaskBtn: {
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff1f0',
+  },
+  deleteTaskBtnArmed: {
+    backgroundColor: '#ba1a1a',
+  },
+  deleteTaskText: {
+    ...type.labelMd,
+    fontSize: 11,
+    color: '#ba1a1a',
+  },
+  deleteTaskTextArmed: {
+    color: colors.white,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.surface,

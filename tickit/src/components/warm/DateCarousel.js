@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CAROUSEL_DAYS, WEEKDAY_SHORT } from '../../data/tasks';
 import { useAccent } from '../../theme/accent';
@@ -21,13 +15,18 @@ const STRIDE = ITEM_WIDTH + GAP;
  * - Active day is bigger, amber, and shadowed.
  * - Horizontal swipes snap one day at a time.
  * - The active day is centred on first render and after a tap.
+ *
+ * The window now covers two years (756 days). Mapping that into a plain
+ * ScrollView mounted every card at once and made swiping stutter, so this is a
+ * virtualized FlatList with a fixed item layout — only a handful of days are
+ * mounted at a time.
  */
 export default function DateCarousel({
   activeKey,
   onSelect,
   days = CAROUSEL_DAYS,
 }) {
-  const scrollRef = useRef(null);
+  const listRef = useRef(null);
   const lastIndex = useRef(-1);
   const accent = useAccent();
   const [width, setWidth] = useState(0);
@@ -42,17 +41,19 @@ export default function DateCarousel({
   // calling onSelect, so this effect only reacts to external changes.
   useEffect(() => {
     if (!width || lastIndex.current === activeIndex) return;
+
     const first = lastIndex.current === -1;
     lastIndex.current = activeIndex;
-    scrollRef.current?.scrollTo({
-      x: activeIndex * STRIDE,
+
+    listRef.current?.scrollToOffset({
+      offset: activeIndex * STRIDE,
       animated: !first,
     });
   }, [width, activeIndex]);
 
   const centreOn = (index, animated) => {
     lastIndex.current = index;
-    scrollRef.current?.scrollTo({ x: index * STRIDE, animated });
+    listRef.current?.scrollToOffset({ offset: index * STRIDE, animated });
   };
 
   const handleMomentumEnd = (event) => {
@@ -73,9 +74,51 @@ export default function DateCarousel({
     }
   };
 
-  const handlePress = (item, index) => {
-    onSelect?.(item);
-    centreOn(index, true);
+  const renderItem = ({ item, index }) => {
+    const isActive = item.key === activeKey;
+
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${WEEKDAY_SHORT[item.weekdayIndex]} ${item.day}`}
+        accessibilityState={{ selected: isActive }}
+        onPress={() => {
+          onSelect?.(item);
+          centreOn(index, true);
+        }}
+        style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+      >
+        <View
+          style={[
+            styles.card,
+            isActive
+              ? [
+                  styles.cardActive,
+                  {
+                    backgroundColor: accent.container,
+                    borderColor: accent.container,
+                  },
+                ]
+              : styles.cardIdle,
+          ]}
+        >
+          <Text style={[styles.weekday, isActive && { color: accent.on }]}>
+            {WEEKDAY_SHORT[item.weekdayIndex]}
+          </Text>
+          <Text
+            style={[
+              styles.date,
+              isActive && [styles.dateActive, { color: accent.on }],
+            ]}
+          >
+            {item.day}
+          </Text>
+          <View
+            style={[styles.dot, isActive && { backgroundColor: accent.on }]}
+          />
+        </View>
+      </Pressable>
+    );
   };
 
   const sidePadding = Math.max(0, (width - ITEM_WIDTH) / 2);
@@ -85,72 +128,32 @@ export default function DateCarousel({
       style={styles.wrap}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      <ScrollView
-        ref={scrollRef}
+      <FlatList
+        ref={listRef}
+        data={days}
         horizontal
+        keyExtractor={(item) => item.key}
+        renderItem={renderItem}
         showsHorizontalScrollIndicator={false}
         decelerationRate="fast"
         snapToInterval={STRIDE}
         snapToAlignment="start"
         scrollEventThrottle={16}
         onMomentumScrollEnd={handleMomentumEnd}
+        getItemLayout={(_, index) => ({
+          length: STRIDE,
+          offset: index * STRIDE,
+          index,
+        })}
+        initialNumToRender={7}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews
         contentContainerStyle={[
           styles.track,
           { paddingHorizontal: sidePadding || spacing.xl },
         ]}
-      >
-        {days.map((item, index) => {
-          const isActive = item.key === activeKey;
-          return (
-            <Pressable
-              key={item.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${WEEKDAY_SHORT[item.weekdayIndex]} ${item.day}`}
-              accessibilityState={{ selected: isActive }}
-              onPress={() => handlePress(item, index)}
-              style={({ pressed }) => [
-                styles.item,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View
-                style={[
-                  styles.card,
-                  isActive
-                    ? [
-                        styles.cardActive,
-                        {
-                          backgroundColor: accent.container,
-                          borderColor: accent.container,
-                        },
-                      ]
-                    : styles.cardIdle,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.weekday,
-                    isActive && { color: accent.on },
-                  ]}
-                >
-                  {WEEKDAY_SHORT[item.weekdayIndex]}
-                </Text>
-                <Text
-                  style={[
-                    styles.date,
-                    isActive && [styles.dateActive, { color: accent.on }],
-                  ]}
-                >
-                  {item.day}
-                </Text>
-                <View
-                  style={[styles.dot, isActive && { backgroundColor: accent.on }]}
-                />
-              </View>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      />
     </View>
   );
 }
@@ -160,12 +163,12 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   track: {
-    gap: GAP,
     alignItems: 'center',
   },
   item: {
     width: ITEM_WIDTH,
     height: 100,
+    marginRight: GAP,
     alignItems: 'center',
     justifyContent: 'center',
   },
