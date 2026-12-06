@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,8 +33,10 @@ import {
   WEEKDAY_MIN,
   weekDaysFor,
 } from '../../data/tasks';
+import { hydrateMembers, useMembers } from '../../store/members';
 import { approveTask, hydrateTasks, retrySync, useTasks } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
+import { withAssigneeInitials } from '../../utils/assignees';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 const VIEWS = ['Day', 'Week', 'Month'];
@@ -43,8 +45,9 @@ export default function TimelineScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { tasks, syncState } = useTasks();
-  const { name: workspaceName } = useWorkspace();
+  const { tasks: storedTasks, syncState } = useTasks();
+  const { id: workspaceId, name: workspaceName } = useWorkspace();
+  const membersState = useMembers();
   const [view, setView] = useState('Day');
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -52,6 +55,15 @@ export default function TimelineScreen() {
   useEffect(() => {
     hydrateTasks();
   }, []);
+
+  useEffect(() => {
+    if (workspaceId) hydrateMembers(workspaceId);
+  }, [workspaceId]);
+
+  const tasks = useMemo(
+    () => withAssigneeInitials(storedTasks, membersState.members),
+    [storedTasks, membersState.members],
+  );
 
   const activeInfo = ordinalToDateInfo(activeOrdinal);
   const dayTasks = tasksForOrdinal(tasks, activeOrdinal);
@@ -309,6 +321,7 @@ function MeetingBlock({ task, onOpen }) {
           <AvatarStack
             people={task.people}
             extra={task.extraPeople}
+            label={task.peopleLabel}
             ring={colors.onTertiaryFixed}
           />
         ) : (
@@ -361,6 +374,14 @@ function FocusBlock({ task, isNow, onOpen }) {
             {done ? 'Completed this block' : 'Active focus session'}
           </Text>
         </View>
+        {task.people ? (
+          <AvatarStack
+            people={task.people}
+            extra={task.extraPeople}
+            label={task.peopleLabel}
+            ring={colors.onPrimaryFixed}
+          />
+        ) : null}
         <View style={styles.playCircle}>
           <Text style={styles.playGlyph}>{done ? '✓' : '▶'}</Text>
         </View>
@@ -445,9 +466,19 @@ function SimpleBlock({ task, onOpen }) {
         <ChevronGlyph direction="right" color={colors.secondary} size={14} />
       </View>
 
-      <Text style={styles.simpleMetaLine} numberOfLines={1}>
-        {task.workspace} · {task.meta}
-      </Text>
+      <View style={styles.simpleMetaRow}>
+        <Text style={styles.simpleMetaLine} numberOfLines={1}>
+          {task.workspace} · {task.meta}
+        </Text>
+        {task.people ? (
+          <AvatarStack
+            people={task.people}
+            extra={task.extraPeople}
+            label={task.peopleLabel}
+            ring={colors.surface}
+          />
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -874,6 +905,15 @@ function AgendaCard({ task, onPress }) {
         </Text>
       </View>
 
+      {task.people ? (
+        <AvatarStack
+          people={task.people}
+          extra={task.extraPeople}
+          label={task.peopleLabel}
+          ring={colors.surface}
+        />
+      ) : null}
+
       {meta ? (
         <View
           style={[
@@ -919,11 +959,15 @@ function EmptyPlan({ title, subtitle, onAdd, compact = false }) {
   );
 }
 
-function AvatarStack({ people, extra, ring }) {
+function AvatarStack({ people, extra, ring, label }) {
   const tints = ['#f9c98a', '#a7e8cc', '#cdbff5'];
 
   return (
-    <View style={styles.avatarStack}>
+    <View
+      accessible={Boolean(label)}
+      accessibilityLabel={label ? `Assigned to ${label}` : undefined}
+      style={styles.avatarStack}
+    >
       {people.map((label, index) => (
         <View
           key={`${label}-${index}`}
@@ -1366,10 +1410,17 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     flex: 1,
   },
+  simpleMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: 5,
+  },
   simpleMetaLine: {
     ...type.bodySm,
     color: colors.secondary,
-    marginTop: 5,
+    flexShrink: 1,
     fontSize: 10.5,
   },
 

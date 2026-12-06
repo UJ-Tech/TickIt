@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -35,6 +35,7 @@ import {
   tasksForOrdinal,
   WEEKDAY_LONG,
 } from '../../data/tasks';
+import { hydrateMembers, useMembers } from '../../store/members';
 import {
   approveTask,
   hydrateTasks,
@@ -43,14 +44,16 @@ import {
   useTasks,
 } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
+import { withAssigneeInitials } from '../../utils/assignees';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { tasks, syncState, pending } = useTasks();
-  const { name: workspaceName, mode } = useWorkspace();
+  const { tasks: storedTasks, syncState, pending } = useTasks();
+  const { id: workspaceId, name: workspaceName, mode } = useWorkspace();
+  const membersState = useMembers();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -58,6 +61,17 @@ export default function TodayScreen() {
   useEffect(() => {
     hydrateTasks();
   }, []);
+
+  useEffect(() => {
+    if (workspaceId) hydrateMembers(workspaceId);
+  }, [workspaceId]);
+
+  // Cards render an avatar stack from `people`; fill that in from the real
+  // assignee so a shared workspace shows who owns each task.
+  const tasks = useMemo(
+    () => withAssigneeInitials(storedTasks, membersState.members),
+    [storedTasks, membersState.members],
+  );
 
   const activeInfo = ordinalToDateInfo(activeOrdinal);
   const dayTasks = tasksForOrdinal(tasks, activeOrdinal, {
@@ -398,6 +412,7 @@ function TodayTaskCard({ task, saving, onToggleDone }) {
             <AvatarStack
               people={task.people}
               extra={task.extraPeople}
+              label={task.peopleLabel}
               tone={task.variant}
             />
           ) : (
@@ -479,12 +494,16 @@ function DoneButton({ saving, done, approved, onPress }) {
   );
 }
 
-function AvatarStack({ people, extra, tone }) {
+function AvatarStack({ people, extra, tone, label }) {
   const ring = tone === 'tertiary' ? colors.tertiary : colors.primaryContainer;
   const tints = ['#f9c98a', '#a7e8cc', '#cdbff5', '#ffd6a5'];
 
   return (
-    <View style={styles.avatarStack}>
+    <View
+      accessible={Boolean(label)}
+      accessibilityLabel={label ? `Assigned to ${label}` : undefined}
+      style={styles.avatarStack}
+    >
       {people.map((label, index) => (
         <View
           key={`${label}-${index}`}

@@ -10,7 +10,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchBoardColumns, fetchBoards, fetchNotes } from '../../api/client';
+import {
+  deleteBoard,
+  fetchBoardColumns,
+  fetchBoards,
+  fetchNotes,
+  updateBoard,
+} from '../../api/client';
 import {
   CheckGlyph,
   MoonGlyph,
@@ -49,6 +55,11 @@ export default function BoardsScreen() {
   const [remoteBoards, setRemoteBoards] = useState([]);
   const [remoteNotes, setRemoteNotes] = useState([]);
   const [remoteColumns, setRemoteColumns] = useState([]);
+  const [boardEditorOpen, setBoardEditorOpen] = useState(false);
+  const [boardNameDraft, setBoardNameDraft] = useState('');
+  const [boardBusy, setBoardBusy] = useState(false);
+  const [boardError, setBoardError] = useState('');
+  const [confirmBoardDelete, setConfirmBoardDelete] = useState(false);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState(null);
   const [workspaceError, setWorkspaceError] = useState({
     for: null,
@@ -139,6 +150,74 @@ export default function BoardsScreen() {
     });
   };
 
+  // Boards are the only workspace object without a management surface; a board
+  // created from the API could never be renamed or removed from the app.
+  const canManageBoard = Boolean(workspaceId && activeBoard?.id);
+
+  const openBoardEditor = () => {
+    if (!canManageBoard) return;
+
+    setBoardNameDraft(activeBoard.name || '');
+    setBoardError('');
+    setConfirmBoardDelete(false);
+    setBoardEditorOpen(true);
+  };
+
+  const renameActiveBoard = async () => {
+    const name = boardNameDraft.trim();
+    if (!name || !workspaceId || !activeBoard?.id || boardBusy) return;
+
+    if (name === activeBoard.name) {
+      setBoardEditorOpen(false);
+      return;
+    }
+
+    setBoardBusy(true);
+    setBoardError('');
+
+    try {
+      const data = await updateBoard(workspaceId, activeBoard.id, { name });
+      const updated = data?.board ?? { name };
+
+      setRemoteBoards((current) =>
+        current.map((board) =>
+          board.id === activeBoard.id ? { ...board, ...updated } : board,
+        ),
+      );
+      setBoardEditorOpen(false);
+    } catch (error) {
+      setBoardError(error?.message || 'Unable to rename this board.');
+    } finally {
+      setBoardBusy(false);
+    }
+  };
+
+  const removeActiveBoard = async () => {
+    if (!workspaceId || !activeBoard?.id || boardBusy) return;
+
+    if (!confirmBoardDelete) {
+      setConfirmBoardDelete(true);
+      return;
+    }
+
+    setBoardBusy(true);
+    setBoardError('');
+
+    try {
+      await deleteBoard(workspaceId, activeBoard.id);
+      setRemoteBoards((current) =>
+        current.filter((board) => board.id !== activeBoard.id),
+      );
+      setBoardEditorOpen(false);
+      setConfirmBoardDelete(false);
+      setView('list');
+    } catch (error) {
+      setBoardError(error?.message || 'Unable to delete this board.');
+    } finally {
+      setBoardBusy(false);
+    }
+  };
+
   return (
     <ScreenFade style={styles.root}>
       <ScrollView
@@ -186,7 +265,116 @@ export default function BoardsScreen() {
               ☰
             </Text>
           </Pressable>
+
+          {canManageBoard ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Manage this board"
+              accessibilityState={{ expanded: boardEditorOpen }}
+              onPress={() =>
+                boardEditorOpen
+                  ? setBoardEditorOpen(false)
+                  : openBoardEditor()
+              }
+              style={({ pressed }) => [
+                styles.filterBtn,
+                boardEditorOpen && styles.filterBtnActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterGlyph,
+                  boardEditorOpen && styles.filterGlyphActive,
+                ]}
+              >
+                ⋯
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
+
+        {boardEditorOpen && canManageBoard ? (
+          <View style={styles.boardEditor}>
+            <Text style={styles.boardEditorTitle}>Board settings</Text>
+            <TextInput
+              accessibilityLabel="Board name"
+              value={boardNameDraft}
+              onChangeText={(value) => {
+                setBoardNameDraft(value);
+                if (boardError) setBoardError('');
+              }}
+              placeholder="Board name"
+              placeholderTextColor={colors.secondary}
+              maxLength={80}
+              style={styles.boardNameInput}
+            />
+
+            {boardError ? (
+              <Text style={styles.boardError}>{boardError}</Text>
+            ) : null}
+
+            <View style={styles.boardEditorActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save board name"
+                accessibilityState={{ disabled: boardBusy }}
+                disabled={boardBusy || !boardNameDraft.trim()}
+                onPress={renameActiveBoard}
+                style={({ pressed }) => [
+                  styles.boardSaveBtn,
+                  (boardBusy || !boardNameDraft.trim()) &&
+                    styles.boardBtnDisabled,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.boardSaveText}>
+                  {boardBusy ? 'Saving…' : 'Rename'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  confirmBoardDelete ? 'Confirm delete board' : 'Delete board'
+                }
+                disabled={boardBusy}
+                onPress={removeActiveBoard}
+                style={({ pressed }) => [
+                  styles.boardDeleteBtn,
+                  confirmBoardDelete && styles.boardDeleteBtnArmed,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.boardDeleteText,
+                    confirmBoardDelete && styles.boardDeleteTextArmed,
+                  ]}
+                >
+                  {confirmBoardDelete ? 'Tap again to delete' : 'Delete board'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close board settings"
+                onPress={() => setBoardEditorOpen(false)}
+                style={({ pressed }) => [
+                  styles.boardCloseBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.boardCloseText}>Close</Text>
+              </Pressable>
+            </View>
+
+            <Text style={styles.boardHint}>
+              Deleting archives this board. Its cards stay in the workspace and
+              remain in List view.
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.searchBar}>
           <Text style={styles.searchGlyph}>⌕</Text>
@@ -738,6 +926,93 @@ const styles = StyleSheet.create({
   },
   filterGlyphActive: {
     color: colors.white,
+  },
+  boardEditor: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    marginBottom: spacing.sm,
+    ...shadows.chip,
+  },
+  boardEditorTitle: {
+    ...type.labelLg,
+    fontSize: 12,
+    color: colors.onSurface,
+  },
+  boardNameInput: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    ...type.bodyMd,
+    color: colors.onSurface,
+  },
+  boardHint: {
+    ...type.bodySm,
+    fontSize: 9.5,
+    lineHeight: 14,
+    color: colors.secondary,
+  },
+  boardError: {
+    ...type.bodySm,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
+  boardEditorActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    alignItems: 'center',
+  },
+  boardSaveBtn: {
+    minHeight: 38,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryContainer,
+  },
+  boardSaveText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onPrimaryFixed,
+  },
+  boardBtnDisabled: {
+    opacity: 0.5,
+  },
+  boardDeleteBtn: {
+    minHeight: 38,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff1f0',
+  },
+  boardDeleteBtnArmed: {
+    backgroundColor: '#ba1a1a',
+  },
+  boardDeleteText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: '#ba1a1a',
+  },
+  boardDeleteTextArmed: {
+    color: colors.white,
+  },
+  boardCloseBtn: {
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boardCloseText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.secondary,
   },
   searchBar: {
     flexDirection: 'row',
