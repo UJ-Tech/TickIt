@@ -230,7 +230,15 @@ export function setFocusCadence(minutes) {
   const breakMinutes = focusMinutes >= 45 ? 10 : 5;
   const focusTotal = focusMinutes * 60;
 
-  if (state.running) {
+  // A running or partially completed block keeps its clock: the new cadence
+  // applies to the next interval instead of wiping the current one.
+  const hasProgress =
+    state.startedAt !== null ||
+    state.intervalIndex > 0 ||
+    state.phase === 'break' ||
+    state.remaining < state.total;
+
+  if (state.running || hasProgress) {
     setState({ focusMinutes, breakMinutes });
     return;
   }

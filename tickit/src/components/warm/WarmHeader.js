@@ -9,10 +9,11 @@ import {
   notificationUnreadCount,
   useNotifications,
 } from '../../store/notifications';
+import { useTasks } from '../../store/tasks';
 import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 import { initialFor } from '../../utils/profile';
-import { BellIcon, SearchIcon } from './WarmIcons';
+import { BellIcon, SearchIcon, SyncStatusDot } from './WarmIcons';
 
 export default function WarmHeader({
   workspace = 'Personal',
@@ -23,9 +24,11 @@ export default function WarmHeader({
   const session = useSession();
   const profile = useProfile();
   const notificationState = useNotifications();
+  const { syncState } = useTasks();
   const accent = useAccent();
   const initial = profileLabel || initialFor(session.user, profile);
   const hasUnread = notificationUnreadCount(notificationState.items) > 0;
+  const synced = syncState !== 'offline';
 
   useEffect(() => {
     if (session.status === 'authenticated' && !session.demo) {
@@ -42,7 +45,13 @@ export default function WarmHeader({
               {initial}
             </Text>
           </View>
-          <View style={styles.onlineDot} />
+          <View style={styles.statusDot}>
+            <SyncStatusDot
+              synced={synced}
+              size={12}
+              borderColor={colors.surface}
+            />
+          </View>
         </View>
 
         <Pressable
@@ -126,16 +135,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 14,
   },
-  onlineDot: {
+  statusDot: {
     position: 'absolute',
-    bottom: -1,
-    right: -1,
-    width: 10,
-    height: 10,
-    borderRadius: radii.pill,
-    backgroundColor: '#22c55e',
-    borderWidth: 2,
-    borderColor: colors.surface,
+    bottom: -2,
+    right: -2,
   },
   workspaceChip: {
     flexDirection: 'row',

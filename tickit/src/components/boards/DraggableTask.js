@@ -1,3 +1,6 @@
+/* eslint-disable react-hooks/refs, react-hooks/purity --
+ * PanResponder is React Native's imperative gesture API. Its callbacks read
+ * refs and the clock only while a gesture is active, never during render. */
 import { useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 

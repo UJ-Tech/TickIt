@@ -45,6 +45,7 @@ import {
 } from '../../store/tasks';
 import { useWorkspace } from '../../store/workspace';
 import { withAssigneeInitials } from '../../utils/assignees';
+import { useAccent } from '../../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../../theme/tokens';
 
 export default function TodayScreen() {
@@ -53,6 +54,7 @@ export default function TodayScreen() {
 
   const { tasks: storedTasks, syncState, pending } = useTasks();
   const { id: workspaceId, name: workspaceName } = useWorkspace();
+  const accent = useAccent();
   const membersState = useMembers();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
@@ -108,16 +110,16 @@ export default function TodayScreen() {
       value: `${urgent} Urgent`,
       label: 'Priority',
       glyph: '!',
-      glyphColor: colors.onPrimaryContainer,
-      glyphBg: colors.amberSoft,
+      glyphColor: accent.on,
+      glyphBg: accent.soft,
     },
     {
       key: 'deep',
       value: formatDeepMinutes(deepMinutes),
       label: 'Deep Work',
       glyph: '◔',
-      glyphColor: colors.primary,
-      glyphBg: colors.amberSoft,
+      glyphColor: accent.deep,
+      glyphBg: accent.soft,
     },
     {
       key: 'done',
@@ -149,34 +151,25 @@ export default function TodayScreen() {
         />
 
         <View style={styles.hero}>
-          <View style={styles.monthPill}>
-            <CalendarIcon color={colors.primary} size={13} />
-            <Text style={styles.monthText}>{activeInfo.monthLabel}</Text>
+          <View style={[styles.monthPill, { backgroundColor: accent.soft }]}>
+            <CalendarIcon color={accent.container} size={13} />
+            <Text style={[styles.monthText, { color: accent.deep }]}>
+              {activeInfo.monthLabel}
+            </Text>
           </View>
 
-          <Text style={styles.heroDate}>{activeInfo.day}</Text>
-          <Text style={styles.heroDay}>
-            {WEEKDAY_LONG[activeInfo.weekdayIndex]}
-          </Text>
           <View style={styles.carousel}>
             <DateCarousel
               activeKey={activeInfo.key}
               onSelect={(info) => setActiveOrdinal(info.ordinal)}
             />
           </View>
-          <View style={styles.summaryPill}>
-            <View style={styles.summaryDot} />
-            <Text style={styles.summaryWorkspace} numberOfLines={1}>
-              {workspaceName}
-            </Text>
-            <SyncPill state={syncState} onRetry={retrySync} />
-            <Text style={styles.summaryStrong}>
-              {dayTasks.length} tasks aligned
-            </Text>
-            <Text style={styles.summaryDivider}>•</Text>
-            <Text style={styles.summaryMuted}>{completed} completed</Text>
-          </View>
 
+          {syncState === 'offline' ? (
+            <View style={styles.syncRow}>
+              <SyncPill state={syncState} onRetry={retrySync} />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.statsRow}>
@@ -199,7 +192,9 @@ export default function TodayScreen() {
                   </Text>
                 </View>
                 {stat.progress ? (
-                  <Text style={styles.statPercent}>{stat.progress}</Text>
+                  <Text style={[styles.statPercent, { color: accent.deep }]}>
+                    {stat.progress}
+                  </Text>
                 ) : null}
               </View>
 
@@ -209,7 +204,10 @@ export default function TodayScreen() {
               {stat.progress ? (
                 <View style={styles.progressTrack}>
                   <View
-                    style={[styles.progressFill, { width: stat.progress }]}
+                    style={[
+                      styles.progressFill,
+                      { width: stat.progress, backgroundColor: accent.container },
+                    ]}
                   />
                 </View>
               ) : null}
@@ -286,7 +284,9 @@ export default function TodayScreen() {
 
 function TodayTaskCard({ task, saving, onToggleDone }) {
   const router = useRouter();
+  const accent = useAccent();
   const palette = PALETTES[task.variant] || PALETTES.light;
+  const onPrimary = task.variant === 'primary';
 
   const done = isDoneStatus(task.status);
   const approved = task.status === 'approved';
@@ -323,6 +323,7 @@ function TodayTaskCard({ task, saving, onToggleDone }) {
       style={({ pressed }) => [
         styles.taskCard,
         palette.card,
+        onPrimary && { backgroundColor: accent.soft },
         pressed && styles.cardPressed,
       ]}
     >
@@ -389,13 +390,22 @@ function TodayTaskCard({ task, saving, onToggleDone }) {
       </View>
 
       <Text
-        style={[styles.taskTitle, palette.title, done && styles.taskDone]}
+        style={[
+          styles.taskTitle,
+          palette.title,
+          onPrimary && { color: accent.deep },
+          done && styles.taskDone,
+        ]}
         numberOfLines={2}
       >
         {task.title}
       </Text>
       <Text
-        style={[styles.taskDescription, palette.description]}
+        style={[
+          styles.taskDescription,
+          palette.description,
+          onPrimary && { color: accent.deep },
+        ]}
         numberOfLines={2}
       >
         {task.description}
@@ -442,11 +452,15 @@ function TodayTaskCard({ task, saving, onToggleDone }) {
 }
 
 function DoneButton({ saving, done, approved, onPress }) {
+  const accent = useAccent();
+
   if (saving) {
     return (
-      <View style={[styles.doneBtn, styles.doneBtnSaving]}>
-        <ActivityIndicator size="small" color={colors.primary} />
-        <Text style={styles.doneBtnText}>Saving</Text>
+      <View style={[styles.doneBtn, { backgroundColor: accent.soft }]}>
+        <ActivityIndicator size="small" color={accent.container} />
+        <Text style={[styles.doneBtnText, { color: accent.deep }]}>
+          Saving
+        </Text>
       </View>
     );
   }
@@ -480,11 +494,14 @@ function DoneButton({ saving, done, approved, onPress }) {
       onPress={onPress}
       style={({ pressed }) => [
         styles.doneBtn,
+        { backgroundColor: accent.soft },
         pressed && styles.doneBtnPressed,
       ]}
     >
-      <Text style={styles.doneBtnText}>Mark Done</Text>
-      <CheckGlyph color={colors.onPrimaryFixed} size={12} />
+      <Text style={[styles.doneBtnText, { color: accent.deep }]}>
+        Mark Done
+      </Text>
+      <CheckGlyph color={accent.deep} size={12} />
     </Pressable>
   );
 }
@@ -528,10 +545,12 @@ function AvatarStack({ people, extra, tone, label }) {
 }
 
 function EmptyDay({ dayLabel, onAdd }) {
+  const accent = useAccent();
+
   return (
     <View style={styles.emptyDay}>
-      <View style={styles.emptyIcon}>
-        <MoonGlyph size={18} />
+      <View style={[styles.emptyIcon, { backgroundColor: accent.soft }]}>
+        <MoonGlyph color={accent.deep} size={18} />
       </View>
       <Text style={styles.emptyTitle}>Nothing planned for {dayLabel}</Text>
       <Text style={styles.emptySub}>
@@ -540,9 +559,15 @@ function EmptyDay({ dayLabel, onAdd }) {
       <Pressable
         accessibilityRole="button"
         onPress={onAdd}
-        style={({ pressed }) => [styles.emptyBtn, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.emptyBtn,
+          { backgroundColor: accent.container },
+          pressed && styles.pressed,
+        ]}
       >
-        <Text style={styles.emptyBtnText}>Quick add</Text>
+        <Text style={[styles.emptyBtnText, { color: accent.on }]}>
+          Quick add
+        </Text>
       </Pressable>
     </View>
   );
@@ -641,70 +666,9 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     textTransform: 'uppercase',
   },
-  heroDate: {
-    ...type.display,
-    lineHeight: 42,
-  },
-  heroDay: {
-    ...type.hero,
-    marginTop: 2,
-  },
-  streakPill: {
-    flexDirection: 'row',
+  syncRow: {
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.amberSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.3)',
-  },
-  streakText: {
-    color: '#92400e',
-    fontSize: 10.5,
-    fontFamily: 'PlusJakartaSans_700Bold',
-  },
-  summaryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexWrap: 'wrap',
-    width: '100%',
-    gap: 6,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: colors.outlineSofter,
-    marginTop: 14,
-    ...shadows.chip,
-  },
-  summaryDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryContainer,
-  },
-  summaryWorkspace: {
-    ...type.labelMd,
-    maxWidth: 92,
-    color: colors.onSurface,
-  },
-  summaryStrong: {
-    fontSize: 11.5,
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-    color: colors.onSurface,
-  },
-  summaryDivider: {
-    color: 'rgba(95,94,97,0.4)',
-    fontSize: 11,
-  },
-  summaryMuted: {
-    fontSize: 11.5,
-    fontFamily: 'PlusJakartaSans_500Medium',
-    color: colors.secondary,
+    marginTop: spacing.md,
   },
   carousel: {
     width: '100%',

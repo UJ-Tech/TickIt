@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
 import { colors } from '../../theme/tokens';
 
@@ -242,23 +243,100 @@ export function MeIcon({ color = colors.onSurface, size = 18 }) {
   );
 }
 
+/**
+ * Circular progress ring.
+ *
+ * `progress` is the elapsed fraction (0 → empty, 1 → full), so the arc grows
+ * with real timer progress instead of the old fixed two-segment decoration.
+ */
 export function TimerRing({
   size = 34,
+  progress = 1,
   trackColor = 'rgba(255,255,255,0.18)',
   progressColor = colors.primaryContainer,
+  strokeWidth,
 }) {
+  const stroke = strokeWidth ?? Math.max(2, Math.round(size * 0.09));
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(1, Number(progress) || 0));
+  const dashOffset = circumference * (1 - clamped);
+
+  return (
+    <Svg width={size} height={size}>
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={trackColor}
+        strokeWidth={stroke}
+        fill="none"
+      />
+      {clamped > 0 ? (
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={progressColor}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={dashOffset}
+          rotation="-90"
+          origin={`${size / 2}, ${size / 2}`}
+          fill="none"
+        />
+      ) : null}
+    </Svg>
+  );
+}
+
+/** Green dot when synced, grey crossed circle when offline/unsynced. */
+export function SyncStatusDot({
+  synced = true,
+  size = 10,
+  borderColor = colors.surface,
+  borderWidth = 2,
+}) {
+  if (synced) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: '#22c55e',
+          borderWidth,
+          borderColor,
+        }}
+      />
+    );
+  }
+
   return (
     <View
       style={{
         width: size,
         height: size,
         borderRadius: size / 2,
-        borderWidth: 2,
-        borderColor: trackColor,
-        borderTopColor: progressColor,
-        borderRightColor: progressColor,
+        backgroundColor: colors.surfaceContainerHighest,
+        borderWidth,
+        borderColor,
+        alignItems: 'center',
+        justifyContent: 'center',
       }}
-    />
+    >
+      <Text
+        style={{
+          fontSize: size * 0.58,
+          lineHeight: size * 0.72,
+          fontWeight: '800',
+          color: colors.secondary,
+        }}
+      >
+        {'✕'}
+      </Text>
+    </View>
   );
 }
 
@@ -308,9 +386,20 @@ export function FlameGlyph({ size = 12 }) {
   return <Text style={{ fontSize: size }}>{'🔥'}</Text>;
 }
 
-export function PlayPauseGlyph({ running, color = colors.onPrimaryFixed }) {
+export function PlayPauseGlyph({
+  running,
+  color = colors.onPrimaryFixed,
+  size = 13,
+}) {
   return (
-    <Text style={{ fontSize: running ? 10 : 12, color, fontWeight: '800' }}>
+    <Text
+      style={{
+        fontSize: size,
+        lineHeight: size + 2,
+        color,
+        fontWeight: '800',
+      }}
+    >
       {running ? '❚❚' : '▶'}
     </Text>
   );

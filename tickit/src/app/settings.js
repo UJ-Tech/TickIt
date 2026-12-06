@@ -791,13 +791,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
     borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainerLow,
+    backgroundColor: '#fff1f0',
+    borderWidth: 1,
+    borderColor: '#f6d5d2',
     marginTop: spacing.sm,
   },
   logoutText: {
     ...type.labelMd,
     fontSize: 11.5,
-    color: colors.secondary,
+    color: '#ba1a1a',
   },
   pressed: {
     opacity: 0.7,

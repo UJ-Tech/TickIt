@@ -110,7 +110,7 @@ export default function QuickAddScreen() {
   const [assigneeId, setAssigneeId] = useState(null);
   const [reminderMinutes, setReminderMinutes] = useState(0);
 
-  const useCommonTask = (task) => {
+  const applyCommonTask = (task) => {
     setTitle(task.title);
     setNotes(task.notes);
     setDuration(task.duration);
@@ -233,7 +233,7 @@ export default function QuickAddScreen() {
                   key={task.title}
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${task.title} task template`}
-                  onPress={() => useCommonTask(task)}
+                  onPress={() => applyCommonTask(task)}
                   style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
                 >
                   <Text style={styles.chipText}>{task.title}</Text>

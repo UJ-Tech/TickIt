@@ -28,6 +28,7 @@ import {
 } from '../store/focus';
 import { hydrateTasks, updateTask, useTasks } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
+import { useAccent } from '../theme/accent';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const INTERVAL_DOTS = [0, 1, 2];
@@ -74,6 +75,7 @@ export default function TaskFocusScreen() {
 
   const sessionUser = useSession();
   const workspace = useWorkspace();
+  const accent = useAccent();
   const membersState = useMembers();
   const [openCollab, setOpenCollab] = useState(null);
   const [comments, setComments] = useState([]);
@@ -162,6 +164,9 @@ export default function TaskFocusScreen() {
   const membersById = new Map(
     membersState.members.map((member) => [member.id, member]),
   );
+  const membersLabel = `${membersState.members.length} ${
+    membersState.members.length === 1 ? 'member' : 'members'
+  }`;
 
   const assignedMember = membersById.get(task.assigneeId);
   const planItems = checklist.length
@@ -232,8 +237,13 @@ export default function TaskFocusScreen() {
   };
 
   const isBreak = session.phase === 'break';
-  const progress = session.total > 0 ? Math.max(0, Math.min(1, session.remaining / session.total)) : 0;
+  // Elapsed fraction: the ring fills as the block progresses.
+  const progress =
+    session.total > 0
+      ? Math.max(0, Math.min(1, 1 - session.remaining / session.total))
+      : 0;
   const ringOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const ringColor = isBreak ? colors.tertiary : accent.container;
   const hasStarted = session.running || session.remaining < session.total || session.intervalIndex > 0 || isBreak;
   const primaryLabel = session.running ? 'Pause' : hasStarted ? 'Resume' : 'Start';
   const dockLabel = session.running
@@ -309,8 +319,13 @@ export default function TaskFocusScreen() {
         </View>
 
         {/* Hero */}
-        <View style={styles.hero}>
-          <View style={styles.heroOrb} />
+        <View style={[styles.hero, { backgroundColor: accent.soft }]}>
+          <View
+            style={[
+              styles.heroOrb,
+              { backgroundColor: accent.container, opacity: 0.18 },
+            ]}
+          />
 
           <View style={styles.heroTags}>
             <View style={styles.heroTag}>
@@ -328,8 +343,10 @@ export default function TaskFocusScreen() {
             </View>
           </View>
 
-          <Text style={styles.heroTitle}>{task.title}</Text>
-          <Text style={styles.heroSub}>
+          <Text style={[styles.heroTitle, { color: accent.deep }]}>
+            {task.title}
+          </Text>
+          <Text style={[styles.heroSub, { color: accent.deep }]}>
             {formatDeepMinutes(task.deepMinutes || 30)} planned • {session.focusMinutes}m focus interval
           </Text>
 
@@ -556,7 +573,9 @@ export default function TaskFocusScreen() {
                 {open && person.details ? (
                   <View style={styles.collabDetails}>
                     <View style={styles.collabProgressRow}>
-                      <Text style={styles.collabProgressLabel}>Task milestone progress</Text>
+                      <Text style={styles.collabProgressLabel}>
+                        {checklist.length ? 'Task milestone progress' : 'Task status'}
+                      </Text>
                       <Text style={styles.collabProgressEta}>{person.progress}%</Text>
                     </View>
                     <View style={styles.progressTrack}>
@@ -611,6 +630,73 @@ export default function TaskFocusScreen() {
           )}
         </View>
 
+        {/* Workspace roster */}
+        {membersState.members.length > 0 ? (
+          <View style={styles.panel}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Workspace roster</Text>
+              <View style={[styles.activeNowPill, styles.rosterCountPill]}>
+                <Text style={styles.activeNowText}>{membersLabel}</Text>
+              </View>
+            </View>
+
+            <View style={styles.rosterList}>
+              {membersState.members.map((member, index) => {
+                const isOwner = task.assigneeId === member.id;
+
+                return (
+                  <Pressable
+                    key={member.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isOwner
+                        ? `${member.name} owns this task`
+                        : `Assign this task to ${member.name}`
+                    }
+                    onPress={() =>
+                      router.push({ pathname: '/task-edit', params: { id: task.id } })
+                    }
+                    style={({ pressed }) => [
+                      styles.rosterRow,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.collabAvatar,
+                        {
+                          backgroundColor:
+                            MEMBER_TINTS[index % MEMBER_TINTS.length],
+                        },
+                      ]}
+                    >
+                      <Text style={styles.collabInitials}>
+                        {initialsFor(member.name)}
+                      </Text>
+                    </View>
+                    <View style={styles.collabBody}>
+                      <Text style={styles.collabName} numberOfLines={1}>
+                        {member.name}
+                      </Text>
+                      <Text style={styles.collabRole} numberOfLines={1}>
+                        {member.job_title || member.role || 'Workspace member'}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.rosterTag,
+                        isOwner && styles.rosterTagOwner,
+                      ]}
+                    >
+                      {isOwner ? 'Owner' : 'Assign'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
         {/* Focus timer */}
         <View style={styles.timerCard}>
           <View style={styles.timerTopRow}>
@@ -635,11 +721,17 @@ export default function TaskFocusScreen() {
                   onPress={() => setFocusCadence(minutes)}
                   style={({ pressed }) => [
                     styles.presetPill,
-                    active && styles.presetPillActive,
+                    active && { backgroundColor: accent.soft },
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                  <Text
+                    style={[
+                      styles.presetText,
+                      active && styles.presetTextActive,
+                      active && { color: accent.deep },
+                    ]}
+                  >
                     {minutes}m
                   </Text>
                 </Pressable>
@@ -661,13 +753,7 @@ export default function TaskFocusScreen() {
                 cx={RING_SIZE / 2}
                 cy={RING_SIZE / 2}
                 r={RING_RADIUS}
-                stroke={
-                  isBreak
-                    ? colors.tertiary
-                    : running
-                      ? colors.primaryContainer
-                      : colors.outlineVariant
-                }
+                stroke={ringColor}
                 strokeWidth={RING_STROKE}
                 strokeLinecap="round"
                 strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
@@ -691,7 +777,11 @@ export default function TaskFocusScreen() {
                 key={dot}
                 style={[
                   styles.trailDot,
-                  dot <= intervalIndex && (isBreak ? styles.trailDotBreak : styles.trailDotActive),
+                  dot <= intervalIndex && {
+                    backgroundColor: isBreak
+                      ? colors.tertiary
+                      : accent.container,
+                  },
                 ]}
               />
             ))}
@@ -703,11 +793,16 @@ export default function TaskFocusScreen() {
               onPress={() => addFocusMinutes(5)}
               style={({ pressed }) => [
                 styles.controlBtn,
+                { backgroundColor: accent.soft },
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.controlGlyph}>{'⟳'}</Text>
-              <Text style={styles.controlText}>+5 Min</Text>
+              <Text style={[styles.controlGlyph, { color: accent.deep }]}>
+                {'⟳'}
+              </Text>
+              <Text style={[styles.controlText, { color: accent.deep }]}>
+                +5 Min
+              </Text>
             </Pressable>
 
             <Pressable
@@ -716,13 +811,16 @@ export default function TaskFocusScreen() {
               style={({ pressed }) => [
                 styles.controlBtn,
                 styles.controlPrimary,
+                { backgroundColor: accent.container },
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.controlPrimaryGlyph}>
+              <Text
+                style={[styles.controlPrimaryGlyph, { color: accent.on }]}
+              >
                 {running ? '❚❚' : '▶'}
               </Text>
-              <Text style={styles.controlPrimaryText}>
+              <Text style={[styles.controlPrimaryText, { color: accent.on }]}>
                 {primaryLabel}
               </Text>
             </Pressable>
@@ -847,10 +945,13 @@ export default function TaskFocusScreen() {
             onPress={resetFocus}
             style={({ pressed }) => [
               styles.dockCircle,
+              { backgroundColor: accent.soft },
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dockCircleGlyph}>↺</Text>
+            <Text style={[styles.dockCircleGlyph, { color: accent.deep }]}>
+              ↺
+            </Text>
           </Pressable>
 
           <Pressable
@@ -858,11 +959,16 @@ export default function TaskFocusScreen() {
             onPress={handleToggleSession}
             style={({ pressed }) => [
               styles.dockPrimary,
+              { backgroundColor: accent.container },
               pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.dockPrimaryGlyph}>{running ? '❚❚' : '▶'}</Text>
-            <Text style={styles.dockPrimaryText}>{dockLabel}</Text>
+            <Text style={[styles.dockPrimaryGlyph, { color: accent.on }]}>
+              {running ? '❚❚' : '▶'}
+            </Text>
+            <Text style={[styles.dockPrimaryText, { color: accent.on }]}>
+              {dockLabel}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -1266,11 +1372,6 @@ const styles = StyleSheet.create({
     color: colors.tertiary,
     textTransform: 'uppercase',
   },
-  soundPillActive: {
-    backgroundColor: '#fef3c7',
-    borderWidth: 1,
-    borderColor: colors.primaryContainer,
-  },
   restPillActive: {
     backgroundColor: 'rgba(48,200,143,0.34)',
   },
@@ -1384,6 +1485,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   controlPrimary: {
+    height: 54,
     backgroundColor: colors.inverseSurface,
   },
   controlGlyph: {
@@ -1397,13 +1499,13 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
   },
   controlPrimaryGlyph: {
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primaryContainer,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
   },
   controlPrimaryText: {
     ...type.labelMd,
-    fontSize: 10.5,
+    fontSize: 11.5,
     color: colors.white,
   },
 
@@ -1618,6 +1720,32 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     marginTop: 1,
     color: colors.secondary,
+  },
+  rosterCountPill: {
+    backgroundColor: colors.surfaceContainer,
+  },
+  rosterList: {
+    gap: spacing.xxs,
+  },
+  rosterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  rosterTag: {
+    ...type.labelSm,
+    fontSize: 9,
+    color: colors.secondary,
+    textTransform: 'uppercase',
+  },
+  rosterTagOwner: {
+    color: colors.tertiary,
   },
   collabBadge: {
     paddingHorizontal: 8,
@@ -1851,21 +1979,21 @@ const styles = StyleSheet.create({
   },
   dockPrimary: {
     flex: 1,
-    height: 44,
+    height: 52,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 7,
+    gap: 8,
   },
   dockPrimaryGlyph: {
-    fontSize: 11,
+    fontSize: 15,
     color: colors.onPrimaryFixed,
   },
   dockPrimaryText: {
     ...type.labelLg,
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.onPrimaryFixed,
   },
 });

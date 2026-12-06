@@ -47,6 +47,10 @@ export function FocusBar({ onToggle } = {}) {
   const label = running ? 'Deep Focus' : paused ? 'Paused' : 'Ready';
   const activeTask = tasks.find((task) => task.id === session.taskId);
   const title = activeTask?.title || 'No focus session';
+  const progress =
+    session.total > 0
+      ? Math.max(0, Math.min(1, 1 - session.remaining / session.total))
+      : 0;
 
   const openSession = () => {
     if (session.taskId) {
@@ -69,7 +73,7 @@ export function FocusBar({ onToggle } = {}) {
         ]}
       >
         <View style={styles.ringWrap}>
-          <TimerRing size={32} />
+          <TimerRing size={34} progress={progress} progressColor={accent.container} />
         </View>
         <View style={styles.focusCopy}>
           <View style={styles.focusTopRow}>
@@ -97,7 +101,7 @@ export function FocusBar({ onToggle } = {}) {
           pressed && styles.timerPressed,
         ]}
       >
-        <PlayPauseGlyph running={running} />
+        <PlayPauseGlyph running={running} size={16} color={accent.on} />
       </Pressable>
     </View>
   );
@@ -216,8 +220,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   ringWrap: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -249,8 +253,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   timerBtn: {
-    width: 32,
-    height: 32,
+    width: 42,
+    height: 42,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
     alignItems: 'center',

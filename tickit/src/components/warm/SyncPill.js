@@ -2,57 +2,36 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radii, spacing, type } from '../../theme/tokens';
 
-const STATES = {
-  idle: {
-    label: 'Saved locally',
-    dot: colors.secondary,
-    background: colors.surfaceContainer,
-    text: colors.secondary,
-  },
-  syncing: {
-    label: 'Syncing…',
-    dot: colors.primaryContainer,
-    background: colors.amberSoft,
-    text: '#92400e',
-  },
-  synced: {
-    label: 'Synced',
-    dot: colors.emerald,
-    background: colors.emeraldSoft,
-    text: colors.emerald,
-  },
-  offline: {
-    label: 'Offline · saved locally',
-    dot: colors.secondary,
-    background: colors.surfaceContainer,
-    text: colors.secondary,
-  },
-};
-
-/** Small pill that shows whether the temp API is reachable. */
+/**
+ * Sync state pill.
+ *
+ * Only appears when the app is offline and a retry is available. Online and
+ * in-flight states stay silent: a persistent "Synced" badge adds noise without
+ * telling the user anything they can act on.
+ */
 export default function SyncPill({ state = 'idle', onRetry, style }) {
-  const tone = STATES[state] ?? STATES.idle;
-  const retryable = state === 'offline' && onRetry;
+  if (state !== 'offline') return null;
 
   const content = (
     <>
-      <View style={[styles.dot, { backgroundColor: tone.dot }]} />
-      <Text style={[styles.label, { color: tone.text }]} numberOfLines={1}>
-        {tone.label}
+      <View style={styles.icon}>
+        <Text style={styles.iconGlyph}>{'✕'}</Text>
+      </View>
+      <Text style={styles.label} numberOfLines={1}>
+        Offline
       </Text>
-      {retryable ? <Text style={styles.retry}>Retry</Text> : null}
+      {onRetry ? <Text style={styles.retry}>Retry</Text> : null}
     </>
   );
 
-  if (retryable) {
+  if (onRetry) {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Retry sync"
+        accessibilityLabel="Offline. Retry sync."
         onPress={onRetry}
         style={({ pressed }) => [
           styles.pill,
-          { backgroundColor: tone.background },
           style,
           pressed && styles.pressed,
         ]}
@@ -62,11 +41,7 @@ export default function SyncPill({ state = 'idle', onRetry, style }) {
     );
   }
 
-  return (
-    <View style={[styles.pill, { backgroundColor: tone.background }, style]}>
-      {content}
-    </View>
-  );
+  return <View style={[styles.pill, style]}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -74,19 +49,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
     maxWidth: 190,
   },
-  dot: {
-    width: 6,
-    height: 6,
+  icon: {
+    width: 14,
+    height: 14,
     borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerHighest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGlyph: {
+    fontSize: 8,
+    lineHeight: 10,
+    fontWeight: '800',
+    color: colors.secondary,
   },
   label: {
     ...type.labelSm,
     letterSpacing: 0.2,
+    color: colors.secondary,
     flexShrink: 1,
   },
   retry: {

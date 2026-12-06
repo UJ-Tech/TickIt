@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -96,6 +97,11 @@ export default function DateTimeSheet({
         <View style={styles.sheet}>
           <View style={styles.grabber} />
 
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            contentContainerStyle={styles.sheetContent}
+          >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>When</Text>
             <Text style={styles.sheetSub}>
@@ -263,6 +269,7 @@ export default function DateTimeSheet({
               </Text>
             </Pressable>
           </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -281,14 +288,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
+    maxHeight: '92%',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
     ...shadows.floating,
+  },
+  sheetContent: {
+    gap: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
   },
   grabber: {
     alignSelf: 'center',

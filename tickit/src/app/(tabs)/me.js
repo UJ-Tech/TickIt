@@ -1430,11 +1430,16 @@ const styles = StyleSheet.create({
   logoutBtn: {
     alignItems: 'center',
     paddingVertical: 12,
+    borderRadius: radii.pill,
+    backgroundColor: '#fff1f0',
+    borderWidth: 1,
+    borderColor: '#f6d5d2',
+    marginTop: spacing.xs,
   },
   logoutText: {
     ...type.labelMd,
     fontSize: 11,
-    color: colors.secondary,
+    color: '#ba1a1a',
   },
   pressed: {
     opacity: 0.7,
