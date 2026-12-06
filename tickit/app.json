@@ -10,7 +10,8 @@
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/a7787c5f-74ab-426a-8881-df4781614f49"
     },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -40,6 +41,17 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "a7787c5f-74ab-426a-8881-df4781614f49"
+      }
+    },
+    "owner": "tickit-ujjwalit"
   }
 }
