@@ -259,7 +259,7 @@ export default function SplashScreen() {
 
               <View style={styles.brandCopy}>
                 <Text style={styles.brandName}>Tickit</Text>
-                <Text style={styles.brandTagline}>
+                <Text numberOfLines={1} style={styles.brandTagline}>
                   Intentional productivity
                 </Text>
               </View>
@@ -410,6 +410,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    flex: 1,
+    minWidth: 0,
   },
   logoWrap: {
     width: 48,
@@ -419,6 +421,8 @@ const styles = StyleSheet.create({
   },
   brandCopy: {
     gap: 1,
+    flexShrink: 1,
+    minWidth: 0,
   },
   brandName: {
     ...typography.headlineSm,
@@ -433,10 +437,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingVertical: spacing.sm,
+    paddingLeft: spacing.xs,
+    flexShrink: 0,
   },
   skipText: {
     ...typography.labelMd,
     color: colors.textMuted,
+    flexShrink: 0,
   },
 
   /* Hero */
@@ -601,17 +608,22 @@ const styles = StyleSheet.create({
   signinRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     justifyContent: 'center',
     gap: 6,
+    paddingHorizontal: spacing.xs,
   },
   signinPrompt: {
     ...typography.bodyMd,
     color: colors.textMuted,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   signinLink: {
     ...typography.bodyMd,
     fontFamily: typography.labelLg.fontFamily,
     color: colors.text,
+    flexShrink: 0,
     textDecorationLine: 'underline',
     textDecorationColor: colors.primary,
   },
