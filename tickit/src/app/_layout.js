@@ -180,8 +180,12 @@ export default function RootLayout() {
 function Splash() {
   return (
     <View style={styles.splash}>
+      <View style={styles.splashMark}>
+        <Text style={styles.splashCheck}>✓</Text>
+      </View>
       <Text style={styles.splashWord}>Tickit</Text>
-      <ActivityIndicator size="small" color={colors.primaryContainer} />
+      <Text style={styles.splashCaption}>Preparing your workspace</Text>
+      <ActivityIndicator size="small" color={colors.primary} />
     </View>
   );
 }
@@ -205,5 +209,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.8,
     color: colors.primary,
+  },
+  splashMark: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primaryContainer,
+  },
+  splashCheck: {
+    fontSize: 30,
+    fontWeight: '800',
+    color: colors.onPrimaryFixed,
+  },
+  splashCaption: {
+    marginTop: -8,
+    marginBottom: 2,
+    fontSize: 13,
+    color: colors.secondary,
   },
 });

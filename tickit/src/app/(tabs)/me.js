@@ -26,10 +26,12 @@ import {
 } from '../../components/warm';
 import {
   formatDeepMinutes,
+  isDoneStatus,
   TODAY_ORDINAL,
   weekDaysFor,
 } from '../../data/tasks';
-import { hydrateTasks } from '../../store/tasks';
+import { hydrateTasks, useTasks } from '../../store/tasks';
+import { useFocus } from '../../store/focus';
 import { usePreferences } from '../../store/preferences';
 import { signOut, useSession } from '../../store/session';
 import { saveProfile, useProfile } from '../../store/profile';
@@ -78,6 +80,8 @@ export default function MeScreen() {
   const profile = useProfile();
   const workspace = useWorkspace();
   const preferences = usePreferences();
+  const { tasks } = useTasks();
+  const focusTimer = useFocus();
   // Focus history is derived from the loaded snapshot rather than kept as a
   // separate loading flag, so the fetch effect never has to set state
   // synchronously and cascade a render.
@@ -154,6 +158,27 @@ export default function MeScreen() {
     };
   }, [focusEnabled, workspace.id]);
 
+  // The completed session write is sent as the timer reaches zero. Refresh
+  // after that request has had time to settle so today's logged hours update
+  // without leaving and reopening Me.
+  useEffect(() => {
+    if (!focusEnabled || focusTimer.remaining !== 0) return undefined;
+    const workspaceId = workspace.id;
+    const timer = setTimeout(() => {
+      fetchFocusSessions(workspaceId, { mine: true })
+        .then((data) => {
+          if (workspace.id !== workspaceId) return;
+          setFocusHistory({
+            workspaceId,
+            sessions: Array.isArray(data?.sessions) ? data.sessions : [],
+            state: 'ready',
+          });
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [focusEnabled, focusTimer.remaining, workspace.id]);
+
   const user = session.user;
   const displayName = session.demo
     ? 'Demo account'
@@ -214,17 +239,30 @@ export default function MeScreen() {
       (minutesByDay[dayKey] || 0) + Number(focusSession.actual_seconds) / 60;
     return minutesByDay;
   }, {});
+  const liveFocusMinutes = (() => {
+    const started = focusTimer.startedAt ? new Date(focusTimer.startedAt) : null;
+    if (!started || localDayKey(started) !== localDayKey(new Date())) return 0;
+    const completedIntervals = focusTimer.intervalIndex || 0;
+    const currentInterval = focusTimer.phase === 'break'
+      ? focusTimer.focusMinutes
+      : Math.max(0, focusTimer.focusMinutes - focusTimer.remaining / 60);
+    return Math.max(0, Math.round(completedIntervals * focusTimer.focusMinutes + currentInterval));
+  })();
+  const doneTasksByDay = tasks.reduce((counts, task) => {
+    if (task.ordinal == null || !isDoneStatus(task.status)) return counts;
+    counts[task.ordinal] = (counts[task.ordinal] || 0) + 1;
+    return counts;
+  }, {});
   const dayStats = week.map((day) => ({
     ...day,
-    minutes: Math.round(focusMinutesByDay[day.key] || 0),
+    minutes: Math.round((focusMinutesByDay[day.key] || 0) + (day.ordinal === TODAY_ORDINAL ? liveFocusMinutes : 0)),
+    tasksDone: doneTasksByDay[day.ordinal] || 0,
   }));
-
-  const weekMinutes = dayStats.reduce((sum, day) => sum + day.minutes, 0);
-  const dailyAverage = Math.round(weekMinutes / 7);
 
   const todayFocusMinutes = dayStats.find(
     (day) => day.ordinal === TODAY_ORDINAL,
   )?.minutes || 0;
+  const todayTasksDone = doneTasksByDay[TODAY_ORDINAL] || 0;
   const dailyFocusGoal = preferences.dailyFocusMinutesGoal || 60;
 
   const goals = [
@@ -615,6 +653,14 @@ export default function MeScreen() {
               );
             })}
           </View>
+          <View style={styles.momentumSummary}>
+            <Text style={styles.momentumSummaryText}>
+              {todayTasksDone} {todayTasksDone === 1 ? 'task' : 'tasks'} done today
+            </Text>
+            <Text style={styles.momentumSummaryText}>
+              {formatDeepMinutes(todayFocusMinutes)} worked today
+            </Text>
+          </View>
         </View>
 
         <View style={styles.sectionHeader}>
@@ -662,45 +708,6 @@ export default function MeScreen() {
               ) : null}
             </View>
           ))}
-        </View>
-
-        <View style={styles.telemetryCard}>
-          <View style={styles.telemetryHeader}>
-            <View>
-              <Text style={styles.telemetryKicker}>WEEKLY TELEMETRY</Text>
-              <Text style={styles.telemetryValue}>
-                {formatDeepMinutes(dailyAverage)}{' '}
-                <Text style={styles.telemetryValueMuted}>/ day avg</Text>
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.telemetryBars}>
-            {dayStats.map((day) => {
-              const isToday = day.ordinal === TODAY_ORDINAL;
-              const height =
-                16 + Math.min(1, day.minutes / MAX_BAR_MINUTES) * 70;
-
-              return (
-                <View key={day.key} style={styles.telemetryCol}>
-                  <Text style={styles.telemetryMinutes}>
-                    {day.minutes ? formatDeepMinutes(day.minutes) : '0'}
-                  </Text>
-                  <View
-                    style={[
-                      styles.telemetryBar,
-                      { height },
-                      isToday && styles.telemetryBarToday,
-                    ]}
-                  />
-                  <Text style={styles.telemetryDay}>
-                    {['M', 'T', 'W', 'T', 'F', 'S', 'S'][day.weekdayIndex === 0 ? 6 : day.weekdayIndex - 1]}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-
         </View>
 
         <Text style={styles.governanceTitle}>Governance &amp; Data</Text>
@@ -1052,6 +1059,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 4,
     marginTop: spacing.md,
+  },
+  momentumSummary: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(42,23,0,0.14)',
+  },
+  momentumSummaryText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: '#3d290d',
   },
   momentumBarCol: {
     flex: 1,

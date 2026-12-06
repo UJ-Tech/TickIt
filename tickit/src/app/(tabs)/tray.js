@@ -119,10 +119,35 @@ export default function TrayScreen() {
     });
   };
 
-  // Tasks captured without a date stay unscheduled until someone gives them a
-  // slot; this is the one-tap way to put one on tomorrow morning.
+  // Tasks without a date get the first free work block over the next two weeks.
   const scheduleItem = (task) => {
-    updateTask(task.id, { ordinal: TODAY_ORDINAL + 1, start: 9 * 60 });
+    const duration = Math.max(15, task.deepMinutes || 30);
+    const startDay = TODAY_ORDINAL + 1;
+    let slot = null;
+
+    for (let offset = 0; offset < 14 && !slot; offset += 1) {
+      const ordinal = startDay + offset;
+      const dayTasks = tasks
+        .filter((item) => item.id !== task.id && item.ordinal === ordinal && !isDoneStatus(item.status))
+        .sort((left, right) => (left.start || 9 * 60) - (right.start || 9 * 60));
+      let candidate = 9 * 60;
+
+      while (candidate + duration <= 17 * 60) {
+        const collision = dayTasks.find((item) => {
+          const itemStart = item.start ?? 9 * 60;
+          const itemEnd = itemStart + (item.deepMinutes || 30);
+          return itemStart < candidate + duration && itemEnd > candidate;
+        });
+        if (!collision) {
+          slot = { ordinal, start: candidate };
+          break;
+        }
+        const collisionEnd = (collision.start ?? 9 * 60) + (collision.deepMinutes || 30);
+        candidate = Math.ceil(collisionEnd / 15) * 15;
+      }
+    }
+
+    if (slot) updateTask(task.id, slot);
   };
 
   const publish = async (task) => {
@@ -155,7 +180,6 @@ export default function TrayScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          unread
           onSearch={() => router.push('/search')}
         />
 
@@ -367,14 +391,14 @@ function UrgentCard({ task, sender, onAccept, onEdit, onAsk, onOpen, onSchedule 
         {onSchedule ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Schedule ${task.title} for tomorrow`}
+            accessibilityLabel={`Auto-schedule ${task.title}`}
             onPress={onSchedule}
             style={({ pressed }) => [
               styles.softBtn,
               pressed && styles.btnPressed,
             ]}
           >
-            <Text style={styles.softBtnText}>◷ Tomorrow</Text>
+            <Text style={styles.softBtnText}>Auto-schedule</Text>
           </Pressable>
         ) : null}
       </View>

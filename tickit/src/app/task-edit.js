@@ -36,9 +36,14 @@ import { uploadWorkspaceFile } from '../utils/fileUpload';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 
 const PRIORITIES = [
-  { key: 'normal', label: 'Normal' },
-  { key: 'urgent', label: 'Urgent' },
+  { key: 'urgent', label: 'P0 Urgent' },
+  { key: 'high', label: 'P1 High' },
+  { key: 'normal', label: 'P2 Normal' },
+  { key: 'low', label: 'P3 Low' },
 ];
+
+const priorityFor = (value) =>
+  PRIORITIES.some((option) => option.key === value) ? value : 'normal';
 
 const KINDS = [
   { key: 'focus', label: 'Task' },
@@ -81,9 +86,7 @@ export default function TaskEditScreen() {
   const [seededId, setSeededId] = useState(task?.id ?? null);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
-  const [priority, setPriority] = useState(
-    task?.priority === 'urgent' ? 'urgent' : 'normal',
-  );
+  const [priority, setPriority] = useState(() => priorityFor(task?.priority));
   const [kind, setKind] = useState(task?.kind || 'focus');
   const [meetingUrl, setMeetingUrl] = useState(task?.meetingUrl || task?.metadata?.meeting_url || '');
   const [location, setLocation] = useState(task?.location || task?.metadata?.location || '');
@@ -145,7 +148,7 @@ export default function TaskEditScreen() {
     setSeededId(task.id);
     setTitle(task.title ?? '');
     setDescription(task.description ?? '');
-    setPriority(task.priority === 'urgent' ? 'urgent' : 'normal');
+    setPriority(priorityFor(task.priority));
     setKind(task.kind || 'focus');
     setMeetingUrl(task.meetingUrl || task.metadata?.meeting_url || '');
     setLocation(task.location || task.metadata?.location || '');

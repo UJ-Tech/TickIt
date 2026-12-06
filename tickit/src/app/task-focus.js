@@ -12,11 +12,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { CheckGlyph, ChevronGlyph } from '../components/warm/WarmIcons';
-import { useProfile } from '../store/profile';
 import { useSession } from '../store/session';
-import { initialFor } from '../utils/profile';
 import { createTaskComment, fetchTaskComments } from '../api/client';
-import { formatDeepMinutes, isDoneStatus, TODAY_ORDINAL } from '../data/tasks';
+import { formatDeepMinutes, isDoneStatus, ordinalToDateInfo, TODAY_ORDINAL } from '../data/tasks';
 import { hydrateMembers, useMembers } from '../store/members';
 import {
   addFocusMinutes,
@@ -41,6 +39,13 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /** Avatar tints rotate so a team of any size stays visually distinct. */
 const MEMBER_TINTS = ['#f9c98a', '#a7e8cc', '#cdbff5', '#f7c8d8', '#bcd6f7'];
+const PRIORITY_LABEL = {
+  urgent: 'P0 Urgent',
+  high: 'P1 High',
+  normal: 'P2 Normal',
+  medium: 'P2 Normal',
+  low: 'P3 Low',
+};
 
 const initialsFor = (name) => {
   const parts = String(name || '')
@@ -67,9 +72,7 @@ export default function TaskFocusScreen() {
   const running = session.running;
   const intervalIndex = session.intervalIndex;
 
-  const [soundEnabled, setSoundEnabled] = useState(false);
   const sessionUser = useSession();
-  const profile = useProfile();
   const workspace = useWorkspace();
   const membersState = useMembers();
   const [openCollab, setOpenCollab] = useState(null);
@@ -150,12 +153,6 @@ export default function TaskFocusScreen() {
   }
 
   const urgent = task.priority === 'urgent';
-  // Only show people the task actually has; an empty workspace has one person.
-  const avatars = task.people?.length
-    ? task.people
-    : [initialFor(sessionUser.user, profile)];
-  const extraPeople = task.extraPeople ?? 0;
-  const contributors = avatars.length + extraPeople;
   const checklist = Array.isArray(task.metadata?.checklist)
     ? task.metadata.checklist
     : [];
@@ -166,45 +163,39 @@ export default function TaskFocusScreen() {
     membersState.members.map((member) => [member.id, member]),
   );
 
-  // Collaborators are the workspace's real members, and their progress is the
-  // share of this workspace's tasks actually assigned to and finished by them.
-  const collaboratorCards = membersState.members.map((member, index) => {
-    const assigned = tasks.filter((item) => item.assigneeId === member.id);
-    const finished = assigned.filter((item) => isDoneStatus(item.status)).length;
-    const progress = assigned.length
-      ? Math.round((finished / assigned.length) * 100)
-      : 0;
-
-    return {
-      id: member.id,
-      initials: initialsFor(member.name),
-      name: member.name,
-      role: member.job_title || member.role || 'Workspace member',
-      badge: assigned.length
-        ? `${finished}/${assigned.length} done`
-        : 'No tasks',
-      badgeTone:
-        assigned.length === 0
-          ? 'neutral'
-          : progress === 100
-            ? 'emerald'
-            : 'amber',
-      tint: MEMBER_TINTS[index % MEMBER_TINTS.length],
-      progress,
-      details: assigned.slice(0, 3).map((item) => ({
-        label: item.title,
-        done: isDoneStatus(item.status),
-      })),
-    };
-  });
-
-  const teamDone = tasks.filter((item) => isDoneStatus(item.status)).length;
-  const teamVelocity = tasks.length
-    ? Math.round((teamDone / tasks.length) * 100)
+  const assignedMember = membersById.get(task.assigneeId);
+  const planItems = checklist.length
+    ? checklist
+    : [{ id: task.id, label: task.title, done: isDoneStatus(task.status) }];
+  const finishedMilestones = planItems.filter((item) => item.done).length;
+  const taskProgress = planItems.length
+    ? Math.round((finishedMilestones / planItems.length) * 100)
     : 0;
-  const membersLabel = `${membersState.members.length} ${
-    membersState.members.length === 1 ? 'member' : 'members'
-  }`;
+  const collaboratorCards = assignedMember
+    ? [{
+      id: assignedMember.id,
+      initials: initialsFor(assignedMember.name),
+      name: assignedMember.name,
+      role: assignedMember.job_title || assignedMember.role || 'Workspace member',
+      badge: checklist.length
+        ? `${finishedMilestones}/${checklist.length} milestones`
+        : 'Task owner',
+      badgeTone: taskProgress === 100 ? 'emerald' : 'amber',
+      tint: MEMBER_TINTS[membersState.members.findIndex((member) => member.id === assignedMember.id) % MEMBER_TINTS.length],
+      progress: taskProgress,
+      details: planItems.map((item) => ({
+        label: item.label,
+        done: Boolean(item.done),
+        status: item.done ? 'Completed' : 'Open',
+      })),
+    }]
+    : [];
+  const plannedDate = task.ordinal == null
+    ? 'Unscheduled'
+    : (() => {
+      const info = ordinalToDateInfo(task.ordinal);
+      return `${info.monthShort} ${info.day}`;
+    })();
 
   const persistChecklist = (nextChecklist) =>
     updateTask(task.id, {
@@ -302,9 +293,19 @@ export default function TaskFocusScreen() {
 
           <Text style={styles.headerTitle}>Task Focus</Text>
 
-          <View style={styles.headerCircle}>
-            <Text style={styles.moreGlyph}>{'⋯'}</Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit task"
+            onPress={() =>
+              router.push({ pathname: '/task-edit', params: { id: task.id } })
+            }
+            style={({ pressed }) => [
+              styles.headerCircle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.editGlyph}>Edit</Text>
+          </Pressable>
         </View>
 
         {/* Hero */}
@@ -329,63 +330,291 @@ export default function TaskFocusScreen() {
 
           <Text style={styles.heroTitle}>{task.title}</Text>
           <Text style={styles.heroSub}>
-            {formatDeepMinutes(task.deepMinutes || 30)} total allocated • 25m
-            Pomodoro rhythm
+            {formatDeepMinutes(task.deepMinutes || 30)} planned • {session.focusMinutes}m focus interval
           </Text>
 
           <View style={styles.heroFooter}>
-            <View style={styles.avatarRow}>
-              {avatars.map((label, index) => (
-                <View
-                  key={`${label}-${index}`}
-                  style={[
-                    styles.avatar,
-                    index > 0 && styles.avatarOverlap,
-                    {
-                      backgroundColor: ['#f9c98a', '#a7e8cc', '#cdbff5', '#ffd6a5'][
-                        index % 4
-                      ],
-                    },
-                  ]}
-                >
-                  <Text style={styles.avatarText}>{label}</Text>
-                </View>
-              ))}
-              {extraPeople ? (
-                <View style={[styles.avatar, styles.avatarOverlap, styles.avatarExtra]}>
-                  <Text style={styles.avatarExtraText}>{`+${extraPeople}`}</Text>
-                </View>
-              ) : null}
+            <View style={styles.planMeta}>
+              <Text style={styles.planMetaLabel}>DUE</Text>
+              <Text style={styles.planMetaValue}>{plannedDate} · {task.startLabel}</Text>
             </View>
+            <View style={styles.planMeta}>
+              <Text style={styles.planMetaLabel}>PRIORITY</Text>
+              <Text style={styles.planMetaValue}>{PRIORITY_LABEL[task.priority] || 'P2 Normal'}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={assignedMember ? `Assigned to ${assignedMember.name}. Edit assignment.` : 'Assign this task'}
+              onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+              style={styles.planMeta}
+            >
+              <Text style={styles.planMetaLabel}>OWNER · EDIT</Text>
+              <Text style={styles.planMetaValue} numberOfLines={1}>{assignedMember?.name || 'Unassigned'}</Text>
+            </Pressable>
+          </View>
+        </View>
 
-            <View style={styles.contributorPill}>
-              <Text style={styles.contributorGlyph}>{'◉'}</Text>
-              <Text style={styles.contributorText}>
-                {contributors} contributors
+        {/* Milestones */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Milestones & Subtasks</Text>
+              <Text style={styles.sectionCount}>
+                ({doneCount} of {checklist.length} done)
               </Text>
             </View>
+            <View style={styles.addCircle}>
+              <Text style={styles.addGlyph}>+</Text>
+            </View>
           </View>
+
+          <View style={styles.subtaskStack}>
+            {checklist.length === 0 ? (
+              <Text style={styles.milestoneEmpty}>
+                Break this task into small milestones, then check them off as you go.
+              </Text>
+            ) : null}
+            {checklist.map((item) => {
+              const isActive = item.id === nextOpenId;
+              const isDone = Boolean(item.done);
+
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isDone }}
+                  onPress={() => toggleSubtask(item.id)}
+                  style={({ pressed }) => [
+                    styles.subtask,
+                    isActive && styles.subtaskActive,
+                    pressed && !isActive && styles.pressed,
+                  ]}
+                >
+                  {isActive ? <View style={styles.activeRail} /> : null}
+
+                  <View
+                    style={[
+                      styles.subtaskCheck,
+                      isDone && styles.subtaskCheckDone,
+                      isActive && styles.subtaskCheckActive,
+                    ]}
+                  >
+                    {isDone ? (
+                      <CheckGlyph color={colors.tertiary} size={13} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.subtaskDot,
+                          isActive && styles.subtaskDotActive,
+                        ]}
+                      />
+                    )}
+                  </View>
+
+                  <View style={styles.subtaskBody}>
+                    <Text
+                      style={[
+                        styles.subtaskLabel,
+                        isDone && styles.subtaskLabelDone,
+                        isActive && styles.subtaskLabelActive,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {item.label}
+                    </Text>
+
+                    <Text style={styles.subtaskNote}>
+                      {isDone ? 'Completed' : isActive ? 'Next up' : 'Open'}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+
+            <View style={styles.subtaskComposer}>
+              <TextInput
+                accessibilityLabel="New subtask"
+                value={draftSubtask}
+                onChangeText={setDraftSubtask}
+                onSubmitEditing={addSubtask}
+                placeholder="Add a subtask…"
+                placeholderTextColor={colors.secondary}
+                style={styles.subtaskInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add subtask"
+                onPress={addSubtask}
+                style={({ pressed }) => [
+                  styles.subtaskAdd,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.subtaskAddText}>Add</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        {/* Ownership */}
+        <View style={styles.panel}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Assigned collaborator</Text>
+              <View style={[styles.activeNowPill, !assignedMember && styles.unassignedPill]}>
+                <Text style={[styles.activeNowText, !assignedMember && styles.unassignedPillText]}>
+                  {assignedMember ? 'Owner set' : 'Unassigned'}
+                </Text>
+              </View>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={assignedMember ? 'Change task assignment' : 'Assign a teammate'}
+              onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+              style={({ pressed }) => [styles.addCircle, pressed && styles.pressed]}
+            >
+              <Text style={styles.addGlyph}>{assignedMember ? '✎' : '+'}</Text>
+            </Pressable>
+          </View>
+
+          {collaboratorCards.length === 0 ? (
+            <View style={styles.collabEmptyWrap}>
+              <Text style={styles.collabEmpty}>
+                {membersState.members.length === 0
+                  ? 'No teammates are available in this workspace yet.'
+                  : task.assigneeId
+                    ? 'The assigned person is not an active workspace member. Choose an owner for this task.'
+                    : 'This task has no owner yet. Assign it before the team starts work.'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+                style={({ pressed }) => [styles.assignButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.assignButtonText}>Assign owner</Text>
+              </Pressable>
+            </View>
+          ) : (
+            collaboratorCards.map((person) => {
+              const open = openCollab === person.id;
+
+            return (
+              <View key={person.id} style={styles.collabCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  onPress={() => setOpenCollab(open ? null : person.id)}
+                  style={({ pressed }) => [
+                    styles.collabRow,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View
+                    style={[styles.collabAvatar, { backgroundColor: person.tint }]}
+                  >
+                    <Text style={styles.collabInitials}>{person.initials}</Text>
+                  </View>
+
+                  <View style={styles.collabBody}>
+                    <Text style={styles.collabName} numberOfLines={1}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.collabRole} numberOfLines={1}>
+                      {person.role}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.collabBadge,
+                      person.badgeTone === 'emerald' && styles.collabBadgeEmerald,
+                      person.badgeTone === 'neutral' && styles.collabBadgeNeutral,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.collabBadgeText,
+                        person.badgeTone === 'emerald' &&
+                          styles.collabBadgeTextEmerald,
+                        person.badgeTone === 'neutral' &&
+                          styles.collabBadgeTextNeutral,
+                      ]}
+                    >
+                      {person.badge}
+                    </Text>
+                  </View>
+
+                  <View style={open ? styles.chevronOpen : null}>
+                    <ChevronGlyph
+                      direction="down"
+                      color={colors.secondary}
+                      size={11}
+                    />
+                  </View>
+                </Pressable>
+
+                {open && person.details ? (
+                  <View style={styles.collabDetails}>
+                    <View style={styles.collabProgressRow}>
+                      <Text style={styles.collabProgressLabel}>Task milestone progress</Text>
+                      <Text style={styles.collabProgressEta}>{person.progress}%</Text>
+                    </View>
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          { width: `${person.progress}%` },
+                        ]}
+                      />
+                    </View>
+
+                    {person.details.map((detail, detailIndex) => (
+                      <View key={`${person.id}-${detailIndex}`} style={styles.detailRow}>
+                        <View
+                          style={[
+                            styles.detailDot,
+                            detail.done
+                              ? styles.detailDotDone
+                              : styles.detailDotActive,
+                          ]}
+                        >
+                          {detail.done ? (
+                            <CheckGlyph color={colors.tertiary} size={10} />
+                          ) : null}
+                        </View>
+                        <View style={styles.detailBody}>
+                          <Text
+                            style={[
+                              styles.detailLabel,
+                              detail.done && styles.detailLabelDone,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {detail.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.detailState,
+                              !detail.done && styles.detailStateActive,
+                            ]}
+                          >
+                            {detail.status}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            );
+            })
+          )}
         </View>
 
         {/* Focus timer */}
         <View style={styles.timerCard}>
           <View style={styles.timerTopRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Toggle ambient sound"
-              accessibilityState={{ selected: soundEnabled }}
-              onPress={() => setSoundEnabled((prev) => !prev)}
-              style={({ pressed }) => [
-                styles.soundPill,
-                soundEnabled && styles.soundPillActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.soundGlyph}>{'♫'}</Text>
-              <Text style={styles.soundText}>
-                {soundEnabled ? 'Binaural On (10Hz)' : 'Binaural Flow (10Hz)'}
-              </Text>
-            </Pressable>
+            <Text style={styles.timerKicker}>FOCUS TIMER</Text>
 
             <View style={[styles.restPill, isBreak && styles.restPillActive]}>
               <View style={styles.restDot} />
@@ -512,255 +741,6 @@ export default function TaskFocusScreen() {
           </View>
         </View>
 
-        {/* Milestones */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <Text style={styles.sectionTitle}>Milestones & Subtasks</Text>
-              <Text style={styles.sectionCount}>
-                ({doneCount} of {checklist.length} done)
-              </Text>
-            </View>
-            <View style={styles.addCircle}>
-              <Text style={styles.addGlyph}>+</Text>
-            </View>
-          </View>
-
-          <View style={styles.subtaskStack}>
-            {checklist.map((item) => {
-              const isActive = item.id === nextOpenId;
-              const isDone = Boolean(item.done);
-
-              return (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: isDone }}
-                  onPress={() => toggleSubtask(item.id)}
-                  style={({ pressed }) => [
-                    styles.subtask,
-                    isActive && styles.subtaskActive,
-                    pressed && !isActive && styles.pressed,
-                  ]}
-                >
-                  {isActive ? <View style={styles.activeRail} /> : null}
-
-                  <View
-                    style={[
-                      styles.subtaskCheck,
-                      isDone && styles.subtaskCheckDone,
-                      isActive && styles.subtaskCheckActive,
-                    ]}
-                  >
-                    {isDone ? (
-                      <CheckGlyph color={colors.tertiary} size={13} />
-                    ) : (
-                      <View
-                        style={[
-                          styles.subtaskDot,
-                          isActive && styles.subtaskDotActive,
-                        ]}
-                      />
-                    )}
-                  </View>
-
-                  <View style={styles.subtaskBody}>
-                    <Text
-                      style={[
-                        styles.subtaskLabel,
-                        isDone && styles.subtaskLabelDone,
-                        isActive && styles.subtaskLabelActive,
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {item.label}
-                    </Text>
-
-                    <Text style={styles.subtaskNote}>
-                      {isDone ? 'Completed' : isActive ? 'Next up' : 'Open'}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-
-            <View style={styles.subtaskComposer}>
-              <TextInput
-                accessibilityLabel="New subtask"
-                value={draftSubtask}
-                onChangeText={setDraftSubtask}
-                onSubmitEditing={addSubtask}
-                placeholder="Add a subtask…"
-                placeholderTextColor={colors.secondary}
-                style={styles.subtaskInput}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add subtask"
-                onPress={addSubtask}
-                style={({ pressed }) => [
-                  styles.subtaskAdd,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.subtaskAddText}>Add</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        {/* Collaborators */}
-        <View style={styles.panel}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <Text style={styles.sectionTitle}>Collaborator Activity</Text>
-              <View style={styles.activeNowPill}>
-                <Text style={styles.activeNowText}>{membersLabel}</Text>
-              </View>
-            </View>
-            <View style={styles.addCircle}>
-              <Text style={styles.addGlyph}>{'◉'}</Text>
-            </View>
-          </View>
-
-          <View style={styles.velocityBox}>
-            <View style={styles.velocityRow}>
-              <Text style={styles.velocityLabel}>Team Velocity</Text>
-              <Text style={styles.velocityValue}>{teamVelocity}% Overall</Text>
-            </View>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${teamVelocity}%` }]} />
-            </View>
-          </View>
-
-          {collaboratorCards.length === 0 ? (
-            <Text style={styles.collabEmpty}>
-              No teammates yet. Invite people from Workspace Invites to plan
-              this work together.
-            </Text>
-          ) : (
-            collaboratorCards.map((person) => {
-              const open = openCollab === person.id;
-
-            return (
-              <View key={person.id} style={styles.collabCard}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: open }}
-                  onPress={() => setOpenCollab(open ? null : person.id)}
-                  style={({ pressed }) => [
-                    styles.collabRow,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View
-                    style={[styles.collabAvatar, { backgroundColor: person.tint }]}
-                  >
-                    <Text style={styles.collabInitials}>{person.initials}</Text>
-                  </View>
-
-                  <View style={styles.collabBody}>
-                    <Text style={styles.collabName} numberOfLines={1}>
-                      {person.name}
-                    </Text>
-                    <Text style={styles.collabRole} numberOfLines={1}>
-                      {person.role}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.collabBadge,
-                      person.badgeTone === 'emerald' && styles.collabBadgeEmerald,
-                      person.badgeTone === 'neutral' && styles.collabBadgeNeutral,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.collabBadgeText,
-                        person.badgeTone === 'emerald' &&
-                          styles.collabBadgeTextEmerald,
-                        person.badgeTone === 'neutral' &&
-                          styles.collabBadgeTextNeutral,
-                      ]}
-                    >
-                      {person.badge}
-                    </Text>
-                  </View>
-
-                  <View style={open ? styles.chevronOpen : null}>
-                    <ChevronGlyph
-                      direction="down"
-                      color={colors.secondary}
-                      size={11}
-                    />
-                  </View>
-                </Pressable>
-
-                {open && person.details ? (
-                  <View style={styles.collabDetails}>
-                    <View style={styles.collabProgressRow}>
-                      <Text style={styles.collabProgressLabel}>
-                        Subtask Progress
-                      </Text>
-                      <Text style={styles.collabProgressEta}>
-                        Est. finish ~12:45 PM
-                      </Text>
-                    </View>
-                    <View style={styles.progressTrack}>
-                      <View
-                        style={[
-                          styles.progressFill,
-                          { width: `${person.progress}%` },
-                        ]}
-                      />
-                    </View>
-
-                    {person.details.map((detail) => (
-                      <View key={detail.label} style={styles.detailRow}>
-                        <View
-                          style={[
-                            styles.detailDot,
-                            detail.done
-                              ? styles.detailDotDone
-                              : styles.detailDotActive,
-                          ]}
-                        >
-                          {detail.done ? (
-                            <CheckGlyph color={colors.tertiary} size={10} />
-                          ) : null}
-                        </View>
-                        <View style={styles.detailBody}>
-                          <Text
-                            style={[
-                              styles.detailLabel,
-                              detail.done && styles.detailLabelDone,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {detail.label}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.detailState,
-                              !detail.done && styles.detailStateActive,
-                            ]}
-                          >
-                            {detail.done
-                              ? 'Completed'
-                              : 'In Progress • 15m remaining'}
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            );
-            })
-          )}
-        </View>
-
         {/* Team comments */}
         <View style={styles.panel}>
           <View style={styles.sectionHeader}>
@@ -847,9 +827,7 @@ export default function TaskFocusScreen() {
             <Text style={styles.energyValue}>
               {task.workspace || workspace.name} •{' '}
               {formatDeepMinutes(task.deepMinutes || 0)} •{' '}
-              {task.priority === 'urgent'
-                ? 'Urgent'
-                : `${task.priority || 'normal'} priority`}
+              {PRIORITY_LABEL[task.priority] || 'P2 Normal'}
             </Text>
           </View>
         </View>
@@ -903,6 +881,28 @@ const styles = StyleSheet.create({
   collabEmpty: {
     ...type.bodySm,
     fontSize: 11,
+    color: colors.secondary,
+    paddingVertical: spacing.sm,
+  },
+  collabEmptyWrap: {
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+  },
+  assignButton: {
+    alignSelf: 'flex-start',
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  assignButtonText: {
+    ...type.labelMd,
+    color: colors.onPrimaryFixed,
+  },
+  milestoneEmpty: {
+    ...type.bodySm,
     color: colors.secondary,
     paddingVertical: spacing.sm,
   },
@@ -1070,6 +1070,11 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     fontFamily: 'PlusJakartaSans_800ExtraBold',
   },
+  editGlyph: {
+    ...type.labelSm,
+    fontSize: 10,
+    color: colors.onSurface,
+  },
   headerTitle: {
     ...type.headlineSm,
     fontSize: 18,
@@ -1148,13 +1153,30 @@ const styles = StyleSheet.create({
   },
   heroFooter: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'stretch',
+    flexWrap: 'wrap',
     marginTop: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: 'rgba(240,222,190,0.7)',
     gap: spacing.sm,
+  },
+  planMeta: {
+    minWidth: '30%',
+    flexGrow: 1,
+    gap: 3,
+    paddingVertical: 4,
+  },
+  planMetaLabel: {
+    ...type.labelSm,
+    fontSize: 8,
+    letterSpacing: 0.6,
+    color: '#786145',
+  },
+  planMetaValue: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: '#2b1700',
   },
   avatarRow: {
     flexDirection: 'row',
@@ -1217,25 +1239,11 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.md,
   },
-  soundPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceContainer,
-    flexShrink: 1,
-  },
-  soundGlyph: {
-    fontSize: 12,
-    color: colors.primary,
-  },
-  soundText: {
-    ...type.labelMd,
-    fontSize: 10,
-    color: colors.onSurface,
-    flexShrink: 1,
+  timerKicker: {
+    ...type.labelSm,
+    fontSize: 9,
+    letterSpacing: 0.6,
+    color: colors.secondary,
   },
   restPill: {
     flexDirection: 'row',
@@ -1553,30 +1561,11 @@ const styles = StyleSheet.create({
     color: colors.tertiary,
     textTransform: 'uppercase',
   },
-  velocityBox: {
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: '#fffaea',
-    borderWidth: 1,
-    borderColor: 'rgba(240,222,190,0.6)',
-    marginBottom: spacing.md,
+  unassignedPill: {
+    backgroundColor: colors.surfaceContainer,
   },
-  velocityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 7,
-  },
-  velocityLabel: {
-    ...type.labelMd,
-    fontSize: 10,
-    color: '#786145',
-  },
-  velocityValue: {
-    ...type.labelMd,
-    fontSize: 10,
-    color: '#2b1700',
-    fontFamily: 'PlusJakartaSans_800ExtraBold',
+  unassignedPillText: {
+    color: colors.secondary,
   },
   progressTrack: {
     height: 7,

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import { fetchPreferences, updatePreferences } from '../api/client';
@@ -29,6 +30,8 @@ const DEFAULT_STATE = {
   ready: false,
   syncState: 'idle', // idle | syncing | synced | offline
 };
+
+const PREFERENCES_CACHE_KEY = 'tickit.preferences.v1';
 
 let state = { ...DEFAULT_STATE };
 
@@ -63,6 +66,18 @@ export function usePreferences() {
 /** Reset to defaults so another account never sees the previous toggles. */
 export function resetPreferences() {
   setState({ ...DEFAULT_STATE });
+  AsyncStorage.removeItem(PREFERENCES_CACHE_KEY).catch(() => {});
+}
+
+function savePreferencesCache(preferences) {
+  AsyncStorage.setItem(
+    PREFERENCES_CACHE_KEY,
+    JSON.stringify({
+      ...preferences,
+      ready: undefined,
+      syncState: undefined,
+    }),
+  ).catch(() => {});
 }
 
 /** Backend row → screen flags. */
@@ -116,16 +131,39 @@ export function hydratePreferences({ force = false } = {}) {
   if (hydrating && !force) return hydrating;
   if (state.ready && !force) return Promise.resolve(getPreferencesSnapshot());
 
-  setState({ syncState: 'syncing' });
-
   hydrating = (async () => {
+    if (!force) {
+      try {
+        const raw = await AsyncStorage.getItem(PREFERENCES_CACHE_KEY);
+        const cached = raw ? JSON.parse(raw) : null;
+        if (cached) {
+          setState({ ...DEFAULTS, ...cached, ready: true, syncState: 'idle' });
+          hydrating = null;
+          void hydratePreferences({ force: true });
+          return getPreferencesSnapshot();
+        }
+      } catch {
+        // Keep defaults and try the server below.
+      }
+    }
+
+    if (!force) {
+      setState({ ready: true, syncState: 'idle' });
+      hydrating = null;
+      void hydratePreferences({ force: true });
+      return getPreferencesSnapshot();
+    }
+
+    setState({ syncState: 'syncing' });
     try {
       const data = await fetchPreferences();
+      const preferences = fromRemote(data?.preferences ?? {});
       setState({
-        ...fromRemote(data?.preferences ?? {}),
+        ...preferences,
         ready: true,
         syncState: 'synced',
       });
+      savePreferencesCache(preferences);
     } catch {
       setState({ ready: true, syncState: 'offline' });
     } finally {
@@ -146,6 +184,7 @@ export async function setPreference(key, value) {
     [key]: value,
     syncState: getAccessToken() ? 'syncing' : 'idle',
   });
+  savePreferencesCache(state);
 
   if (!getAccessToken()) return getPreferencesSnapshot();
 
@@ -155,8 +194,10 @@ export async function setPreference(key, value) {
       ...(data?.preferences ? fromRemote(data.preferences) : null),
       syncState: 'synced',
     });
+    savePreferencesCache(state);
   } catch {
     setState({ [key]: previous, syncState: 'offline' });
+    savePreferencesCache(state);
   }
 
   return getPreferencesSnapshot();

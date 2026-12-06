@@ -72,6 +72,8 @@ export default function TimelineScreen() {
 
   const openTask = (task) =>
     router.push({ pathname: '/task-focus', params: { id: task.id } });
+  const editTask = (task) =>
+    router.push({ pathname: '/task-edit', params: { id: task.id } });
 
   const selectDay = (info) => setActiveOrdinal(info.ordinal);
 
@@ -90,7 +92,6 @@ export default function TimelineScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          unread
           onSearch={() => setSearchOpen(true)}
         />
 
@@ -178,6 +179,7 @@ export default function TimelineScreen() {
             items={dayTasks}
             isToday={isToday}
             onOpenTask={openTask}
+            onEditTask={editTask}
             onAdd={() => router.push('/quick-add')}
           />
         ) : null}
@@ -224,7 +226,7 @@ export default function TimelineScreen() {
 
 /* ------------------------------------------------------------------ Day */
 
-function DayView({ activeInfo, items, isToday, onOpenTask, onAdd }) {
+function DayView({ activeInfo, items, isToday, onOpenTask, onEditTask, onAdd }) {
   return (
     <View style={styles.dayWrap}>
       {items.length ? (
@@ -248,7 +250,7 @@ function DayView({ activeInfo, items, isToday, onOpenTask, onAdd }) {
                   <SwipeableRow
                     radius={radii.lg}
                     onApprove={() => approveTask(task.id)}
-                    onEdit={() => onOpenTask(task)}
+                    onEdit={() => onEditTask(task)}
                   >
                     <DayBlock
                       task={task}

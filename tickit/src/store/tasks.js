@@ -1,12 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import {
-  createTask,
-  deleteTask as deleteRemoteTask,
-  fetchTasks,
-  updateTask as patchRemoteTask,
-} from '../api/client';
+import { fetchTasks } from '../api/client';
 import { getAccessToken } from '../api/session';
 import {
   daysBetweenKeys,
@@ -26,7 +21,13 @@ import {
 import { uuidv4 } from '../utils/ids';
 import { getPreferencesSnapshot } from './preferences';
 import { cancelTaskReminder } from './reminders';
-import { enqueueSyncOperation, registerSyncTaskHandlers, syncNow } from './sync';
+import {
+  enqueueSyncOperation,
+  getSyncSnapshot,
+  registerSyncTaskHandlers,
+  scheduleSync,
+  syncNow,
+} from './sync';
 import { getWorkspaceSnapshot } from './workspace';
 
 /**
@@ -81,6 +82,16 @@ function saveTaskCache(workspaceId, tasks) {
     TASKS_CACHE_KEY,
     JSON.stringify({ workspaceId, anchor: todayKey(), tasks }),
   ).catch(() => {});
+}
+
+/** Apply the device-local task-copy preference without dropping queued writes. */
+export function setTaskOfflineCopy(enabled) {
+  if (enabled) {
+    saveTaskCache(state.workspaceId, state.tasks);
+    return;
+  }
+  AsyncStorage.removeItem(TASKS_CACHE_KEY).catch(() => {});
+  AsyncStorage.removeItem(LEGACY_TASKS_CACHE_KEY).catch(() => {});
 }
 
 let state = {
@@ -344,7 +355,7 @@ export function hydrateTasks({ force = false } = {}) {
 
   setState({
     ...(force ? { ready: false } : null),
-    syncState: remote ? 'syncing' : 'idle',
+    syncState: 'idle',
   });
 
   hydrating = (async () => {
@@ -362,42 +373,68 @@ export function hydrateTasks({ force = false } = {}) {
       return state;
     }
 
-    try {
+    const applyRemoteTasks = async () => {
       const data = await fetchTasks(workspaceId);
-      const remoteTasks = (data?.tasks ?? []).map((task) =>
+      const fetchedTasks = (data?.tasks ?? []).map((task) =>
         mapRemoteTask(task, workspace.name),
       );
+      const pending = getSyncSnapshot().outbox.filter(
+        (operation) => operation.workspaceId === workspaceId && operation.entityType === 'task',
+      );
+      const pendingIds = new Set(pending.map((operation) => operation.entityId));
+      const deletedIds = new Set(
+        pending.filter((operation) => operation.operation === 'delete').map((operation) => operation.entityId),
+      );
+      const localPending = state.tasks.filter((task) => pendingIds.has(task.id) && !deletedIds.has(task.id));
+      const localById = new Map(localPending.map((task) => [task.id, task]));
+      const remoteTasks = fetchedTasks
+        .filter((task) => !deletedIds.has(task.id))
+        .map((task) => localById.get(task.id) || task);
+      const remoteIds = new Set(remoteTasks.map((task) => task.id));
+      for (const task of localPending) {
+        if (!remoteIds.has(task.id)) remoteTasks.push(task);
+      }
 
       // A real workspace owns its task list: when it has no tasks yet the day
       // is genuinely empty, so the seeded demo data is never mixed back in.
       setState({
         tasks: remoteTasks,
         ready: true,
-        syncState: 'synced',
+        syncState: pending.length ? 'idle' : 'synced',
         source: 'remote',
         workspaceId,
         lastSyncedAt: Date.now(),
       });
       saveTaskCache(workspaceId, remoteTasks);
-    } catch {
-      const cached = await readTaskCache(workspaceId);
+    };
 
+    // Paint the last coherent workspace snapshot first. Network refreshes run
+    // behind it, so offline launches and slow connections never hold the
+    // dashboard on placeholders or replace it with an empty state.
+    const cached = await readTaskCache(workspaceId);
+    if (cached) {
       setState({
-        tasks:
-          cached ??
-          (Boolean(getAccessToken())
-            ? []
-            : state.tasks.length
-              ? state.tasks
-              : SEED_TASKS.map(cloneTask)),
+        tasks: cached,
         ready: true,
-        syncState: 'offline',
-        source: cached ? 'remote' : state.source,
+        syncState: 'idle',
+        source: 'remote',
         workspaceId,
       });
-    } finally {
+
+      void applyRemoteTasks().catch(() => {
+        setState({ syncState: 'offline' });
+      });
       hydrating = null;
+      return state;
     }
+
+    // A first run has no cache yet. Show the real empty workspace immediately
+    // and let the first server read fill it in when it arrives.
+    setState({ tasks: [], ready: true, syncState: 'idle', source: 'remote', workspaceId });
+    void applyRemoteTasks().catch(() => {
+      setState({ syncState: 'offline' });
+    });
+    hydrating = null;
 
     return state;
   })();
@@ -413,7 +450,7 @@ function withoutKey(map, id) {
   return next;
 }
 
-async function persistStatus(id, status) {
+async function persistStatus(id) {
   const task = state.tasks.find((item) => item.id === id);
   if (!task) return Promise.resolve();
 
@@ -424,32 +461,8 @@ async function persistStatus(id, status) {
     return Promise.resolve();
   }
 
-  setState({ pending: { ...state.pending, [id]: true } });
-
-  try {
-    await patchRemoteTask(workspaceId, id, {
-      status: toRemoteStatus(status),
-    });
-    setState({
-      pending: withoutKey(state.pending, id),
-      syncState: 'synced',
-      lastSyncedAt: Date.now(),
-    });
-  } catch {
-    enqueueSyncOperation({
-      workspaceId,
-      entityType: 'task',
-      entityId: id,
-      operation: 'upsert',
-      baseVersion: task.version,
-      payload: { status: toRemoteStatus(status) },
-    });
-
-    setState({
-      pending: withoutKey(state.pending, id),
-      syncState: 'offline',
-    });
-  }
+  queueTaskUpsert(task, task.version);
+  setState({ syncState: 'idle' });
 }
 
 function applyStatus(id, status) {
@@ -473,7 +486,7 @@ function applyStatus(id, status) {
     scheduleNextOccurrence(current);
   }
 
-  return persistStatus(id, status);
+  return persistStatus(id);
 }
 
 /**
@@ -576,13 +589,71 @@ function dueAtFor(ordinal, start) {
   return date.toISOString();
 }
 
+function taskPayloadForSync(task) {
+  return {
+    title: task.title,
+    description: task.description,
+    status: toRemoteStatus(task.status),
+    priority: REMOTE_PRIORITY[task.priority] || 'medium',
+    kind: task.kind || 'focus',
+    duration_minutes: task.deepMinutes || 30,
+    metadata: task.metadata || {},
+    ...(task.assigneeId !== undefined
+      ? { assigned_to: task.assigneeId || null }
+      : null),
+    ...(task.boardId !== undefined ? { board_id: task.boardId || null } : null),
+    ...(task.columnId !== undefined ? { column_id: task.columnId || null } : null),
+    due_at: task.ordinal != null ? dueAtFor(task.ordinal, task.start ?? 540) : null,
+  };
+}
+
+function queueTaskUpsert(task, baseVersion) {
+  const workspaceId = state.workspaceId;
+  enqueueSyncOperation({
+    workspaceId,
+    entityType: 'task',
+    entityId: task.id,
+    operation: 'upsert',
+    baseVersion,
+    payload: taskPayloadForSync(task),
+  });
+
+  // Do not make a person wait for the network. A later successful sync updates
+  // the small status indicator; an error leaves the durable outbox intact.
+  void scheduleSync().then((result) => {
+    if (!result || state.workspaceId !== workspaceId) return;
+    setState({
+      syncState: result.ok ? 'synced' : 'offline',
+      ...(result.ok ? { lastSyncedAt: Date.now() } : null),
+    });
+  });
+}
+
+function queueTaskDelete(task) {
+  const workspaceId = state.workspaceId;
+  enqueueSyncOperation({
+    workspaceId,
+    entityType: 'task',
+    entityId: task.id,
+    operation: 'delete',
+    baseVersion: task.version,
+  });
+
+  void scheduleSync().then((result) => {
+    if (!result || state.workspaceId !== workspaceId) return;
+    setState({
+      syncState: result.ok ? 'synced' : 'offline',
+      ...(result.ok ? { lastSyncedAt: Date.now() } : null),
+    });
+  });
+}
+
 /**
  * Capture a task.
  *
- * The task is inserted into the shared store immediately so Quick Add can
- * close without waiting, then persisted through the create endpoint when the
- * workspace is remote. A failed write keeps the task locally and flips the
- * sync pill to "Offline".
+ * The task is inserted into the shared store and outbox before any network
+ * work. Quick Add can close immediately; a short background debounce batches
+ * several edits into one sync request.
  */
 export async function addTask({
   title,
@@ -616,7 +687,7 @@ export async function addTask({
   const task = {
     id: remote ? uuidv4() : `local-${Date.now()}-${localTaskCount}`,
     version: remote ? 1 : undefined,
-    source: 'demo',
+    source: remote ? 'remote' : 'demo',
     ordinal,
     start,
     startLabel: minutesToLabel(start),
@@ -641,74 +712,14 @@ export async function addTask({
   setState({ tasks: [task, ...state.tasks] });
   saveTaskCache(state.workspaceId, state.tasks);
 
-  const activeWorkspace = getWorkspaceSnapshot();
-
   if (!workspaceId || !getAccessToken()) {
     setState({ syncState: 'idle' });
     return task;
   }
 
-  setState({
-    pending: { ...state.pending, [task.id]: true },
-    syncState: 'syncing',
-  });
-
-  try {
-    const data = await createTask(workspaceId, {
-      title: task.title,
-      description: task.description,
-      status: 'todo',
-      priority: REMOTE_PRIORITY[priority] || 'medium',
-      kind,
-      duration_minutes: deepMinutes,
-      metadata: cleanMetadata,
-      due_at: dueAtFor(ordinal, start),
-      ...(assigneeId ? { assigned_to: assigneeId } : null),
-    });
-
-    const saved = data?.task
-      ? mapRemoteTask(data.task, activeWorkspace.name)
-      : { ...task, source: 'remote' };
-
-    setState({
-      tasks: state.tasks.map((item) => (item.id === task.id ? saved : item)),
-      pending: withoutKey(state.pending, task.id),
-      syncState: 'synced',
-      lastSyncedAt: Date.now(),
-    });
-    saveTaskCache(state.workspaceId, state.tasks);
-
-    return saved;
-  } catch {
-    enqueueSyncOperation({
-      workspaceId,
-      entityType: 'task',
-      entityId: task.id,
-      operation: 'upsert',
-      payload: {
-        title: task.title,
-        description: task.description,
-        status: 'todo',
-        priority: REMOTE_PRIORITY[priority] || 'medium',
-        kind,
-        duration_minutes: deepMinutes,
-        metadata: cleanMetadata,
-        due_at: dueAtFor(ordinal, start),
-        ...(assigneeId ? { assigned_to: assigneeId } : null),
-      },
-    });
-
-    const queued = { ...task, source: 'remote' };
-    setState({
-      tasks: state.tasks.map((item) =>
-        item.id === task.id ? queued : item,
-      ),
-      pending: withoutKey(state.pending, task.id),
-      syncState: 'offline',
-    });
-    saveTaskCache(state.workspaceId, state.tasks);
-    return queued;
-  }
+  queueTaskUpsert(task, task.version);
+  setState({ syncState: 'idle' });
+  return task;
 }
 
 /**
@@ -759,80 +770,9 @@ export function updateTask(id, patch) {
     return Promise.resolve(next);
   }
 
-  setState({
-    pending: { ...state.pending, [id]: true },
-    syncState: 'syncing',
-  });
-
-  return patchRemoteTask(workspaceId, id, {
-    title: next.title,
-    description: next.description,
-    priority: REMOTE_PRIORITY[next.priority] || 'medium',
-    kind: next.kind || 'focus',
-    duration_minutes: next.deepMinutes || 30,
-    metadata: next.metadata || {},
-    ...(patch.status !== undefined
-      ? { status: toRemoteStatus(next.status) }
-      : null),
-    ...(patch.assigneeId !== undefined
-      ? { assigned_to: next.assigneeId || null }
-      : null),
-    ...(patch.boardId !== undefined
-      ? { board_id: next.boardId || null }
-      : null),
-    ...(patch.columnId !== undefined
-      ? { column_id: next.columnId || null }
-      : null),
-    ...(patch.ordinal != null || patch.start != null
-      ? { due_at: dueAtFor(next.ordinal ?? TODAY_ORDINAL, next.start ?? 540) }
-      : null),
-  })
-    .then(() => {
-      setState({
-        pending: withoutKey(state.pending, id),
-        syncState: 'synced',
-        lastSyncedAt: Date.now(),
-      });
-      return next;
-    })
-    .catch(() => {
-      enqueueSyncOperation({
-        workspaceId,
-        entityType: 'task',
-        entityId: id,
-        operation: 'upsert',
-        baseVersion: current.version,
-        payload: {
-          title: next.title,
-          description: next.description,
-          priority: REMOTE_PRIORITY[next.priority] || 'medium',
-          kind: next.kind || 'focus',
-          duration_minutes: next.deepMinutes || 30,
-          metadata: next.metadata || {},
-          ...(patch.status !== undefined
-            ? { status: toRemoteStatus(next.status) }
-            : null),
-          ...(patch.assigneeId !== undefined
-            ? { assigned_to: next.assigneeId || null }
-            : null),
-          ...(patch.boardId !== undefined
-            ? { board_id: next.boardId || null }
-            : null),
-          ...(patch.columnId !== undefined
-            ? { column_id: next.columnId || null }
-            : null),
-          ...(patch.ordinal != null || patch.start != null
-            ? { due_at: dueAtFor(next.ordinal ?? TODAY_ORDINAL, next.start ?? 540) }
-            : null),
-        },
-      });
-
-      setState({
-        pending: withoutKey(state.pending, id),
-        syncState: 'offline',
-      });
-      return next;
-    });
+  queueTaskUpsert(next, current.version);
+  setState({ syncState: 'idle' });
+  return Promise.resolve(next);
 }
 
 /**
@@ -859,20 +799,9 @@ export function removeTask(id) {
     return Promise.resolve();
   }
 
-  return deleteRemoteTask(workspaceId, id)
-    .then(() => {
-      setState({ syncState: 'synced', lastSyncedAt: Date.now() });
-    })
-    .catch(() => {
-      enqueueSyncOperation({
-        workspaceId,
-        entityType: 'task',
-        entityId: id,
-        operation: 'delete',
-        baseVersion: task.version,
-      });
-      setState({ syncState: 'offline' });
-    });
+  queueTaskDelete(task);
+  setState({ syncState: 'idle' });
+  return Promise.resolve();
 }
 
 registerSyncTaskHandlers({ applyRemoteChanges, remapTaskId });

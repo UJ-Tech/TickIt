@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   deleteBoard,
+  createBoardColumn,
   fetchBoardColumns,
   fetchBoards,
   fetchNotes,
@@ -24,6 +25,7 @@ import {
   WarmBottomBar,
   WarmHeader,
 } from '../../components/warm';
+import DraggableTask from '../../components/boards/DraggableTask';
 import {
   groupByColumn,
   prioritizedTasks,
@@ -57,6 +59,7 @@ export default function BoardsScreen() {
   const [remoteColumns, setRemoteColumns] = useState([]);
   const [boardEditorOpen, setBoardEditorOpen] = useState(false);
   const [boardNameDraft, setBoardNameDraft] = useState('');
+  const [columnNameDraft, setColumnNameDraft] = useState('');
   const [boardBusy, setBoardBusy] = useState(false);
   const [boardError, setBoardError] = useState('');
   const [confirmBoardDelete, setConfirmBoardDelete] = useState(false);
@@ -143,10 +146,18 @@ export default function BoardsScreen() {
     router.push({ pathname: '/task-focus', params: { id: task.id } });
 
   const moveTaskToColumn = (task, column) => {
-    if (!activeBoard?.id || !column?.id) return;
+    if (!column) return;
+    if (activeBoard?.id && column.id) {
+      updateTask(task.id, { boardId: activeBoard.id, columnId: column.id });
+      return;
+    }
+    const status = column.statuses?.[0];
+    if (status) updateTask(task.id, { status });
+  };
+
+  const moveTaskToQuadrant = (task, key) => {
     updateTask(task.id, {
-      boardId: activeBoard.id,
-      columnId: column.id,
+      metadata: { ...(task.metadata || {}), eisenhower_quadrant: key },
     });
   };
 
@@ -157,7 +168,7 @@ export default function BoardsScreen() {
   const openBoardEditor = () => {
     if (!canManageBoard) return;
 
-    setBoardNameDraft(activeBoard.name || '');
+    setBoardNameDraft(activeBoard.name || activeBoard.title || '');
     setBoardError('');
     setConfirmBoardDelete(false);
     setBoardEditorOpen(true);
@@ -167,7 +178,7 @@ export default function BoardsScreen() {
     const name = boardNameDraft.trim();
     if (!name || !workspaceId || !activeBoard?.id || boardBusy) return;
 
-    if (name === activeBoard.name) {
+    if (name === (activeBoard.name || activeBoard.title)) {
       setBoardEditorOpen(false);
       return;
     }
@@ -187,6 +198,31 @@ export default function BoardsScreen() {
       setBoardEditorOpen(false);
     } catch (error) {
       setBoardError(error?.message || 'Unable to rename this board.');
+    } finally {
+      setBoardBusy(false);
+    }
+  };
+
+  const addBoardColumn = async () => {
+    const name = columnNameDraft.trim();
+    if (!name || !workspaceId || !activeBoard?.id || boardBusy) return;
+    setBoardBusy(true);
+    setBoardError('');
+    try {
+      const data = await createBoardColumn(workspaceId, activeBoard.id, {
+        name,
+        title: name,
+        position: remoteColumns.length,
+      });
+      const column = data?.column || data;
+      if (column?.id) setRemoteColumns((current) => [...current, column]);
+      else {
+        const refreshed = await fetchBoardColumns(workspaceId, activeBoard.id);
+        setRemoteColumns(refreshed?.columns || []);
+      }
+      setColumnNameDraft('');
+    } catch (error) {
+      setBoardError(error?.message || 'Unable to add this column.');
     } finally {
       setBoardBusy(false);
     }
@@ -309,6 +345,27 @@ export default function BoardsScreen() {
               maxLength={80}
               style={styles.boardNameInput}
             />
+            <Text style={styles.boardHint}>Add a stage to customize this board.</Text>
+            <View style={styles.columnAddRow}>
+              <TextInput
+                accessibilityLabel="New board column name"
+                value={columnNameDraft}
+                onChangeText={setColumnNameDraft}
+                placeholder="Column name"
+                placeholderTextColor={colors.secondary}
+                maxLength={50}
+                style={[styles.boardNameInput, styles.columnNameInput]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add board column"
+                disabled={boardBusy || !columnNameDraft.trim()}
+                onPress={addBoardColumn}
+                style={({ pressed }) => [styles.boardSaveBtn, (boardBusy || !columnNameDraft.trim()) && styles.boardBtnDisabled, pressed && styles.pressed]}
+              >
+                <Text style={styles.boardSaveText}>Add column</Text>
+              </Pressable>
+            </View>
 
             {boardError ? (
               <Text style={styles.boardError}>{boardError}</Text>
@@ -445,16 +502,27 @@ export default function BoardsScreen() {
 
         {view === 'kanban' ? (
           <KanbanView
-            tasks={activeBoard ? boardTasks.filter((task) => task.boardId === activeBoard.id) : boardTasks}
+            tasks={activeBoard ? boardTasks.filter((task) => !task.boardId || task.boardId === activeBoard.id) : boardTasks}
             board={activeBoard}
             columns={activeBoard?.id ? remoteColumns : []}
             onOpenTask={openTask}
+            onEditTask={(task) =>
+              router.push({ pathname: '/task-edit', params: { id: task.id } })
+            }
             onMoveTask={moveTaskToColumn}
+            onAddToBoard={(task) => moveTaskToColumn(task, remoteColumns[0])}
           />
         ) : null}
 
         {view === 'eisenhower' ? (
-          <EisenhowerView tasks={boardTasks} onOpenTask={openTask} />
+          <EisenhowerView
+            tasks={boardTasks}
+            onOpenTask={openTask}
+            onEditTask={(task) =>
+              router.push({ pathname: '/task-edit', params: { id: task.id } })
+            }
+            onMoveTask={moveTaskToQuadrant}
+          />
         ) : null}
 
         {view === 'list' ? (
@@ -488,14 +556,14 @@ export default function BoardsScreen() {
 
 /* ----------------------------------------------------------------- Kanban */
 
-function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onMoveTask }) {
+function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onEditTask, onMoveTask, onAddToBoard }) {
   const columns = remoteColumns.length > 0
-    ? remoteColumns.map((column) => ({
+    ? remoteColumns.map((column, columnIndex) => ({
       ...column,
       key: column.id,
-      label: column.title,
-      hint: 'Changes save to this board',
-      items: tasks.filter((task) => task.columnId === column.id),
+      label: column.title || column.name || 'Untitled column',
+      hint: 'Long press and drag cards to move',
+      items: tasks.filter((task) => task.columnId === column.id || (!task.columnId && columnIndex === 0)),
     }))
     : groupByColumn(tasks);
 
@@ -504,7 +572,7 @@ function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onMoveTa
       <View style={styles.emptyBoard}>
         <Text style={styles.emptyBoardTitle}>{board.title}</Text>
         <Text style={styles.emptyBoardText}>
-          This board has no columns yet. Add columns before placing task cards on it.
+        This board has no columns yet. Open board settings above to add a stage.
         </Text>
       </View>
     );
@@ -532,22 +600,34 @@ function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onMoveTa
 
           {column.items.length === 0 ? (
             <View style={styles.columnEmpty}>
-              <Text style={styles.columnEmptyText}>Nothing here</Text>
+              <Text style={styles.columnEmptyText}>Drop a task here</Text>
             </View>
           ) : (
             column.items.map((task) => {
               const currentIndex = remoteColumns.findIndex((item) => item.id === column.id);
-              const nextColumn = currentIndex >= 0
-                ? remoteColumns[(currentIndex + 1) % remoteColumns.length]
-                : null;
+              const fallbackIndex = columns.findIndex((item) => item.key === column.key);
+              const nextColumn = columns[fallbackIndex + 1];
               return (
-                <KanbanCard
+                <DraggableTask
                   key={task.id}
-                  task={task}
-                  onPress={() => onOpenTask(task)}
-                  nextColumn={nextColumn}
-                  onMove={onMoveTask}
-                />
+                  onDrop={(deltaX) => {
+                    const index = remoteColumns.length > 0 ? currentIndex : fallbackIndex;
+                    const destination = columns[Math.max(0, Math.min(columns.length - 1, index + Math.round(deltaX / 252)))];
+                    if (destination && (destination.key !== column.key || task.boardId !== board?.id)) {
+                      onMoveTask(task, destination);
+                    }
+                  }}
+                >
+                  <KanbanCard
+                    task={task}
+                    onPress={() => onOpenTask(task)}
+                    onEdit={() => onEditTask(task)}
+                    nextColumn={nextColumn}
+                    onMove={() => nextColumn && onMoveTask(task, nextColumn)}
+                    onAddToBoard={() => onAddToBoard(task)}
+                    showAddToBoard={Boolean(board?.id && task.boardId !== board.id)}
+                  />
+                </DraggableTask>
               );
             })
           )}
@@ -557,7 +637,7 @@ function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onMoveTa
   );
 }
 
-function KanbanCard({ task, onPress, nextColumn, onMove }) {
+function KanbanCard({ task, onPress, onEdit, nextColumn, onMove, onAddToBoard, showAddToBoard }) {
   const urgent = task.priority === 'urgent';
   const done = isDoneStatus(task.status);
 
@@ -596,23 +676,29 @@ function KanbanCard({ task, onPress, nextColumn, onMove }) {
       <Text style={styles.kanbanMeta} numberOfLines={1}>
         {task.workspace} · {task.meta}
       </Text>
-      {nextColumn ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Move ${task.title} to ${nextColumn.title}`}
-          onPress={() => onMove(task, nextColumn)}
-          style={({ pressed }) => [styles.moveBtn, pressed && styles.pressed]}
-        >
-          <Text style={styles.moveBtnText}>Move to {nextColumn.title}</Text>
+      <View style={styles.cardActions}>
+        {showAddToBoard ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Add ${task.title} to this board`} onPress={onAddToBoard} style={styles.cardAction}>
+            <Text style={styles.cardActionText}>Add to board</Text>
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${task.title}`} onPress={onEdit} style={styles.cardAction}>
+          <Text style={styles.cardActionText}>Edit</Text>
         </Pressable>
-      ) : null}
+        {nextColumn ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Move ${task.title} to ${nextColumn.label || nextColumn.title || nextColumn.name || nextColumn.key}`} onPress={onMove} style={styles.cardAction}>
+            <Text style={styles.cardActionText}>Move</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.dragHint}>Hold to move</Text>
+      </View>
     </View>
   );
 }
 
 /* ------------------------------------------------------------- Eisenhower */
 
-function EisenhowerView({ tasks, onOpenTask }) {
+function EisenhowerView({ tasks, onOpenTask, onEditTask, onMoveTask }) {
   const quadrants = quadrantsFor(tasks, TODAY_ORDINAL);
 
   return (
@@ -632,32 +718,35 @@ function EisenhowerView({ tasks, onOpenTask }) {
           <Text style={styles.quadrantHint}>{quadrant.hint}</Text>
 
           <View style={styles.quadrantItems}>
-            {quadrant.items.slice(0, 3).map((task) => (
-              <Pressable
+            {quadrant.items.map((task) => (
+              <DraggableTask
                 key={task.id}
-                accessibilityRole="button"
-                accessibilityLabel={task.title}
-                onPress={() => onOpenTask(task)}
-                style={({ pressed }) => [
-                  styles.quadrantItem,
-                  pressed && styles.pressed,
-                ]}
+                onDrop={(deltaX, deltaY) => {
+                  const nextColumn = Math.round(deltaX / 150);
+                  const nextRow = Math.round(deltaY / 150);
+                  const currentColumn = index % 2;
+                  const currentRow = Math.floor(index / 2);
+                  const targetColumn = Math.max(0, Math.min(1, currentColumn + nextColumn));
+                  const targetRow = Math.max(0, Math.min(1, currentRow + nextRow));
+                  const destination = quadrants[targetRow * 2 + targetColumn];
+                  if (destination && destination.key !== quadrant.key) onMoveTask(task, destination.key);
+                }}
               >
-                <Text style={styles.quadrantItemText} numberOfLines={2}>
-                  {task.title}
-                </Text>
-              </Pressable>
+                <View style={styles.quadrantItem}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={task.title} onPress={() => onOpenTask(task)}>
+                    <Text style={styles.quadrantItemText} numberOfLines={2}>{task.title}</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${task.title}`} onPress={() => onEditTask(task)}>
+                    <Text style={styles.cardActionText}>Edit</Text>
+                  </Pressable>
+                </View>
+              </DraggableTask>
             ))}
 
             {quadrant.items.length === 0 ? (
               <Text style={styles.quadrantEmpty}>Clear</Text>
             ) : null}
 
-            {quadrant.items.length > 3 ? (
-              <Text style={styles.quadrantMore}>
-                +{quadrant.items.length - 3} more
-              </Text>
-            ) : null}
           </View>
         </View>
       ))}
@@ -956,6 +1045,32 @@ const styles = StyleSheet.create({
     ...type.bodySm,
     fontSize: 9.5,
     lineHeight: 14,
+    color: colors.secondary,
+  },
+  columnAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  columnNameInput: {
+    flex: 1,
+  },
+  cardActions: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardAction: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  cardActionText: {
+    ...type.labelSm,
+    color: colors.primary,
+  },
+  dragHint: {
+    ...type.bodySm,
     color: colors.secondary,
   },
   boardError: {

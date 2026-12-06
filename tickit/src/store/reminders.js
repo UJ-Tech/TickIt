@@ -10,6 +10,7 @@ import {
 import { Platform } from 'react-native';
 
 import { getPreferencesSnapshot } from './preferences';
+import { ordinalToDateInfo } from '../data/tasks';
 
 const REMINDERS_KEY = 'tickit.task-reminders.v1';
 const CHANNEL_ID = 'task-reminders';
@@ -116,5 +117,39 @@ export async function scheduleTaskReminder({ taskId, title, dueAt, minutesBefore
     return notificationId;
   } catch {
     return null;
+  }
+}
+
+/** Reapply device reminders after notification or quiet-hour preferences change. */
+export async function refreshTaskReminders(tasks) {
+  const scheduled = await readScheduled();
+  await Promise.all(
+    Object.values(scheduled).map(async (notificationId) => {
+      try {
+        await cancelScheduledNotificationAsync(notificationId);
+      } catch {
+        // The operating system may already have removed this notification.
+      }
+    }),
+  );
+  await writeScheduled({});
+
+  for (const task of tasks || []) {
+    const minutesBefore = Number(task.metadata?.reminder_minutes) || 0;
+    if (!minutesBefore || task.ordinal == null) continue;
+    const date = ordinalToDateInfo(task.ordinal);
+    const dueAt = new Date(
+      date.year,
+      date.month - 1,
+      date.day,
+      0,
+      task.start || 0,
+    ).toISOString();
+    await scheduleTaskReminder({
+      taskId: task.id,
+      title: task.title,
+      dueAt,
+      minutesBefore,
+    });
   }
 }

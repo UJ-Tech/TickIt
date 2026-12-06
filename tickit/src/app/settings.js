@@ -19,6 +19,7 @@ import {
 } from '../api/client';
 import { ScreenFade, SyncPill } from '../components/warm';
 import {
+  getPreferencesSnapshot,
   hydratePreferences,
   retryPreferenceSync,
   setPreference,
@@ -27,19 +28,22 @@ import {
 import { useProfile } from '../store/profile';
 import { signOut, useSession } from '../store/session';
 import { useWorkspace } from '../store/workspace';
+import { useTasks, setTaskOfflineCopy } from '../store/tasks';
+import { refreshTaskReminders } from '../store/reminders';
+import { registerPushDevice } from '../store/push';
 import { colors, radii, shadows, spacing, type } from '../theme/tokens';
 import { displayNameFor, initialFor, roleFor } from '../utils/profile';
 
 const TOGGLES = [
   {
     key: 'push',
-    title: 'Push notifications',
-    meta: 'Assignments and approvals only',
+    title: 'Task reminders',
+    meta: 'Allow scheduled reminders on this device',
   },
   {
     key: 'quiet',
     title: 'Quiet hours',
-    meta: 'Silence pings from 8 PM to 7 AM',
+    meta: 'Mute scheduled reminders from 8 PM to 7 AM',
   },
   {
     key: 'offline',
@@ -58,6 +62,7 @@ export default function SettingsScreen() {
   const profile = useProfile();
   const workspace = useWorkspace();
   const preferences = usePreferences();
+  const { tasks } = useTasks();
   const [signingOut, setSigningOut] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(null);
@@ -170,6 +175,17 @@ export default function SettingsScreen() {
     setPreference('dailyFocusMinutesGoal', next);
   };
 
+  const changePreference = async (key, next) => {
+    await setPreference(key, next);
+    if (getPreferencesSnapshot()[key] !== next) return;
+
+    if (key === 'offline') setTaskOfflineCopy(next);
+    if (key === 'push' || key === 'quiet') {
+      void refreshTaskReminders(tasks);
+    }
+    if (key === 'push' && next) void registerPushDevice(session);
+  };
+
   return (
     <ScreenFade style={styles.root}>
       <ScrollView
@@ -229,7 +245,7 @@ export default function SettingsScreen() {
               key={item.key}
               item={item}
               value={Boolean(preferences[item.key])}
-              onChange={(next) => setPreference(item.key, next)}
+              onChange={(next) => changePreference(item.key, next)}
             />
           ))}
         </View>
@@ -241,7 +257,7 @@ export default function SettingsScreen() {
               key={item.key}
               item={item}
               value={Boolean(preferences[item.key])}
-              onChange={(next) => setPreference(item.key, next)}
+              onChange={(next) => changePreference(item.key, next)}
             />
           ))}
         </View>

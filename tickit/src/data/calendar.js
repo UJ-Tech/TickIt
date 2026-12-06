@@ -114,9 +114,15 @@ export function daysBetweenKeys(fromKey, toKey) {
   return daysBetween(from, to);
 }
 
-/** Convert a day ordinal into display metadata backed by a real date. */
-export function ordinalToDateInfo(ordinal) {
-  const date = dateForOrdinal(ordinal);
+/**
+ * Display metadata backed by a real local calendar day.
+ *
+ * Keep this separate from the ordinal window. A month grid is a calendar
+ * first and a planning-window selector second; deriving every cell from a
+ * clamped ordinal made dates at the window boundary repeat in the wrong
+ * weekday column (most visibly Sunday rendering as Saturday).
+ */
+function dateToInfo(date, ordinal = ordinalForDate(date)) {
   const day = date.getDate();
   const monthIndex = date.getMonth();
   const year = date.getFullYear();
@@ -131,6 +137,11 @@ export function ordinalToDateInfo(ordinal) {
     key: dayKeyFor(date),
     weekdayIndex: date.getDay(),
   };
+}
+
+/** Convert a day ordinal into display metadata backed by a real date. */
+export function ordinalToDateInfo(ordinal) {
+  return dateToInfo(dateForOrdinal(ordinal), ordinal);
 }
 
 /**
@@ -219,13 +230,21 @@ export function refreshCalendarAnchor() {
  * Used by the date picker, which can page through months freely.
  */
 export function monthMeta(year, monthIndex) {
+  const firstDate = new Date(year, monthIndex, 1);
+  const firstOrdinal = TODAY_ORDINAL + daysBetween(today, firstDate);
+  const days = new Date(year, monthIndex + 1, 0).getDate();
+
   return {
     month: monthIndex + 1,
     year,
     label: `${MONTH_LONG[monthIndex]} ${year}`,
     short: MONTH_SHORT[monthIndex],
-    firstOrdinal: ordinalForDate(new Date(year, monthIndex, 1)),
-    days: new Date(year, monthIndex + 1, 0).getDate(),
+    // This intentionally is not clamped. Consumers use it to decide whether
+    // a month overlaps the picker range, while individual cells retain their
+    // actual weekday and date.
+    firstOrdinal,
+    lastOrdinal: firstOrdinal + days - 1,
+    days,
   };
 }
 
@@ -240,7 +259,8 @@ export function monthMetaForOrdinal(ordinal) {
 
 /** Build a Sunday-first calendar grid for a month meta entry. */
 export function monthCellsFor(meta) {
-  const leading = ordinalToDateInfo(meta.firstOrdinal).weekdayIndex;
+  const firstDate = new Date(meta.year, meta.month - 1, 1);
+  const leading = firstDate.getDay();
   const cells = [];
 
   for (let index = 0; index < leading; index += 1) {
@@ -251,9 +271,12 @@ export function monthCellsFor(meta) {
   }
 
   for (let index = 0; index < meta.days; index += 1) {
+    const date = new Date(meta.year, meta.month - 1, index + 1);
+    const ordinal = TODAY_ORDINAL + daysBetween(today, date);
     cells.push({
-      ...ordinalToDateInfo(meta.firstOrdinal + index),
+      ...dateToInfo(date, ordinal),
       blank: false,
+      disabled: ordinal < 0 || ordinal > MAX_ORDINAL,
     });
   }
 

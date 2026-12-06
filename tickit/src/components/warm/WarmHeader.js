@@ -17,7 +17,6 @@ import { BellIcon, SearchIcon } from './WarmIcons';
 export default function WarmHeader({
   workspace = 'Personal',
   profileLabel,
-  unread,
   onSearch,
 }) {
   const router = useRouter();
@@ -26,7 +25,7 @@ export default function WarmHeader({
   const notificationState = useNotifications();
   const accent = useAccent();
   const initial = profileLabel || initialFor(session.user, profile);
-  const hasUnread = unread ?? notificationUnreadCount(notificationState.items) > 0;
+  const hasUnread = notificationUnreadCount(notificationState.items) > 0;
 
   useEffect(() => {
     if (session.status === 'authenticated' && !session.demo) {

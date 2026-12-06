@@ -31,6 +31,9 @@ export function registerSyncTaskHandlers(handlers) {
  */
 const STORAGE_KEY = 'tickit.sync.v1';
 const MAX_BATCH = 100;
+// Give a burst of edits one network trip. Saves stay safely persisted in the
+// outbox immediately; this delay is only about avoiding a request per tap.
+const LOCAL_SYNC_DELAY_MS = 12_000;
 
 const DEFAULT_STATE = {
   ready: false,
@@ -160,6 +163,30 @@ function toPushOperation(item) {
 }
 
 let syncing = null;
+let scheduledSync = null;
+let scheduledSyncResolve = null;
+let scheduledSyncTimer = null;
+
+/**
+ * Coalesce locally persisted edits into one background sync. Callers never
+ * wait for the network before closing a form or updating a card.
+ */
+export function scheduleSync(delay = LOCAL_SYNC_DELAY_MS) {
+  if (scheduledSync) return scheduledSync;
+
+  scheduledSync = new Promise((resolve) => {
+    scheduledSyncResolve = resolve;
+    scheduledSyncTimer = setTimeout(() => {
+      const resolveScheduled = scheduledSyncResolve;
+      scheduledSync = null;
+      scheduledSyncResolve = null;
+      scheduledSyncTimer = null;
+      syncNow().then(resolveScheduled);
+    }, Math.max(0, delay));
+  });
+
+  return scheduledSync;
+}
 
 /** Push queued edits, then pull the workspace change feed. */
 export function syncNow() {
@@ -345,6 +372,13 @@ export function watchSyncConnectivity() {
 
 /** Clear the queue when the account changes. */
 export function resetSync() {
+  if (scheduledSyncTimer) clearTimeout(scheduledSyncTimer);
+  if (scheduledSyncResolve) {
+    scheduledSyncResolve({ ok: false, message: 'Sync queue was reset.' });
+  }
+  scheduledSyncTimer = null;
+  scheduledSync = null;
+  scheduledSyncResolve = null;
   state = { ...DEFAULT_STATE, ready: true };
   emit();
   AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});

@@ -65,7 +65,10 @@ export default function DateTimeSheet({
   const shiftMonth = (delta) => {
     const target = new Date(meta.year, meta.month - 1 + delta, 1);
     const next = monthMeta(target.getFullYear(), target.getMonth());
-    if (next.firstOrdinal < 0 || next.firstOrdinal > MAX_ORDINAL - 28) return;
+    // A selectable month may overlap either boundary; block only months that
+    // sit entirely outside the planning window. This keeps the final Sunday
+    // and Saturday cells in their actual columns rather than clipping a week.
+    if (next.lastOrdinal < 0 || next.firstOrdinal > MAX_ORDINAL) return;
     setMeta(next);
   };
 
@@ -144,9 +147,14 @@ export default function DateTimeSheet({
                   key={cell.key}
                   accessibilityRole="button"
                   accessibilityLabel={`${cell.day} ${cell.monthShort}`}
-                  accessibilityState={{ selected: isSelected }}
+                  accessibilityState={{ selected: isSelected, disabled: cell.disabled }}
+                  disabled={cell.disabled}
                   onPress={() => setSelectedOrdinal(cell.ordinal)}
-                  style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.cell,
+                    cell.disabled && styles.cellDisabled,
+                    pressed && !cell.disabled && styles.pressed,
+                  ]}
                 >
                   <View
                     style={[
@@ -162,6 +170,7 @@ export default function DateTimeSheet({
                       style={[
                         styles.dayText,
                         isSelected && { color: accent.on },
+                        cell.disabled && styles.dayTextDisabled,
                       ]}
                     >
                       {cell.day}
@@ -344,6 +353,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cellDisabled: {
+    opacity: 0.35,
+  },
   dayBubble: {
     width: 34,
     height: 34,
@@ -360,6 +372,9 @@ const styles = StyleSheet.create({
     fontFamily: 'PlusJakartaSans_600SemiBold',
     fontSize: 13,
     color: colors.onSurface,
+  },
+  dayTextDisabled: {
+    color: colors.secondary,
   },
   timeRow: {
     flexDirection: 'row',

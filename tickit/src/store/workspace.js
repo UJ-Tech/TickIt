@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import {
@@ -37,6 +38,8 @@ const DEFAULT_STATE = {
   error: null,
 };
 
+const WORKSPACE_CACHE_KEY = 'tickit.workspace.v1';
+
 let state = { ...DEFAULT_STATE };
 
 const listeners = new Set();
@@ -48,6 +51,20 @@ function emit() {
 function setState(patch) {
   state = { ...state, ...patch };
   emit();
+  if (state.id) {
+    const cached = {
+      id: state.id,
+      name: state.name,
+      mode: state.mode,
+      accent: state.accent,
+      cadence: state.cadence,
+      beacon: state.beacon,
+      invites: state.invites,
+      configured: state.configured,
+      workspaces: state.workspaces,
+    };
+    AsyncStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cached)).catch(() => {});
+  }
 }
 
 export function subscribe(listener) {
@@ -112,9 +129,26 @@ export function hydrateWorkspaces({ force = false } = {}) {
   if (hydrating && !force) return hydrating;
   if (state.ready && !force) return Promise.resolve(getWorkspaceSnapshot());
 
-  setState({ syncState: 'syncing' });
-
   hydrating = (async () => {
+    let cached = null;
+    if (!force && !state.id) {
+      try {
+        const raw = await AsyncStorage.getItem(WORKSPACE_CACHE_KEY);
+        cached = raw ? JSON.parse(raw) : null;
+      } catch {
+        cached = null;
+      }
+    }
+
+    if (cached?.id) {
+      setState({ ...cached, ready: true, syncState: 'idle', error: null });
+      hydrating = null;
+      void hydrateWorkspaces({ force: true });
+      return getWorkspaceSnapshot();
+    }
+
+    setState({ syncState: 'syncing' });
+
     try {
       const data = await fetchWorkspaces();
       const workspaces = (data?.workspaces ?? []).map(workspaceFromRemote);
@@ -360,4 +394,5 @@ export function completeWorkspaceSetup(choices = {}) {
 export function resetWorkspace() {
   state = { ...DEFAULT_STATE };
   emit();
+  AsyncStorage.removeItem(WORKSPACE_CACHE_KEY).catch(() => {});
 }

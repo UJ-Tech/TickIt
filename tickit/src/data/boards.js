@@ -59,6 +59,12 @@ export function quadrantsFor(tasks, todayOrdinal) {
   const groups = { do: [], schedule: [], delegate: [], later: [] };
 
   for (const task of open) {
+    const chosenQuadrant = task.metadata?.eisenhower_quadrant;
+    if (Object.prototype.hasOwnProperty.call(groups, chosenQuadrant)) {
+      groups[chosenQuadrant].push(task);
+      continue;
+    }
+
     const important = task.priority === 'urgent' || task.priority === 'high';
     const urgent =
       task.priority === 'urgent' ||

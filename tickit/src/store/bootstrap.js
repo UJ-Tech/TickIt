@@ -21,11 +21,9 @@ export function bootstrapData() {
     await restoreSession();
     await loadSyncState();
     await hydrateWorkspaces();
-    await Promise.all([
-      hydrateProfile(),
-      hydratePreferences(),
-      hydrateTasks({ force: true }),
-    ]);
+    void hydrateProfile();
+    await hydratePreferences();
+    await hydrateTasks({ force: true });
 
     void registerPushDevice(getSessionSnapshot());
     watchDayRollover();

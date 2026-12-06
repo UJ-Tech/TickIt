@@ -52,7 +52,7 @@ export default function TodayScreen() {
   const router = useRouter();
 
   const { tasks: storedTasks, syncState, pending } = useTasks();
-  const { id: workspaceId, name: workspaceName, mode } = useWorkspace();
+  const { id: workspaceId, name: workspaceName } = useWorkspace();
   const membersState = useMembers();
   const [activeOrdinal, setActiveOrdinal] = useState(TODAY_ORDINAL);
   const [wontFitOpen, setWontFitOpen] = useState(true);
@@ -145,7 +145,6 @@ export default function TodayScreen() {
       >
         <WarmHeader
           workspace={workspaceName}
-          unread
           onSearch={() => setSearchOpen(true)}
         />
 
@@ -159,16 +158,18 @@ export default function TodayScreen() {
           <Text style={styles.heroDay}>
             {WEEKDAY_LONG[activeInfo.weekdayIndex]}
           </Text>
-          <Text style={styles.heroSub}>
-            {mode === 'team' ? 'Team space' : 'Personal space'}
-          </Text>
-
-          <View style={styles.badgeRow}>
-            <SyncPill state={syncState} onRetry={retrySync} />
+          <View style={styles.carousel}>
+            <DateCarousel
+              activeKey={activeInfo.key}
+              onSelect={(info) => setActiveOrdinal(info.ordinal)}
+            />
           </View>
-
           <View style={styles.summaryPill}>
             <View style={styles.summaryDot} />
+            <Text style={styles.summaryWorkspace} numberOfLines={1}>
+              {workspaceName}
+            </Text>
+            <SyncPill state={syncState} onRetry={retrySync} />
             <Text style={styles.summaryStrong}>
               {dayTasks.length} tasks aligned
             </Text>
@@ -176,12 +177,6 @@ export default function TodayScreen() {
             <Text style={styles.summaryMuted}>{completed} completed</Text>
           </View>
 
-          <View style={styles.carousel}>
-            <DateCarousel
-              activeKey={activeInfo.key}
-              onSelect={(info) => setActiveOrdinal(info.ordinal)}
-            />
-          </View>
         </View>
 
         <View style={styles.statsRow}>
@@ -245,7 +240,7 @@ export default function TodayScreen() {
                   onApprove={() => approveTask(task.id)}
                   onEdit={() =>
                     router.push({
-                      pathname: '/task-focus',
+                      pathname: '/task-edit',
                       params: { id: task.id },
                     })
                   }
@@ -654,19 +649,6 @@ const styles = StyleSheet.create({
     ...type.hero,
     marginTop: 2,
   },
-  heroSub: {
-    ...type.bodySm,
-    color: colors.secondary,
-    marginTop: 2,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: 10,
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -686,6 +668,9 @@ const styles = StyleSheet.create({
   summaryPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    width: '100%',
     gap: 6,
     paddingHorizontal: spacing.lg,
     paddingVertical: 7,
@@ -701,6 +686,11 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryContainer,
+  },
+  summaryWorkspace: {
+    ...type.labelMd,
+    maxWidth: 92,
+    color: colors.onSurface,
   },
   summaryStrong: {
     fontSize: 11.5,

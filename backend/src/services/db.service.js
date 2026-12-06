@@ -2,8 +2,9 @@
 const logger = require('../utils/logger');
 
 function mapDbError(error, fallbackMessage, fallbackCode = 'db_error') {
-  // Log code only; avoid persisting raw DB messages that may include schema/constraint details.
-  logger.warn('DB operation failed', { code: error.code });
+  // Keep raw DB detail out of logs, but include the static operation label so
+  // permission failures can be traced to the affected table/action.
+  logger.warn('DB operation failed', { code: error.code, operation: fallbackMessage });
   // Common Postgres codes
   if (error.code === '23505') return new AppError(409, 'conflict', 'Resource already exists or violates a uniqueness constraint.');
   if (error.code === '23503') return new AppError(400, 'invalid_reference', 'Referenced resource does not exist or is not in this workspace.');

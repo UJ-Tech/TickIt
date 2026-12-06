@@ -39,9 +39,20 @@ function defaultStartMinutes() {
 }
 
 const PRIORITIES = [
-  { key: 'normal', label: 'Normal' },
-  { key: 'urgent', label: 'Urgent' },
+  { key: 'urgent', label: 'P0 Urgent' },
+  { key: 'high', label: 'P1 High' },
+  { key: 'normal', label: 'P2 Normal' },
+  { key: 'low', label: 'P3 Low' },
 ];
+
+const COMMON_TASKS = [
+  { title: 'Plan my day', notes: 'Choose the three outcomes that matter most.', duration: 15 },
+  { title: 'Review inbox', notes: 'Clear quick replies and capture follow-up tasks.', duration: 15 },
+  { title: 'Deep work', notes: 'Protect this block for one focused outcome.', duration: 90 },
+];
+
+const priorityLabel = (value) =>
+  PRIORITIES.find((option) => option.key === value)?.label || 'P2 Normal';
 
 const KINDS = [
   { key: 'focus', label: 'Task / Focus' },
@@ -98,6 +109,14 @@ export default function QuickAddScreen() {
   const [saveError, setSaveError] = useState('');
   const [assigneeId, setAssigneeId] = useState(null);
   const [reminderMinutes, setReminderMinutes] = useState(0);
+
+  const useCommonTask = (task) => {
+    setTitle(task.title);
+    setNotes(task.notes);
+    setDuration(task.duration);
+    setKind('focus');
+    setPriority('normal');
+  };
 
   useEffect(() => {
     if (mode === 'team' && workspaceId) hydrateMembers(workspaceId);
@@ -207,6 +226,20 @@ export default function QuickAddScreen() {
             <Text style={styles.titleHint}>
               Start with a clear outcome. You can add the details below.
             </Text>
+            <Text style={styles.commonTaskLabel}>Common task shortcuts · available offline</Text>
+            <View style={styles.chipRow}>
+              {COMMON_TASKS.map((task) => (
+                <Pressable
+                  key={task.title}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${task.title} task template`}
+                  onPress={() => useCommonTask(task)}
+                  style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+                >
+                  <Text style={styles.chipText}>{task.title}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
 
           <View style={styles.field}>
@@ -532,7 +565,7 @@ export default function QuickAddScreen() {
             <View style={styles.summaryDot} />
             <Text style={styles.summaryText}>
               {dateLabel(when.ordinal)} · {clockLabel(when.start)} · {duration}m ·{' '}
-              {priority === 'urgent' ? 'Urgent' : 'Normal'} · {workspaceName}
+              {priorityLabel(priority)} · {workspaceName}
             </Text>
           </View>
           {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
@@ -667,6 +700,12 @@ const styles = StyleSheet.create({
   titleHint: {
     ...type.bodySm,
     fontSize: 10.5,
+    color: colors.secondary,
+  },
+  commonTaskLabel: {
+    ...type.labelSm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
     color: colors.secondary,
   },
   notesInput: {

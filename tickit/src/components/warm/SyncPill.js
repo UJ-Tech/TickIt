@@ -4,7 +4,7 @@ import { colors, radii, spacing, type } from '../../theme/tokens';
 
 const STATES = {
   idle: {
-    label: 'Ready',
+    label: 'Saved locally',
     dot: colors.secondary,
     background: colors.surfaceContainer,
     text: colors.secondary,
