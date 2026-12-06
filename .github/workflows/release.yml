@@ -39,6 +39,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: tickit/package-lock.json
+
+      - name: Install app dependencies
+        run: npm ci
 
       - name: Setup EAS CLI
         uses: expo/expo-github-action@v8
