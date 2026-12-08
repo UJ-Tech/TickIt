@@ -4,14 +4,18 @@ import { Platform } from 'react-native';
 import { registerDevice } from '../api/client';
 import { getPreferencesSnapshot } from './preferences';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+// expo-notifications has no web implementation: even the module-scope handler
+// registration throws `UnavailabilityError` in a browser.
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 /**
  * Push device registration.
@@ -76,7 +80,8 @@ export function registerPushDevice(session) {
   }
 
   const platform = Platform.OS;
-  if (!['ios', 'android', 'web'].includes(platform)) {
+  // Web has no push token; asking would only reject and log noise.
+  if (!['ios', 'android'].includes(platform)) {
     return Promise.resolve({ ok: false, reason: 'unsupported_platform' });
   }
 

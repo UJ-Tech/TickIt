@@ -52,8 +52,11 @@ test('a daily task keeps its block and schedules the next day when finished', as
 });
 
 test('weekday repeats skip the weekend', async () => {
-  // Today is Sunday, so ordinal + 5 lands on Friday.
-  const friday = TODAY_ORDINAL + 5;
+  // Find the next Friday from whatever day the suite runs on, instead of
+  // assuming the anchor day is Sunday and hard-coding the offset.
+  const daysUntilFriday =
+    (5 - ordinalToDateInfo(TODAY_ORDINAL).weekdayIndex + 7) % 7;
+  const friday = TODAY_ORDINAL + daysUntilFriday;
   expect(ordinalToDateInfo(friday).weekdayIndex).toBe(5);
   expect(nextRecurrenceOrdinal(friday, 'weekdays')).toBe(friday + 3);
 

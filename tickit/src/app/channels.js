@@ -145,16 +145,23 @@ export default function ChannelsScreen() {
 
     if (demo || !workspace.id || !activeId) return undefined;
 
-    fetchMessages(workspace.id, activeId)
-      .then((data) => {
-        if (active) setMessages(data?.messages ?? []);
-      })
-      .catch((err) => {
-        if (active) setError(err?.message || 'Unable to load messages.');
-      });
+    // Poll the channel while it is open so teammates' messages and thread
+    // replies appear without a manual refresh.
+    const load = () =>
+      fetchMessages(workspace.id, activeId)
+        .then((data) => {
+          if (active) setMessages(data?.messages ?? []);
+        })
+        .catch((err) => {
+          if (active) setError(err?.message || 'Unable to load messages.');
+        });
+
+    load();
+    const timer = setInterval(load, 8000);
 
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [demo, workspace.id, activeId]);
 
@@ -169,7 +176,13 @@ export default function ChannelsScreen() {
     [notes],
   );
 
-  const topLevel = messages.filter((message) => !message.parent_message_id);
+  // A reply whose parent is outside the current page still has to appear, so
+  // anything without a visible parent is promoted to a root message.
+  const loadedIds = new Set(messages.map((message) => message.id));
+  const topLevel = messages.filter(
+    (message) =>
+      !message.parent_message_id || !loadedIds.has(message.parent_message_id),
+  );
   const repliesFor = (id) =>
     messages.filter((message) => message.parent_message_id === id);
 

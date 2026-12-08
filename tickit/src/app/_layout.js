@@ -9,7 +9,13 @@ import {
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -56,6 +62,14 @@ export default function RootLayout() {
   });
 
   const [bootstrapped, setBootstrapped] = useState(false);
+  // Bootstrap talks to the network. A slow call must never hold the launch
+  // screen up, so the gate opens on its own after a short, bounded wait.
+  const [bootTimedOut, setBootTimedOut] = useState(false);
+  // Session restoration reads storage (and may refresh an expired token).
+  // Until it resolves we cannot know whether the visitor is signed in, so the
+  // public routes must not paint: showing onboarding and then yanking a
+  // returning user to Today is exactly the flash this prevents.
+  const [sessionTimedOut, setSessionTimedOut] = useState(false);
   const router = useRouter();
   const segments = useSegments();
   const session = useSession();
@@ -73,7 +87,19 @@ export default function RootLayout() {
     };
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setBootTimedOut(true), 1100);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSessionTimedOut(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const route = segments[0] ?? 'index';
+  const gateOpen = bootstrapped || bootTimedOut;
+  const sessionKnown = session.status !== 'loading' || sessionTimedOut;
   const signedIn = session.status === 'authenticated';
   const isPublic = PUBLIC_ROUTES.has(route);
   const onAuthCallback = route === 'auth';
@@ -99,11 +125,16 @@ export default function RootLayout() {
   // password sign-in). Load the spaces then, or the splash would wait on a
   // hydration that never starts.
   useEffect(() => {
-    if (!bootstrapped || !signedIn || session.demo) return;
+    if (!gateOpen || !signedIn || session.demo) return;
     if (!workspace.ready) hydrateWorkspaces();
-  }, [bootstrapped, signedIn, session.demo, workspace.ready]);
+  }, [gateOpen, signedIn, session.demo, workspace.ready]);
 
   useEffect(() => {
+    // expo-notifications ships no web implementation and throws
+    // `UnavailabilityError` from getLastNotificationResponse(), which would
+    // crash the whole app in the browser before the first route paints.
+    if (Platform.OS === 'web') return undefined;
+
     const openReminder = (response) => {
       const url = response?.notification?.request?.content?.data?.url;
       if (typeof url !== 'string' || !url.startsWith('com.tickit.app://')) return;
@@ -119,7 +150,7 @@ export default function RootLayout() {
   }, [router]);
 
   useEffect(() => {
-    if (!bootstrapped) return;
+    if (!gateOpen || !sessionKnown) return;
 
     if (!signedIn) {
       if (!isPublic) router.replace('/sign-in');
@@ -141,7 +172,8 @@ export default function RootLayout() {
       router.replace('/today');
     }
   }, [
-    bootstrapped,
+    gateOpen,
+    sessionKnown,
     signedIn,
     isPublic,
     onAuthCallback,
@@ -151,13 +183,14 @@ export default function RootLayout() {
     router,
   ]);
 
-  const settled = bootstrapped
-    ? !signedIn
-      ? isPublic
-      : onAuthCallback ||
-        RECOVERY_ROUTES.has(route) ||
-        (!isPublic && !workspaceLoading)
-    : false;
+  const settled =
+    gateOpen && sessionKnown
+      ? !signedIn
+        ? isPublic
+        : onAuthCallback ||
+          RECOVERY_ROUTES.has(route) ||
+          (!isPublic && !workspaceLoading)
+      : false;
 
   const ready = settled && (fontsLoaded || Boolean(fontError));
 
@@ -181,9 +214,11 @@ export default function RootLayout() {
 function Splash() {
   return (
     <View style={styles.splash}>
-      <BrandLogo size={72} />
+      <View style={styles.splashLogoWrap}>
+        <BrandLogo size={64} />
+      </View>
       <Text style={styles.splashWord}>Tickit</Text>
-      <Text style={styles.splashCaption}>Preparing your workspace</Text>
+      <Text style={styles.splashCaption}>Getting things ready</Text>
       <ActivityIndicator size="small" color={colors.primary} />
     </View>
   );
@@ -203,8 +238,23 @@ const styles = StyleSheet.create({
     gap: 14,
     backgroundColor: colors.surface,
   },
+  // The logo sits in a padded tile so rounded corners and the check badge have
+  // breathing room; an 84px box around a 64px mark left almost none.
+  splashLogoWrap: {
+    width: 96,
+    height: 96,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainerLowest,
+    marginBottom: 4,
+    padding: 6,
+  },
   splashWord: {
     fontSize: 26,
+    // Fixed height with room for the font's ascent/descent, so the wordmark
+    // never gets its top sliced off on Android.
+    lineHeight: 36,
     fontWeight: '800',
     letterSpacing: -0.8,
     color: colors.primary,
@@ -213,6 +263,7 @@ const styles = StyleSheet.create({
     marginTop: -8,
     marginBottom: 2,
     fontSize: 13,
+    lineHeight: 20,
     color: colors.secondary,
   },
 });

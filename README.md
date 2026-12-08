@@ -103,6 +103,25 @@ The prototype and the documents are the source of truth for how Tickit should be
     └── <screen folders>/           original screen designs (code.html, screen.png)
 ```
 
+## Releases and updates
+
+Android builds are produced by the `Release APK` GitHub Actions workflow using
+the EAS `production` profile and published to **GitHub Releases**:
+
+- Every push to `main` publishes an automatic **beta** APK as a prerelease with
+  a unique tag such as `v1.0.0-beta.42`.
+- Run the workflow manually and choose `full` to publish `v1.0.0`, or push a
+  `v*` tag to release that exact tag.
+- The signed `.apk` is attached to the release and the release body is generated
+  from the commits since the previous tag.
+
+Each release also publishes an Expo Updates bundle to the `production` branch,
+so installed builds can pick up JavaScript changes without reinstalling. The app
+checks Expo Updates on launch, and Settings includes a **Check for updates**
+action for a manual OTA check.
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the contributor list.
+
 ## License
 
 Copyright (c) 2026 **Ujjwalit Technologies Private Limited**.

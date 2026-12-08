@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -16,6 +17,7 @@ import { useSession } from '../store/session';
 import { createTaskComment, fetchTaskComments } from '../api/client';
 import { formatDeepMinutes, isDoneStatus, ordinalToDateInfo, TODAY_ORDINAL } from '../data/tasks';
 import { hydrateMembers, useMembers } from '../store/members';
+import { useProfile } from '../store/profile';
 import {
   addFocusMinutes,
   formatFocusClock,
@@ -77,7 +79,10 @@ export default function TaskFocusScreen() {
   const workspace = useWorkspace();
   const accent = useAccent();
   const membersState = useMembers();
+  const profile = useProfile();
   const [openCollab, setOpenCollab] = useState(null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [milestonePicker, setMilestonePicker] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
@@ -115,17 +120,22 @@ export default function TaskFocusScreen() {
 
     let active = true;
 
-    fetchTaskComments(workspace.id, taskId)
-      .then((data) => {
-        if (!active) return;
-        setComments(Array.isArray(data?.comments) ? data.comments : []);
-      })
-      .catch(() => {
-        if (active) setComments([]);
-      });
+    // Poll while the task is open so a teammate's comment lands without a
+    // manual refresh. A failed poll keeps the comments already on screen.
+    const load = () =>
+      fetchTaskComments(workspace.id, taskId)
+        .then((data) => {
+          if (!active) return;
+          setComments(Array.isArray(data?.comments) ? data.comments : []);
+        })
+        .catch(() => {});
+
+    load();
+    const timer = setInterval(load, 10000);
 
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [workspace.id, taskId]);
 
@@ -164,6 +174,29 @@ export default function TaskFocusScreen() {
   const membersById = new Map(
     membersState.members.map((member) => [member.id, member]),
   );
+
+  // The roster should say "You" for the signed-in person, not the generic
+  // fallback the API stores when a profile has no name yet.
+  const isSelf = (member) =>
+    Boolean(
+      member &&
+        ((profile.id && member.id === profile.id) ||
+          (sessionUser.user?.id && member.id === sessionUser.user.id)),
+    );
+  const displayName = (member) => {
+    if (!member) return '';
+    if (isSelf(member)) return 'You';
+    if (member.name && member.name !== 'Workspace member') return member.name;
+    return 'Teammate';
+  };
+  const roleLabel = (member) =>
+    member?.job_title ||
+    {
+      owner: 'Workspace owner',
+      admin: 'Admin',
+      member: 'Member',
+    }[member?.role] ||
+    'Member';
   const membersLabel = `${membersState.members.length} ${
     membersState.members.length === 1 ? 'member' : 'members'
   }`;
@@ -180,8 +213,8 @@ export default function TaskFocusScreen() {
     ? [{
       id: assignedMember.id,
       initials: initialsFor(assignedMember.name),
-      name: assignedMember.name,
-      role: assignedMember.job_title || assignedMember.role || 'Workspace member',
+      name: displayName(assignedMember),
+      role: roleLabel(assignedMember),
       badge: checklist.length
         ? `${finishedMilestones}/${checklist.length} milestones`
         : 'Task owner',
@@ -217,6 +250,21 @@ export default function TaskFocusScreen() {
     ]);
     setDraftSubtask('');
   };
+
+  // Assignment is a direct write, not another trip through the editor.
+  const assignTask = (memberId) => {
+    updateTask(task.id, { assigneeId: memberId || null });
+    setAssignOpen(false);
+  };
+
+  const assignMilestone = (itemId, memberId) =>
+    persistChecklist(
+      checklist.map((item) =>
+        item.id === itemId
+          ? { ...item, assigneeId: memberId || null }
+          : item,
+      ),
+    );
 
   const postComment = async () => {
     const content = commentDraft.trim();
@@ -361,12 +409,12 @@ export default function TaskFocusScreen() {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={assignedMember ? `Assigned to ${assignedMember.name}. Edit assignment.` : 'Assign this task'}
-              onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+              accessibilityLabel={assignedMember ? `Assigned to ${displayName(assignedMember)}. Change assignment.` : 'Assign this task'}
+              onPress={() => setAssignOpen(true)}
               style={styles.planMeta}
             >
-              <Text style={styles.planMetaLabel}>OWNER · EDIT</Text>
-              <Text style={styles.planMetaValue} numberOfLines={1}>{assignedMember?.name || 'Unassigned'}</Text>
+              <Text style={styles.planMetaLabel}>OWNER · CHANGE</Text>
+              <Text style={styles.planMetaValue} numberOfLines={1}>{displayName(assignedMember) || 'Unassigned'}</Text>
             </Pressable>
           </View>
         </View>
@@ -380,9 +428,6 @@ export default function TaskFocusScreen() {
                 ({doneCount} of {checklist.length} done)
               </Text>
             </View>
-            <View style={styles.addCircle}>
-              <Text style={styles.addGlyph}>+</Text>
-            </View>
           </View>
 
           <View style={styles.subtaskStack}>
@@ -394,57 +439,151 @@ export default function TaskFocusScreen() {
             {checklist.map((item) => {
               const isActive = item.id === nextOpenId;
               const isDone = Boolean(item.done);
+              const owner = membersById.get(item.assigneeId);
+              const picking = milestonePicker === item.id;
 
               return (
-                <Pressable
+                <View
                   key={item.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: isDone }}
-                  onPress={() => toggleSubtask(item.id)}
-                  style={({ pressed }) => [
-                    styles.subtask,
-                    isActive && styles.subtaskActive,
-                    pressed && !isActive && styles.pressed,
-                  ]}
+                  style={[styles.subtask, isActive && styles.subtaskActive]}
                 >
                   {isActive ? <View style={styles.activeRail} /> : null}
 
-                  <View
-                    style={[
-                      styles.subtaskCheck,
-                      isDone && styles.subtaskCheckDone,
-                      isActive && styles.subtaskCheckActive,
-                    ]}
-                  >
-                    {isDone ? (
-                      <CheckGlyph color={colors.tertiary} size={13} />
-                    ) : (
-                      <View
-                        style={[
-                          styles.subtaskDot,
-                          isActive && styles.subtaskDotActive,
+                  <View style={styles.subtaskMain}>
+                    <View style={styles.subtaskRow}>
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isDone }}
+                        accessibilityLabel={item.label}
+                        onPress={() => toggleSubtask(item.id)}
+                        style={({ pressed }) => [
+                          styles.subtaskToggle,
+                          pressed && styles.pressed,
                         ]}
-                      />
-                    )}
-                  </View>
+                      >
+                        <View
+                          style={[
+                            styles.subtaskCheck,
+                            isDone && styles.subtaskCheckDone,
+                            isActive && styles.subtaskCheckActive,
+                          ]}
+                        >
+                          {isDone ? (
+                            <CheckGlyph color={colors.tertiary} size={13} />
+                          ) : (
+                            <View
+                              style={[
+                                styles.subtaskDot,
+                                isActive && styles.subtaskDotActive,
+                              ]}
+                            />
+                          )}
+                        </View>
+                      </Pressable>
 
-                  <View style={styles.subtaskBody}>
-                    <Text
-                      style={[
-                        styles.subtaskLabel,
-                        isDone && styles.subtaskLabelDone,
-                        isActive && styles.subtaskLabelActive,
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {item.label}
-                    </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Milestone ${item.label}`}
+                        onPress={() => toggleSubtask(item.id)}
+                        style={styles.subtaskBody}
+                      >
+                        <Text
+                          style={[
+                            styles.subtaskLabel,
+                            isDone && styles.subtaskLabelDone,
+                            isActive && styles.subtaskLabelActive,
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {item.label}
+                        </Text>
 
-                    <Text style={styles.subtaskNote}>
-                      {isDone ? 'Completed' : isActive ? 'Next up' : 'Open'}
-                    </Text>
+                        <Text style={styles.subtaskNote}>
+                          {owner ? `${displayName(owner)} · ` : ''}
+                          {isDone ? 'Completed' : isActive ? 'Next up' : 'Open'}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Assign milestone ${item.label}`}
+                        accessibilityState={{ expanded: picking }}
+                        onPress={() =>
+                          setMilestonePicker(picking ? null : item.id)
+                        }
+                        style={({ pressed }) => [
+                          styles.milestoneAssign,
+                          owner && styles.milestoneAssignSet,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.milestoneAssignText,
+                            owner && styles.milestoneAssignTextSet,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {owner
+                            ? isSelf(owner)
+                              ? 'You'
+                              : initialsFor(owner.name)
+                            : 'Assign'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {picking ? (
+                      <View style={styles.milestonePicker}>
+                        {membersState.members.map((member) => {
+                          const active = item.assigneeId === member.id;
+                          return (
+                            <Pressable
+                              key={member.id}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                              accessibilityLabel={`Assign ${item.label} to ${displayName(member)}`}
+                              onPress={() => {
+                                assignMilestone(item.id, member.id);
+                                setMilestonePicker(null);
+                              }}
+                              style={({ pressed }) => [
+                                styles.milestonePickerChip,
+                                active && styles.milestonePickerChipActive,
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.milestonePickerText,
+                                  active && styles.milestonePickerTextActive,
+                                ]}
+                              >
+                                {displayName(member)}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Unassign milestone ${item.label}`}
+                          onPress={() => {
+                            assignMilestone(item.id, null);
+                            setMilestonePicker(null);
+                          }}
+                          style={({ pressed }) => [
+                            styles.milestonePickerChip,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text style={styles.milestonePickerText}>
+                            Unassign
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
                   </View>
-                </Pressable>
+                </View>
               );
             })}
 
@@ -487,12 +626,60 @@ export default function TaskFocusScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={assignedMember ? 'Change task assignment' : 'Assign a teammate'}
-              onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+              accessibilityState={{ expanded: assignOpen }}
+              onPress={() => setAssignOpen((open) => !open)}
               style={({ pressed }) => [styles.addCircle, pressed && styles.pressed]}
             >
               <Text style={styles.addGlyph}>{assignedMember ? '✎' : '+'}</Text>
             </Pressable>
           </View>
+
+          {assignOpen ? (
+            <View style={styles.memberPicker}>
+              {membersState.members.length === 0 ? (
+                <Text style={styles.collabEmpty}>
+                  No active teammates in this workspace yet.
+                </Text>
+              ) : null}
+              {membersState.members.map((member) => {
+                const active = task.assigneeId === member.id;
+                return (
+                  <Pressable
+                    key={member.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Assign to ${displayName(member)}`}
+                    onPress={() => assignTask(member.id)}
+                    style={({ pressed }) => [
+                      styles.memberPickerChip,
+                      active && styles.memberPickerChipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.memberPickerText,
+                        active && styles.memberPickerTextActive,
+                      ]}
+                    >
+                      {displayName(member)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove task assignment"
+                onPress={() => assignTask(null)}
+                style={({ pressed }) => [
+                  styles.memberPickerChip,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.memberPickerText}>Unassign</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           {collaboratorCards.length === 0 ? (
             <View style={styles.collabEmptyWrap}>
@@ -505,7 +692,7 @@ export default function TaskFocusScreen() {
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/task-edit', params: { id: task.id } })}
+                onPress={() => setAssignOpen(true)}
                 style={({ pressed }) => [styles.assignButton, pressed && styles.pressed]}
               >
                 <Text style={styles.assignButtonText}>Assign owner</Text>
@@ -650,12 +837,10 @@ export default function TaskFocusScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={
                       isOwner
-                        ? `${member.name} owns this task`
-                        : `Assign this task to ${member.name}`
+                        ? `${displayName(member)} owns this task`
+                        : `Assign this task to ${displayName(member)}`
                     }
-                    onPress={() =>
-                      router.push({ pathname: '/task-edit', params: { id: task.id } })
-                    }
+                    onPress={() => assignTask(isOwner ? null : member.id)}
                     style={({ pressed }) => [
                       styles.rosterRow,
                       pressed && styles.pressed,
@@ -676,10 +861,11 @@ export default function TaskFocusScreen() {
                     </View>
                     <View style={styles.collabBody}>
                       <Text style={styles.collabName} numberOfLines={1}>
-                        {member.name}
+                        {displayName(member)}
                       </Text>
                       <Text style={styles.collabRole} numberOfLines={1}>
-                        {member.job_title || member.role || 'Workspace member'}
+                        {roleLabel(member)}
+                        {isSelf(member) ? ' · you' : ''}
                       </Text>
                     </View>
                     <Text
@@ -790,6 +976,7 @@ export default function TaskFocusScreen() {
           <View style={styles.controls}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Add five minutes to this focus block"
               onPress={() => addFocusMinutes(5)}
               style={({ pressed }) => [
                 styles.controlBtn,
@@ -797,9 +984,7 @@ export default function TaskFocusScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={[styles.controlGlyph, { color: accent.deep }]}>
-                {'⟳'}
-              </Text>
+              <Ionicons name="timer-outline" size={17} color={accent.deep} />
               <Text style={[styles.controlText, { color: accent.deep }]}>
                 +5 Min
               </Text>
@@ -807,6 +992,7 @@ export default function TaskFocusScreen() {
 
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={primaryLabel}
               onPress={handleToggleSession}
               style={({ pressed }) => [
                 styles.controlBtn,
@@ -815,11 +1001,11 @@ export default function TaskFocusScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <Text
-                style={[styles.controlPrimaryGlyph, { color: accent.on }]}
-              >
-                {running ? '❚❚' : '▶'}
-              </Text>
+              <Ionicons
+                name={running ? 'pause' : 'play'}
+                size={18}
+                color={accent.on}
+              />
               <Text style={[styles.controlPrimaryText, { color: accent.on }]}>
                 {primaryLabel}
               </Text>
@@ -827,13 +1013,18 @@ export default function TaskFocusScreen() {
 
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Skip to the next focus interval"
               onPress={skipInterval}
               style={({ pressed }) => [
                 styles.controlBtn,
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.controlGlyph}>{'▶▶'}</Text>
+              <Ionicons
+                name="play-skip-forward"
+                size={16}
+                color={colors.onSurface}
+              />
               <Text style={styles.controlText}>Skip</Text>
             </Pressable>
           </View>
@@ -867,7 +1058,8 @@ export default function TaskFocusScreen() {
                       </View>
                       <View style={styles.commentBody}>
                         <Text style={styles.commentAuthor} numberOfLines={1}>
-                          {author?.name || 'Teammate'}
+                          {displayName(author) || 'Teammate'}
+                          {isSelf(author) ? ' · you' : ''}
                         </Text>
                         <Text style={styles.commentText}>{comment.content}</Text>
                       </View>
@@ -1476,16 +1668,17 @@ const styles = StyleSheet.create({
   },
   controlBtn: {
     flex: 1,
-    height: 46,
+    height: 50,
+    paddingHorizontal: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 5,
+    gap: 6,
   },
   controlPrimary: {
-    height: 54,
+    height: 50,
     backgroundColor: colors.inverseSurface,
   },
   controlGlyph: {
@@ -1648,6 +1841,91 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     marginTop: 4,
     color: colors.outline,
+  },
+  subtaskMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
+  },
+  subtaskRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  subtaskToggle: {
+    paddingTop: 1,
+  },
+  milestoneAssign: {
+    minHeight: 28,
+    maxWidth: 74,
+    paddingHorizontal: 9,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  milestoneAssignSet: {
+    backgroundColor: colors.primaryFixed,
+  },
+  milestoneAssignText: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.secondary,
+  },
+  milestoneAssignTextSet: {
+    color: colors.primary,
+  },
+  milestonePicker: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  milestonePickerChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  milestonePickerChipActive: {
+    backgroundColor: colors.primaryContainer,
+    borderColor: colors.primaryContainer,
+  },
+  milestonePickerText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.onSurface,
+  },
+  milestonePickerTextActive: {
+    color: colors.onPrimaryFixed,
+  },
+  memberPicker: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  memberPickerChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  memberPickerChipActive: {
+    backgroundColor: colors.primaryContainer,
+    borderColor: colors.primaryContainer,
+  },
+  memberPickerText: {
+    ...type.labelMd,
+    fontSize: 10,
+    color: colors.onSurface,
+  },
+  memberPickerTextActive: {
+    color: colors.onPrimaryFixed,
   },
 
   /* Collaborators */

@@ -8,6 +8,13 @@
  */
 const subscription = () => ({ remove: jest.fn() });
 
+// @expo/vector-icons pulls expo-font -> expo-asset, which Metro resolves but
+// the Node test resolver cannot. Icons render nothing in tests anyway.
+jest.mock('@expo/vector-icons', () => ({
+  Ionicons: () => null,
+  MaterialIcons: () => null,
+}));
+
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { MIN: 1, LOW: 2, DEFAULT: 3, HIGH: 4, MAX: 5 },
   setNotificationHandler: jest.fn(),

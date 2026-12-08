@@ -2,6 +2,7 @@ name: Release APK
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*'
   workflow_dispatch:
@@ -15,6 +16,7 @@ on:
           - full
           - beta
 
+# Needed to create the tag, the release, and upload the APK asset.
 permissions:
   contents: write
 
@@ -34,6 +36,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history so the changelog can diff against the previous tag.
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -55,27 +60,49 @@ jobs:
         id: release
         shell: bash
         run: |
+          set -euo pipefail
+
+          VERSION="$(node -p "require('./app.json').expo.version")"
+          PRERELEASE=false
+          COMMIT_DOCS=false
+
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            # Explicit tag push wins: release exactly that tag.
             TAG="$GITHUB_REF_NAME"
             VERSION="${TAG#v}"
             NAME="Tickit $VERSION"
-            if [[ "$TAG" == *-beta ]]; then
-              NAME="Tickit ${VERSION%-beta} (Beta)"
+            if [[ "$TAG" == *-beta* ]]; then
+              NAME="Tickit ${VERSION%%-beta*} (Beta)"
+              PRERELEASE=true
+            else
+              COMMIT_DOCS=true
             fi
           else
-            VERSION="$(node -p "require('./app.json').expo.version")"
-            RELEASE_TYPE="${{ inputs.release_type || 'full' }}"
+            RELEASE_TYPE="${{ inputs.release_type }}"
+
+            # A plain push to main publishes an automatic beta. It gets a unique
+            # tag so the tag always exists on the dashboard and the release can
+            # never collide with an earlier build of the same app version.
+            if [[ -z "$RELEASE_TYPE" ]]; then
+              RELEASE_TYPE="beta"
+            fi
+
             if [[ "$RELEASE_TYPE" == "beta" ]]; then
-              TAG="v${VERSION}-beta"
-              NAME="Tickit $VERSION (Beta)"
+              TAG="v${VERSION}-beta.${GITHUB_RUN_NUMBER}"
+              NAME="Tickit ${VERSION} beta.${GITHUB_RUN_NUMBER}"
+              PRERELEASE=true
             else
               TAG="v${VERSION}"
-              NAME="Tickit $VERSION"
+              NAME="Tickit ${VERSION}"
+              COMMIT_DOCS=true
             fi
           fi
 
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "commit_docs=$COMMIT_DOCS" >> "$GITHUB_OUTPUT"
 
       - name: Build production APK with EAS
         id: build
@@ -113,12 +140,63 @@ jobs:
           APK_URL: ${{ steps.build.outputs.artifact_url }}
         run: curl --fail --location --retry 3 "$APK_URL" --output tickit-release.apk
 
+      # Push the JavaScript bundle to Expo Updates so installed builds can pick
+      # it up through Settings > Check for updates. A failed OTA publish should
+      # not block the APK release.
+      - name: Publish over-the-air update
+        continue-on-error: true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          npx eas-cli@latest update \
+            --platform android \
+            --branch production \
+            --message "$TAG" \
+            --non-interactive
+
+      - name: Generate changelog and release notes
+        working-directory: .
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_NAME: ${{ steps.release.outputs.name }}
+        run: node scripts/release-notes.mjs
+
+      - name: Commit changelog to main
+        if: steps.release.outputs.commit_docs == 'true'
+        working-directory: .
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add CHANGELOG.md RELEASE_NOTES.md
+          if git diff --cached --quiet; then
+            echo "Changelog already up to date for ${TAG}."
+            exit 0
+          fi
+
+          # [skip ci] prevents this docs commit from starting another release run.
+          git commit -m "chore(release): ${TAG} [skip ci]"
+          git push origin HEAD:main \
+            || echo "::warning::Could not push CHANGELOG.md to main; the release notes are still attached to the GitHub release."
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.release.outputs.name }}
           files: tickit/tickit-release.apk
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          make_latest: ${{ steps.release.outputs.prerelease == 'false' && 'true' || 'false' }}
+          fail_on_unmatched_files: true
+          draft: false
         env:
           GITHUB_TOKEN: ${{ github.token }}

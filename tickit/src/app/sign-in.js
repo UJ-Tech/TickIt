@@ -442,10 +442,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     justifyContent: 'center',
+    gap: 4,
   },
   signupPrompt: {
     ...typography.bodyMd,
     color: colors.textMuted,
+    flexShrink: 0,
   },
   signupLink: {
     ...typography.labelLg,

@@ -14,6 +14,10 @@ import { completeOAuthCallback } from '../../store/session';
 import { colors, spacing, type } from '../../theme/tokens';
 import { isOAuthCallbackUrl } from '../../utils/oauthCallback';
 import { getOAuthRedirectUri } from '../../utils/oauthRedirect';
+import {
+  isPasswordRecoveryUrl,
+  setPendingRecoveryLink,
+} from '../../utils/passwordReset';
 
 export default function OAuthCallbackScreen() {
   const router = useRouter();
@@ -50,6 +54,20 @@ export default function OAuthCallbackScreen() {
         Platform.OS === 'web'
           ? globalThis.location?.href || ''
           : linkedUrl || (await Linking.getInitialURL()) || '';
+
+      // Supabase falls back to its Site URL when the requested redirect is not
+      // allowlisted, so a recovery email can land on this callback instead of
+      // /reset-password. Hand it to the reset screen rather than treating the
+      // recovery token as a normal sign-in.
+      if (isPasswordRecoveryUrl(url)) {
+        started.current = true;
+        setPendingRecoveryLink(url);
+        if (Platform.OS === 'web') {
+          globalThis.history?.replaceState?.(null, '', '/reset-password');
+        }
+        if (active) router.replace('/reset-password');
+        return;
+      }
 
       // Expo Go can still be showing the pre-OAuth launch URL; wait for the
       // deep link that carries the session.
@@ -119,10 +137,17 @@ const styles = StyleSheet.create({
   label: {
     ...type.bodyMd,
     color: colors.onSurface,
+    // Centred text inside a centred parent was measured to its intrinsic width
+    // on Android, which rounded down and shaved the last glyph ("sign-i" +
+    // a clipped n). Stretching it gives the line the full box to draw in.
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    paddingHorizontal: spacing.xs,
   },
   error: {
     ...type.bodyMd,
     color: '#dc2626',
+    alignSelf: 'stretch',
     textAlign: 'center',
   },
   action: {

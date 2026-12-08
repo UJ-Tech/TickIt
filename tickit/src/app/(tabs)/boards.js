@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -482,6 +483,10 @@ export default function BoardsScreen() {
             onOpenTask={openTask}
             onNewCard={() => router.push('/quick-add')}
             onNewNote={() => router.push('/note-editor')}
+            onOpenBoard={(board) => {
+              setView('kanban');
+              router.setParams({ boardId: board.id });
+            }}
           />
         ) : null}
       </ScrollView>
@@ -524,11 +529,21 @@ function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onEditTa
   }
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.kanban}
-    >
+    <View>
+      <View style={styles.kanbanSummary}>
+        <Text style={styles.kanbanSummaryTitle} numberOfLines={1}>
+          {board ? board.title || board.name || 'Board' : 'This week'}
+        </Text>
+        <Text style={styles.kanbanSummaryMeta}>
+          {tasks.length} card{tasks.length === 1 ? '' : 's'} · hold a card to move
+        </Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.kanban}
+      >
       {columns.map((column) => (
         <View key={column.key} style={styles.column}>
           <View style={styles.columnHeader}>
@@ -578,7 +593,8 @@ function KanbanView({ tasks, board, columns: remoteColumns, onOpenTask, onEditTa
           )}
         </View>
       ))}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -645,6 +661,7 @@ function KanbanCard({ task, onPress, onEdit, nextColumn, onMove, onAddToBoard, s
 
 function EisenhowerView({ tasks, onOpenTask, onEditTask, onMoveTask }) {
   const quadrants = quadrantsFor(tasks, TODAY_ORDINAL);
+  const [movingId, setMovingId] = useState(null);
 
   return (
     <View style={styles.matrix}>
@@ -659,39 +676,96 @@ function EisenhowerView({ tasks, onOpenTask, onEditTask, onMoveTask }) {
             index === 3 && styles.quadrantLater,
           ]}
         >
-          <Text style={styles.quadrantLabel}>{quadrant.label}</Text>
+          <View style={styles.quadrantTop}>
+            <Text style={styles.quadrantLabel}>{quadrant.label}</Text>
+            <View style={styles.quadrantCount}>
+              <Text style={styles.quadrantCountText}>
+                {quadrant.items.length}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.quadrantHint}>{quadrant.hint}</Text>
 
           <View style={styles.quadrantItems}>
-            {quadrant.items.map((task) => (
-              <DraggableTask
-                key={task.id}
-                onDrop={(deltaX, deltaY) => {
-                  const nextColumn = Math.round(deltaX / 150);
-                  const nextRow = Math.round(deltaY / 150);
-                  const currentColumn = index % 2;
-                  const currentRow = Math.floor(index / 2);
-                  const targetColumn = Math.max(0, Math.min(1, currentColumn + nextColumn));
-                  const targetRow = Math.max(0, Math.min(1, currentRow + nextRow));
-                  const destination = quadrants[targetRow * 2 + targetColumn];
-                  if (destination && destination.key !== quadrant.key) onMoveTask(task, destination.key);
-                }}
-              >
-                <View style={styles.quadrantItem}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={task.title} onPress={() => onOpenTask(task)}>
-                    <Text style={styles.quadrantItemText} numberOfLines={2}>{task.title}</Text>
+            {quadrant.items.map((task) => {
+              const moving = movingId === task.id;
+
+              return (
+                <View key={task.id} style={styles.quadrantItem}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={task.title}
+                    onPress={() => onOpenTask(task)}
+                  >
+                    <Text style={styles.quadrantItemText} numberOfLines={2}>
+                      {task.title}
+                    </Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${task.title}`} onPress={() => onEditTask(task)}>
-                    <Text style={styles.cardActionText}>Edit</Text>
-                  </Pressable>
+
+                  <View style={styles.quadrantActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Move ${task.title} to another quadrant`}
+                      accessibilityState={{ expanded: moving }}
+                      onPress={() => setMovingId(moving ? null : task.id)}
+                      style={({ pressed }) => [
+                        styles.quadrantAction,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name="swap-horizontal"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.cardActionText}>Move</Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${task.title}`}
+                      onPress={() => onEditTask(task)}
+                      style={({ pressed }) => [
+                        styles.quadrantAction,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.cardActionText}>Edit</Text>
+                    </Pressable>
+                  </View>
+
+                  {moving ? (
+                    <View style={styles.quadrantMoveRow}>
+                      {quadrants
+                        .filter((item) => item.key !== quadrant.key)
+                        .map((item) => (
+                          <Pressable
+                            key={item.key}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Move to ${item.label}`}
+                            onPress={() => {
+                              onMoveTask(task, item.key);
+                              setMovingId(null);
+                            }}
+                            style={({ pressed }) => [
+                              styles.quadrantMoveChip,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <Text style={styles.quadrantMoveText}>
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        ))}
+                    </View>
+                  ) : null}
                 </View>
-              </DraggableTask>
-            ))}
+              );
+            })}
 
             {quadrant.items.length === 0 ? (
-              <Text style={styles.quadrantEmpty}>Clear</Text>
+              <Text style={styles.quadrantEmpty}>Nothing here</Text>
             ) : null}
-
           </View>
         </View>
       ))}
@@ -701,15 +775,10 @@ function EisenhowerView({ tasks, onOpenTask, onEditTask, onMoveTask }) {
 
 /* --------------------------------------------------------- List & Notes */
 
-function ListView({ tasks, remoteBoards = [], remoteNotes = [], loading, onOpenNote, onOpenTask, onNewCard, onNewNote }) {
+function ListView({ tasks, remoteBoards = [], remoteNotes = [], loading, onOpenNote, onOpenTask, onNewCard, onNewNote, onOpenBoard }) {
   const prioritized = prioritizedTasks(tasks).slice(0, 6);
   const openTasks = tasks.filter((task) => !isDoneStatus(task.status)).length;
   const urgentTasks = tasks.filter((task) => task.priority === 'urgent').length;
-  const memo = remoteNotes.slice(0, 5).map((note) => ({
-    id: note.id,
-    text: note.title || 'Untitled note',
-    done: false,
-  }));
 
   return (
     <View style={styles.listWrap}>
@@ -721,7 +790,9 @@ function ListView({ tasks, remoteBoards = [], remoteNotes = [], loading, onOpenN
           <View style={styles.canvasCopy}>
             <Text style={styles.canvasTitle}>Workspace overview</Text>
             <Text style={styles.canvasMeta}>
-              {loading ? 'Refreshing workspace…' : `${remoteBoards.length} board${remoteBoards.length === 1 ? '' : 's'} available`}
+              {loading
+                ? 'Refreshing workspace…'
+                : `${remoteBoards.length} board${remoteBoards.length === 1 ? '' : 's'} · ${remoteNotes.length} note${remoteNotes.length === 1 ? '' : 's'} · ${tasks.length} task${tasks.length === 1 ? '' : 's'}`}
             </Text>
           </View>
         </View>
@@ -744,89 +815,101 @@ function ListView({ tasks, remoteBoards = [], remoteNotes = [], loading, onOpenN
           ))}
         </View>
 
-        <Text style={styles.canvasCaption} numberOfLines={2}>
-          {remoteBoards.length > 0
-            ? `${remoteBoards.length} workspace board${remoteBoards.length === 1 ? '' : 's'} synced`
-            : 'Create a board to organize this workspace visually.'}
-        </Text>
+        <View style={styles.overviewBoards}>
+          {remoteBoards.length === 0 ? (
+            <Text style={styles.canvasCaption}>
+              No boards yet — use the board menu above to create one.
+            </Text>
+          ) : (
+            remoteBoards.slice(0, 4).map((board) => (
+              <Pressable
+                key={board.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open board ${board.title || board.name || 'Untitled board'}`}
+                onPress={() => onOpenBoard?.(board)}
+                style={({ pressed }) => [
+                  styles.overviewBoardRow,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.overviewBoardDot} />
+                <Text style={styles.overviewBoardName} numberOfLines={1}>
+                  {board.title || board.name || 'Untitled board'}
+                </Text>
+                <Text style={styles.overviewBoardMeta}>
+                  {board.kind || 'board'}
+                </Text>
+              </Pressable>
+            ))
+          )}
+        </View>
       </View>
 
-      {false && remoteNotes.length > 0 ? (
-        <View style={styles.memoCard}>
-          <View style={styles.memoHeader}>
-            <Text style={styles.memoLabel}>✎ WORKSPACE NOTES</Text>
-            <Text style={styles.memoTime}>{remoteNotes.length} notes</Text>
-          </View>
-          {remoteNotes.slice(0, 5).map((note) => (
-            <Pressable
-              key={note.id}
-              onPress={() => onOpenNote(note.id)}
-              style={({ pressed }) => [styles.memoRow, pressed && styles.pressed]}
-            >
-              <Text style={styles.memoRowText} numberOfLines={1}>
-                {note.title || 'Untitled note'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-
-      <View style={styles.memoCard}>
+      <View style={styles.notesCard}>
         <View style={styles.memoHeader}>
-          <Text style={styles.memoLabel}>⚑ PINNED MEMO</Text>
-          <Text style={styles.memoTime}>
-            {memo.length} notes
+          <Text style={styles.memoLabel}>WORKSPACE NOTES</Text>
+          <Text style={styles.memoTime}>tap to edit</Text>
+        </View>
+
+        {remoteNotes.length === 0 ? (
+          <Text style={styles.memoBody}>
+            {loading
+              ? 'Loading notes…'
+              : 'No notes yet. Capture decisions, research, and meeting context.'}
           </Text>
-        </View>
+        ) : (
+          remoteNotes.map((note) => {
+            const preview = String(note.content || '')
+              .replace(/\s+/g, ' ')
+              .trim();
 
-        <Text style={styles.memoTitle}>Workspace Notes</Text>
-        <Text style={styles.memoBody}>
-          {memo.length > 0
-            ? 'Open a note to continue writing, review its checklist, or create a linked task.'
-            : 'Capture decisions, research, and meeting context here.'}
-        </Text>
-
-        <View style={styles.memoList}>
-          {memo.map((item) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={item.text}
-              onPress={() => onOpenNote(item.id)}
-              style={({ pressed }) => [
-                styles.memoRow,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text
-                style={styles.memoRowText}
+            return (
+              <Pressable
+                key={note.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit note ${note.title || 'Untitled note'}`}
+                onPress={() => onOpenNote(note.id)}
+                style={({ pressed }) => [
+                  styles.noteRow,
+                  pressed && styles.pressed,
+                ]}
               >
-                {item.text}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+                <View style={styles.noteIcon}>
+                  <Ionicons
+                    name="document-text-outline"
+                    size={15}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.noteCopy}>
+                  <Text style={styles.noteTitle} numberOfLines={1}>
+                    {note.title || 'Untitled note'}
+                  </Text>
+                  <Text style={styles.notePreview} numberOfLines={1}>
+                    {preview || 'Empty note — tap to write.'}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="create-outline"
+                  size={15}
+                  color={colors.secondary}
+                />
+              </Pressable>
+            );
+          })
+        )}
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Create a workspace note"
           onPress={onNewNote}
-          style={styles.newNoteButton}
+          style={({ pressed }) => [
+            styles.newNoteButton,
+            pressed && styles.pressed,
+          ]}
         >
-          <Text style={styles.newNoteButtonText}>+ Create note</Text>
+          <Text style={styles.newNoteButtonText}>+ New note</Text>
         </Pressable>
-
-        <View style={styles.memoFooter}>
-          <View style={styles.memoTags}>
-            <View style={styles.memoTag}>
-              <Text style={styles.memoTagText}>+ New note</Text>
-            </View>
-            <View style={styles.memoTag}>
-              <Text style={styles.memoTagText}>{remoteBoards.length} boards</Text>
-            </View>
-          </View>
-          <Text style={styles.memoExpand}>Expand Note ›</Text>
-        </View>
       </View>
 
       <View style={styles.listHeader}>
@@ -1344,6 +1427,60 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.secondary,
   },
+  quadrantTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  quadrantCount: {
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    alignItems: 'center',
+  },
+  quadrantCountText: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.onSurface,
+  },
+  quadrantActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 4,
+  },
+  quadrantAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 2,
+  },
+  quadrantMoveRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+  },
+  quadrantMoveChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  quadrantMoveText: {
+    ...type.labelSm,
+    fontSize: 8,
+    letterSpacing: 0,
+    color: colors.onSurface,
+  },
   quadrantMore: {
     ...type.labelSm,
     fontSize: 9,
@@ -1525,6 +1662,97 @@ const styles = StyleSheet.create({
     ...type.labelMd,
     fontSize: 11,
     color: colors.primary,
+  },
+  overviewBoards: {
+    gap: 6,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+  },
+  overviewBoardRow: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface,
+  },
+  overviewBoardDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  overviewBoardName: {
+    ...type.labelMd,
+    flex: 1,
+    fontSize: 10.5,
+    color: colors.onSurface,
+  },
+  overviewBoardMeta: {
+    ...type.labelSm,
+    fontSize: 8,
+    color: colors.secondary,
+    textTransform: 'uppercase',
+  },
+  notesCard: {
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    ...shadows.card,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+  },
+  noteIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: radii.pill,
+    backgroundColor: colors.amberSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  noteTitle: {
+    ...type.labelMd,
+    fontSize: 11.5,
+    color: colors.onSurface,
+  },
+  notePreview: {
+    ...type.bodySm,
+    fontSize: 10,
+    marginTop: 1,
+    color: colors.secondary,
+  },
+  kanbanSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+    paddingHorizontal: 2,
+  },
+  kanbanSummaryTitle: {
+    ...type.headlineSm,
+    fontSize: 15,
+  },
+  kanbanSummaryMeta: {
+    ...type.bodySm,
+    fontSize: 10,
+    color: colors.secondary,
   },
   listHeader: {
     flexDirection: 'row',

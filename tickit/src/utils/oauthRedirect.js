@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import Constants from 'expo-constants';
 
+import { normalizeDeepLink } from './passwordReset';
+
 /**
  * Where Supabase should send the user after Google sign-in.
  *
@@ -29,7 +31,7 @@ export function getOAuthRedirectUri() {
     }
   }
 
-  return Linking.createURL(OAUTH_CALLBACK_PATH);
+  return normalizeDeepLink(Linking.createURL(OAUTH_CALLBACK_PATH));
 }
 
 export function getOAuthRedirectFailureMessage(redirectTo) {

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,7 +30,7 @@ import {
   hydrateApprovals,
   requestApproval,
 } from '../store/approvals';
-import { removeNote, saveNote } from '../store/notes';
+import { getNotesSnapshot, removeNote, saveNote } from '../store/notes';
 import { addTask } from '../store/tasks';
 import { useWorkspace } from '../store/workspace';
 import { pickDocument } from '../utils/documentPicker';
@@ -49,10 +49,19 @@ export default function NoteEditorScreen() {
 
   const requestedId = typeof params.id === 'string' ? params.id : null;
 
+  // Seed from the local store first: a cached note opens instantly, and every
+  // field is editable even while the network copy is still loading.
+  const cachedNote = requestedId
+    ? getNotesSnapshot().notes.find((note) => note.id === requestedId)
+    : null;
+
+  // Once the writer touches a field, a late server read must not replace it.
+  const editedRef = useRef(false);
+
   const [noteId, setNoteId] = useState(requestedId);
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [loading, setLoading] = useState(Boolean(requestedId));
+  const [title, setTitle] = useState(cachedNote?.title ?? '');
+  const [content, setContent] = useState(cachedNote?.content ?? '');
+  const [loading, setLoading] = useState(Boolean(requestedId) && !cachedNote);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -78,8 +87,10 @@ export default function NoteEditorScreen() {
       .then((data) => {
         if (!active) return;
         const note = data?.note ?? data;
-        setTitle(note?.title ?? '');
-        setContent(note?.content ?? '');
+        if (!editedRef.current) {
+          setTitle(note?.title ?? '');
+          setContent(note?.content ?? '');
+        }
         setVersion(note?.version);
       })
       .catch((loadError) => {
@@ -334,16 +345,34 @@ export default function NoteEditorScreen() {
               <Text style={styles.headerSub}>{workspace.name}</Text>
             </View>
 
-            <View style={styles.workspaceBadge}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={11}
-                color={colors.secondary}
-              />
-              <Text style={styles.workspaceBadgeText}>
-                {workspace.mode === 'team' ? 'Team' : 'Personal'}
-              </Text>
-            </View>
+            {canSave ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save note"
+                accessibilityState={{ busy: saving }}
+                disabled={saving}
+                onPress={save}
+                style={({ pressed }) => [
+                  styles.headerSave,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.headerSaveText}>
+                  {saving ? 'Saving…' : 'Save'}
+                </Text>
+              </Pressable>
+            ) : (
+              <View style={styles.workspaceBadge}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={11}
+                  color={colors.secondary}
+                />
+                <Text style={styles.workspaceBadgeText}>
+                  {workspace.mode === 'team' ? 'Team' : 'Personal'}
+                </Text>
+              </View>
+            )}
           </View>
 
           {!workspace.id ? (
@@ -362,11 +391,15 @@ export default function NoteEditorScreen() {
           ) : (
             <>
               <View style={styles.card}>
-                <Text style={styles.label}>Title</Text>
+                <View style={styles.fieldHead}>
+                  <Text style={styles.label}>Title</Text>
+                  <Text style={styles.fieldHint}>tap to edit</Text>
+                </View>
                 <TextInput
                   accessibilityLabel="Note title"
                   value={title}
                   onChangeText={(value) => {
+                    editedRef.current = true;
                     setTitle(value);
                     setSaved(false);
                     if (error) setError('');
@@ -378,13 +411,15 @@ export default function NoteEditorScreen() {
                   style={styles.titleInput}
                 />
 
-                <Text style={[styles.label, styles.contentLabel]}>
-                  Content
-                </Text>
+                <View style={[styles.fieldHead, styles.contentLabel]}>
+                  <Text style={styles.label}>Content</Text>
+                  <Text style={styles.fieldHint}>tap to write</Text>
+                </View>
                 <TextInput
                   accessibilityLabel="Note content"
                   value={content}
                   onChangeText={(value) => {
+                    editedRef.current = true;
                     setContent(value);
                     setSaved(false);
                     if (error) setError('');
@@ -720,19 +755,53 @@ const styles = StyleSheet.create({
   contentLabel: {
     marginTop: spacing.lg,
   },
+  fieldHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  fieldHint: {
+    ...type.labelSm,
+    fontSize: 8.5,
+    color: colors.secondary,
+    textTransform: 'lowercase',
+  },
+  headerSave: {
+    minHeight: 36,
+    minWidth: 64,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerSaveText: {
+    ...type.labelMd,
+    fontSize: 10.5,
+    color: colors.onPrimaryFixed,
+  },
   titleInput: {
-    marginTop: spacing.xs,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.outlineFaint,
+    marginTop: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
     ...type.headlineSm,
-    fontSize: 18,
+    fontSize: 17,
     color: colors.onSurface,
   },
   bodyInput: {
-    marginTop: spacing.xs,
-    minHeight: 220,
-    paddingVertical: spacing.sm,
+    marginTop: 6,
+    minHeight: 280,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineFaint,
     ...type.bodyMd,
     color: colors.onSurface,
     lineHeight: 21,

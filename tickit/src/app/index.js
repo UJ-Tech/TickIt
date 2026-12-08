@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -9,30 +9,227 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radii, spacing, type } from '../theme/tokens';
 import BrandLogo from '../components/warm/BrandLogo';
 import {
   isPasswordRecoveryUrl,
   setPendingRecoveryLink,
 } from '../utils/passwordReset';
 
+/**
+ * Onboarding carousel.
+ *
+ * Four icon-led pages, swiped left and right, each with a short typed headline
+ * and one line of supporting copy. No page explains the whole product: the art
+ * carries the idea. Skip and "I already have an account" go to sign-in.
+ */
+const SLIDES = [
+  {
+    id: 'clutter',
+    icon: 'albums-outline',
+    tint: '#fef3c7',
+    ink: '#855300',
+    title: 'Everything in one place',
+    body: 'Tasks, goals and meetings, together.',
+    chips: ['Design review', 'Weekly goal'],
+  },
+  {
+    id: 'priority',
+    icon: 'options-outline',
+    tint: '#e7f8ef',
+    ink: '#006c49',
+    title: 'Priority, already sorted',
+    body: 'Urgent or important — decided for you.',
+    chips: ['P0 today', 'P2 later'],
+  },
+  {
+    id: 'focus',
+    icon: 'timer-outline',
+    tint: '#ffddb8',
+    ink: '#613b00',
+    title: 'Deep work, protected',
+    body: 'Schedule focus blocks that actually stick.',
+    chips: ['45m focus', 'Break 5m'],
+  },
+  {
+    id: 'team',
+    icon: 'people-outline',
+    tint: '#eef2ff',
+    ink: '#3b4a9c',
+    title: 'Build and track together',
+    body: 'Assign work and watch progress live.',
+    chips: ['Assign', 'Milestones'],
+  },
+];
+
+const ART_SIZE = 236;
+const CONTENT_PADDING = 22;
 const THUMB_SIZE = 46;
 const TRACK_PADDING = 6;
 
-const RING_SIZE = 116;
-const RING_STROKE = 7;
-const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-const RING_PROGRESS = 0.68;
+/** Types the active headline; inactive pages show their full title. */
+function useTypewriter(text, active, speed = 58) {
+  const [shown, setShown] = useState('');
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+  useEffect(() => {
+    if (!active) return undefined;
 
+    let index = 0;
+    // Reset on the next tick rather than in the effect body, so re-entering a
+    // page retypes from empty without a cascading render warning.
+    const reset = setTimeout(() => setShown(''), 0);
+    const timer = setInterval(() => {
+      // One character at a time: two-per-tick typed the whole headline in well
+      // under a second, which read as a flicker rather than a typewriter.
+      index = Math.min(text.length, index + 1);
+      setShown(text.slice(0, index));
+      if (index >= text.length) clearInterval(timer);
+    }, speed);
+
+    return () => {
+      clearTimeout(reset);
+      clearInterval(timer);
+    };
+  }, [text, active, speed]);
+
+  return active ? shown : text;
+}
+
+function SlideArt({ slide, rotate, compact, active }) {
+  // Shorter phones (and landscape-ish windows) cannot fit the full-size art
+  // between the header and the footer, and the ScrollView then clipped the top
+  // of the orbit. Scale the whole illustration instead of cropping it.
+  const scale = compact ? 0.8 : 1;
+
+  // Each page's mark pops in when that page becomes active, and is reset on
+  // leave so swiping back replays it.
+  const [appear] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    appear.setValue(0);
+    if (!active) return;
+
+    Animated.spring(appear, {
+      toValue: 1,
+      friction: 5,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  }, [active, appear]);
+  const artSize = Math.round(ART_SIZE * scale);
+  const ringSize = artSize - 14;
+  const circleSize = Math.round(118 * scale);
+  const iconSize = Math.round(54 * scale);
+
+  return (
+    <View
+      style={[styles.art, { width: artSize, height: artSize }]}
+      accessible={false}
+      pointerEvents="none"
+    >
+      <Animated.View
+        style={[
+          styles.artRing,
+          { width: ringSize, height: ringSize, transform: [{ rotate }] },
+        ]}
+      >
+        <Svg width={ringSize} height={ringSize}>
+          <Circle
+            cx={ringSize / 2}
+            cy={ringSize / 2}
+            r={ringSize / 2 - 6}
+            stroke="rgba(133,83,0,0.16)"
+            strokeWidth={1.5}
+            strokeDasharray="3 9"
+            fill="none"
+          />
+        </Svg>
+
+        <View style={[styles.orbitDot, { backgroundColor: slide.ink }]} />
+        <View style={[styles.orbitDot, styles.orbitDotAlt, { backgroundColor: slide.ink }]} />
+        <View style={[styles.orbitDot, styles.orbitDotLow, { backgroundColor: slide.ink }]} />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.iconCircle,
+          {
+            width: circleSize,
+            height: circleSize,
+            backgroundColor: slide.tint,
+            opacity: appear,
+            transform: [
+              {
+                scale: appear.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.55, 1],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <Ionicons name={slide.icon} size={iconSize} color={slide.ink} />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.chip,
+          styles.chipTop,
+          {
+            backgroundColor: slide.tint,
+            opacity: appear,
+            transform: [
+              {
+                translateY: appear.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [14, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <View style={[styles.chipDot, { backgroundColor: slide.ink }]} />
+        <Text style={styles.chipText}>{slide.chips[0]}</Text>
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.chip,
+          styles.chipBottom,
+          {
+            backgroundColor: slide.tint,
+            opacity: appear,
+            transform: [
+              {
+                translateY: appear.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-14, 0],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <View style={[styles.chipDot, { backgroundColor: slide.ink }]} />
+        <Text style={styles.chipText}>{slide.chips[1]}</Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * Slide-to-confirm control, carried over from the original landing screen.
+ * The last onboarding page uses it in place of a plain button.
+ */
 function SlideToStart({ onComplete }) {
   const [slideX] = useState(() => new Animated.Value(0));
   const [trackWidth, setTrackWidth] = useState(260);
@@ -45,8 +242,7 @@ function SlideToStart({ onComplete }) {
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderMove: (_, gesture) => {
-          const clamped = Math.max(0, Math.min(gesture.dx, maxSlide));
-          slideX.setValue(clamped);
+          slideX.setValue(Math.max(0, Math.min(gesture.dx, maxSlide)));
         },
         onPanResponderRelease: (_, gesture) => {
           if (gesture.dx >= maxSlide * 0.65) {
@@ -55,7 +251,7 @@ function SlideToStart({ onComplete }) {
               duration: 160,
               useNativeDriver: false,
             }).start(() => {
-              onComplete();
+              onComplete?.();
               setTimeout(() => slideX.setValue(0), 400);
             });
           } else {
@@ -67,85 +263,144 @@ function SlideToStart({ onComplete }) {
           }
         },
       }),
-    [slideX, maxSlide, onComplete]
+    [slideX, maxSlide, onComplete],
   );
 
+  // The resting prompt holds its place until the thumb is under way, then
+  // hands over to the closing line. Both labels share the same centred slot so
+  // the track never looks empty while the thumb travels.
   const labelOpacity = slideX.interpolate({
-    inputRange: [0, maxSlide * 0.55],
-    outputRange: [1, 0],
+    inputRange: [0, maxSlide * 0.22, maxSlide * 0.5],
+    outputRange: [1, 1, 0],
+    extrapolate: 'clamp',
+  });
+
+  // "Let's go" stays visible once it appears, including after the slide
+  // completes, so the finished control still reads as a confirmation.
+  const readyOpacity = slideX.interpolate({
+    inputRange: [0, maxSlide * 0.3, maxSlide * 0.6],
+    outputRange: [0, 0, 1],
     extrapolate: 'clamp',
   });
 
   const fillWidth = slideX.interpolate({
     inputRange: [0, maxSlide],
-    outputRange: [THUMB_SIZE + TRACK_PADDING * 2, trackWidth],
+    // The trail starts empty, so at rest the button is just the amber track
+    // with the dark thumb; while dragging it fills the whole height behind it.
+    outputRange: [0, trackWidth],
     extrapolate: 'clamp',
   });
 
-  const fillOpacity = slideX.interpolate({
-    inputRange: [0, maxSlide],
-    outputRange: [0, 0.9],
-    extrapolate: 'clamp',
-  });
+
+
+  const finishFromKeyboard = () => {
+    Animated.timing(slideX, {
+      toValue: maxSlide,
+      duration: 160,
+      useNativeDriver: false,
+    }).start(() => onComplete?.());
+  };
 
   return (
     <View
-      style={styles.sliderTrack}
+      style={styles.slideTrack}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Slide to begin"
-      accessibilityHint="Drag the flame to the right to continue"
-      onLayout={(e) => {
-        setTrackWidth(e.nativeEvent.layout.width);
+      accessibilityLabel="Slide to get started"
+      accessibilityHint="Drag the arrow to the right to create an account"
+      accessibilityActions={[{ name: 'activate', label: 'Create an account' }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'activate') finishFromKeyboard();
       }}
+      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
     >
       <Animated.View
         pointerEvents="none"
-        style={[
-          styles.sliderFill,
-          {
-            width: fillWidth,
-            opacity: fillOpacity,
-          },
-        ]}
+        style={[styles.slideFill, { width: fillWidth }]}
       />
 
-      <Animated.Text
-        selectable={false}
-        style={[styles.sliderLabel, { opacity: labelOpacity }]}
-      >
-        Slide to begin
-      </Animated.Text>
-
-      <Ionicons
-        name="chevron-forward"
-        size={18}
-        color={colors.primaryLight}
-        style={styles.sliderHintIcon}
-      />
+      <View pointerEvents="none" style={styles.slideLabelWrap}>
+        <Animated.Text style={[styles.slideLabel, { opacity: labelOpacity }]}>
+          Slide to get started
+        </Animated.Text>
+        <Animated.Text
+          style={[styles.slideLabel, styles.slideLabelAlt, { opacity: readyOpacity }]}
+        >
+          Let&apos;s go
+        </Animated.Text>
+      </View>
 
       <Animated.View
         {...panResponder.panHandlers}
-        style={[styles.sliderThumb, { transform: [{ translateX: slideX }] }]}
+        style={[styles.slideThumb, { transform: [{ translateX: slideX }] }]}
       >
-        <Ionicons name="flame" size={20} color={colors.dark} />
+        <Ionicons name="arrow-forward" size={20} color={colors.white} />
       </Animated.View>
     </View>
   );
 }
 
-export default function SplashScreen() {
+function Slide({ slide, index, page, width, rotate, compact }) {
+  const typed = useTypewriter(slide.title, page === index);
+
+  return (
+    <View style={[styles.slide, { width }]}>
+      <SlideArt
+        slide={slide}
+        rotate={rotate}
+        compact={compact}
+        active={page === index}
+      />
+
+      <View
+        style={[styles.titleWrap, compact && styles.titleWrapCompact]}
+      >
+        <Text style={[styles.title, compact && styles.titleCompact]}>
+          {typed}
+        </Text>
+      </View>
+      <Text style={styles.body}>{slide.body}</Text>
+    </View>
+  );
+}
+
+export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  // The frame is capped at 460 wide and inset by CONTENT_PADDING on both
+  // sides; a page wide than the padded area let the art, chips and headline
+  // spill past the screen edge on narrow phones.
+  const frameWidth = Math.min(window.width, 460);
+  const pageWidth = Math.max(240, frameWidth - CONTENT_PADDING * 2);
+  const compact = window.height < 700;
 
-  const [entrance] = useState(() => new Animated.Value(0));
-  const [previewIn] = useState(() => new Animated.Value(0));
-  const [pulse] = useState(() => new Animated.Value(1));
-  const [ring] = useState(() => new Animated.Value(0));
+  const scrollRef = useRef(null);
+  const [page, setPage] = useState(0);
+  const [spin] = useState(() => new Animated.Value(0));
 
-  // A recovery email falls back to the Supabase Site URL when the app redirect
-  // is not allowlisted, so the link can land here instead of on
-  // `/reset-password`. Hand it over rather than showing the landing page.
+  const isLast = page === SLIDES.length - 1;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 22000,
+        easing: Easing.linear,
+        useNativeDriver: false,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [spin]);
+
+  const rotate = spin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  // A recovery email can land on the Site URL instead of `/reset-password`;
+  // hand it over rather than showing onboarding.
   useEffect(() => {
     let active = true;
 
@@ -171,233 +426,143 @@ export default function SplashScreen() {
     };
   }, [router]);
 
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(entrance, {
-        toValue: 1,
-        duration: 520,
-        useNativeDriver: false,
-      }),
-      Animated.timing(previewIn, {
-        toValue: 1,
-        duration: 560,
-        delay: 140,
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [entrance, previewIn]);
+  const goSignIn = useCallback(() => router.push('/sign-in'), [router]);
+  const goSignUp = useCallback(() => router.push('/sign-up'), [router]);
 
-  // Draw the session ring once, the way a timer fills.
-  useEffect(() => {
-    Animated.timing(ring, {
-      toValue: 1,
-      duration: 1200,
-      delay: 260,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [ring]);
+  const goToPage = (next) => {
+    const target = Math.max(0, Math.min(SLIDES.length - 1, next));
+    setPage(target);
+    scrollRef.current?.scrollTo({ x: target * pageWidth, animated: true });
+  };
 
-  // A single, quiet breathing dot — the only looping motion on the screen.
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 0.35,
-          duration: 900,
-          useNativeDriver: false,
-        }),
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 900,
-          useNativeDriver: false,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
-  const heroLift = entrance.interpolate({
-    inputRange: [0, 1],
-    outputRange: [12, 0],
-  });
-
-  const previewLift = previewIn.interpolate({
-    inputRange: [0, 1],
-    outputRange: [18, 0],
-  });
-
-  const ringOffset = ring.interpolate({
-    inputRange: [0, 1],
-    outputRange: [
-      RING_CIRCUMFERENCE,
-      RING_CIRCUMFERENCE * (1 - RING_PROGRESS),
-    ],
-  });
-
-  const goToSignIn = () => router.push('/sign-in');
+  const next = () => {
+    if (isLast) {
+      goSignUp();
+      return;
+    }
+    goToPage(page + 1);
+  };
 
   return (
-    <View style={styles.safe}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
+    <View style={styles.root}>
+      <View
+        style={[
+          styles.content,
           {
-            paddingTop: insets.top + spacing.sm,
-            paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.md,
+            paddingTop: insets.top + spacing.md,
+            paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.md,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <View style={styles.brandRow}>
-              <View style={styles.logoWrap}>
-                <BrandLogo size={48} />
-              </View>
+        <View style={styles.header}>
+          <View style={styles.brandRow}>
+            <BrandLogo size={34} />
+            <Text style={styles.brandName}>Tickit</Text>
+          </View>
 
-              <View style={styles.brandCopy}>
-                <Text style={styles.brandName}>Tickit</Text>
-                <Text numberOfLines={1} style={styles.brandTagline}>
-                  Intentional productivity
-                </Text>
-              </View>
-            </View>
+          <Pressable
+            onPress={goSignIn}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Skip onboarding and sign in"
+            style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.skipText}>Skip</Text>
+            <Ionicons name="arrow-forward" size={14} color={colors.secondary} />
+          </Pressable>
+        </View>
 
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          style={[styles.carousel, { width: pageWidth }]}
+          contentContainerStyle={styles.carouselContent}
+          onMomentumScrollEnd={(event) => {
+            const offset = event.nativeEvent.contentOffset.x;
+            setPage(Math.round(offset / pageWidth));
+          }}
+        >
+          {SLIDES.map((slide, index) => (
+            <Slide
+              key={slide.id}
+              slide={slide}
+              index={index}
+              page={page}
+              width={pageWidth}
+              rotate={rotate}
+              compact={compact}
+            />
+          ))}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <View style={styles.dots}>
+            {SLIDES.map((item, index) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Go to onboarding page ${index + 1}`}
+                accessibilityState={{ selected: index === page }}
+                onPress={() => goToPage(index)}
+                hitSlop={8}
+                style={[
+                  styles.dot,
+                  index === page ? styles.dotActive : styles.dotIdle,
+                ]}
+              />
+            ))}
+          </View>
+
+          {isLast ? (
+            <SlideToStart onComplete={goSignUp} />
+          ) : (
             <Pressable
-              onPress={goToSignIn}
-              hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Skip to sign in"
-              style={({ pressed }) => [styles.skipBtn, pressed && styles.pressed]}
+              accessibilityLabel="Next"
+              onPress={next}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                pressed && styles.btnPressed,
+              ]}
             >
-              <Text style={styles.skipText}>Skip</Text>
+              <Text style={styles.primaryText}>Next</Text>
               <Ionicons
                 name="arrow-forward"
-                size={14}
-                color={colors.textMuted}
+                size={17}
+                color={colors.onPrimaryFixed}
               />
             </Pressable>
-          </View>
+          )}
 
-          <Animated.View
-            style={[styles.hero, { transform: [{ translateY: heroLift }] }]}
+          <Pressable
+            onPress={goSignIn}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="I already have an account"
+            style={({ pressed }) => pressed && styles.pressed}
           >
-            <View style={styles.eyebrowPill}>
-              <View style={styles.eyebrowDot} />
-              <Text style={styles.eyebrowText}>ONE BLOCK AT A TIME</Text>
-            </View>
-
-            <Text style={styles.headline}>
-              Focus feels better{'\n'}
-              when it&apos;s this simple.
-            </Text>
-
-            <Text style={styles.subtitle}>
-              One timer, one task, one honest block of deep work.
-            </Text>
-          </Animated.View>
-
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.preview, { transform: [{ translateY: previewLift }] }]}
-          >
-            <View style={styles.previewTop}>
-              <View style={styles.sessionPill}>
-                <Animated.View style={[styles.sessionDot, { opacity: pulse }]} />
-                <Text style={styles.sessionText}>FOCUS SESSION</Text>
-              </View>
-              <Text style={styles.sessionEnds}>68% done</Text>
-            </View>
-
-            <View style={styles.previewBody}>
-              <View style={styles.ringWrap}>
-                <Svg width={RING_SIZE} height={RING_SIZE}>
-                  <Circle
-                    cx={RING_SIZE / 2}
-                    cy={RING_SIZE / 2}
-                    r={RING_RADIUS}
-                    stroke="rgba(255, 255, 255, 0.14)"
-                    strokeWidth={RING_STROKE}
-                    fill="none"
-                  />
-                  <AnimatedCircle
-                    cx={RING_SIZE / 2}
-                    cy={RING_SIZE / 2}
-                    r={RING_RADIUS}
-                    stroke={colors.primary}
-                    strokeWidth={RING_STROKE}
-                    strokeLinecap="round"
-                    fill="none"
-                    strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
-                    strokeDashoffset={ringOffset}
-                    transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
-                  />
-                </Svg>
-
-                <View style={styles.ringCenter}>
-                  <Text style={styles.previewTimer}>24:18</Text>
-                </View>
-              </View>
-
-              <View style={styles.previewCopy}>
-                <Text style={styles.previewTitle}>
-                  Draft high-fidelity mobile shells
-                </Text>
-                <Text style={styles.previewCaption}>
-                  {Math.round(RING_PROGRESS * 100)}% of this block complete
-                </Text>
-                <Text style={styles.previewCaption}>
-                  Session ends at 11:30
-                </Text>
-              </View>
-            </View>
-          </Animated.View>
-
-          <View style={styles.actions}>
-            <SlideToStart onComplete={goToSignIn} />
-
-            <View style={styles.signinRow}>
-              <Text style={styles.signinPrompt}>Already have an account?</Text>
-              <Pressable
-                onPress={goToSignIn}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Sign in"
-                style={({ pressed }) => pressed && styles.pressed}
-              >
-                <Text style={styles.signinLink}>Sign in</Text>
-              </Pressable>
-            </View>
-          </View>
+            <Text style={styles.signInText}>I already have an account</Text>
+          </Pressable>
         </View>
-      </ScrollView>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  root: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
   },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  container: {
+  content: {
+    flex: 1,
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 460,
     alignSelf: 'center',
-    flexGrow: 1,
-    paddingHorizontal: 22,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xl,
+    paddingHorizontal: CONTENT_PADDING,
     justifyContent: 'space-between',
-    gap: spacing.xxl,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 
   /* Header */
@@ -409,101 +574,250 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    flex: 1,
+    gap: 9,
     minWidth: 0,
-  },
-  logoWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  brandCopy: {
-    gap: 1,
     flexShrink: 1,
-    minWidth: 0,
   },
   brandName: {
-    ...typography.headlineSm,
-    color: colors.text,
-  },
-  brandTagline: {
-    ...typography.bodySm,
-    color: colors.textMuted,
+    fontSize: 18,
+    lineHeight: 26,
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    letterSpacing: -0.4,
+    color: colors.onSurface,
   },
   skipBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: spacing.sm,
-    paddingLeft: spacing.xs,
+    gap: 5,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceContainerLow,
     flexShrink: 0,
   },
   skipText: {
-    ...typography.labelMd,
-    color: colors.textMuted,
-    flexShrink: 0,
+    ...type.labelMd,
+    fontSize: 12,
+    // Generous line height: the font's natural metrics are taller than 15px at
+    // this size, and a tight box clipped the top of the S and the p descender.
+    lineHeight: 17,
+    color: colors.secondary,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 
-  /* Hero */
-  hero: {
-    gap: spacing.md,
+  /* Carousel */
+  // Take the space between header and footer instead of collapsing to the
+  // slide's natural height, which used to clip the top of the orbit ring.
+  carousel: {
+    flex: 1,
+    alignSelf: 'center',
   },
-  eyebrowPill: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
+  carouselContent: {
     alignItems: 'center',
-    gap: 7,
-    backgroundColor: colors.cardTinted,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.full,
   },
-  eyebrowDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-  },
-  eyebrowText: {
-    ...typography.labelSm,
-    color: colors.textMuted,
-    letterSpacing: 0.8,
-  },
-  headline: {
-    ...typography.headlineLg,
-    fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.8,
-    color: colors.text,
-  },
-  subtitle: {
-    ...typography.bodyLg,
-    color: colors.textMuted,
-    maxWidth: 320,
-  },
-
-  /* Preview card */
-  preview: {
-    backgroundColor: colors.dark,
-    borderRadius: radius.lg + 4,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.lg,
-    gap: spacing.lg,
-  },
-  previewBody: {
-    flexDirection: 'row',
+  slide: {
     alignItems: 'center',
-    gap: spacing.lg,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
   },
-  ringWrap: {
-    width: RING_SIZE,
-    height: RING_SIZE,
+  art: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.lg,
+  },
+  artRing: {
+    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ringCenter: {
+  orbitDot: {
+    position: 'absolute',
+    top: 2,
+    width: 9,
+    height: 9,
+    borderRadius: radii.pill,
+  },
+  orbitDotAlt: {
+    top: 'auto',
+    bottom: 30,
+    left: 12,
+    width: 7,
+    height: 7,
+  },
+  orbitDotLow: {
+    top: 'auto',
+    bottom: 52,
+    right: 8,
+    width: 6,
+    height: 6,
+  },
+  iconCircle: {
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chip: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.outlineSofter,
+  },
+  chipTop: {
+    top: 12,
+    right: 4,
+  },
+  chipBottom: {
+    bottom: 14,
+    left: 4,
+  },
+  chipDot: {
+    width: 5,
+    height: 5,
+    borderRadius: radii.pill,
+  },
+  chipText: {
+    ...type.labelSm,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.2,
+    color: colors.onSurface,
+  },
+  // Reserving two lines keeps the body from jumping while the headline types,
+  // but the reserved space is centred so a one-line title has no dead gap.
+  titleWrap: {
+    minHeight: 74,
+    width: '100%',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  titleWrapCompact: {
+    minHeight: 62,
+  },
+  title: {
+    width: '100%',
+    textAlign: 'center',
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    fontSize: 27,
+    lineHeight: 36,
+    letterSpacing: -0.7,
+    color: colors.onSurface,
+  },
+  titleCompact: {
+    fontSize: 24,
+    lineHeight: 32,
+  },
+  body: {
+    ...type.bodyLg,
+    fontSize: 14.5,
+    lineHeight: 22,
+    textAlign: 'center',
+    color: colors.secondary,
+    marginTop: 8,
+    paddingHorizontal: 16,
+  },
+
+  /* Footer */
+  footer: {
+    gap: spacing.md,
+  },
+  dots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  dot: {
+    height: 5,
+    borderRadius: radii.pill,
+  },
+  dotActive: {
+    width: 24,
+    backgroundColor: colors.primaryContainer,
+  },
+  dotIdle: {
+    width: 5,
+    backgroundColor: colors.surfaceContainerHigh,
+  },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 56,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryContainer,
+  },
+  btnPressed: {
+    transform: [{ scale: 0.985 }],
+  },
+  primaryText: {
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
+    fontSize: 15,
+    lineHeight: 21,
+    letterSpacing: -0.1,
+    color: colors.onPrimaryFixed,
+  },
+  signInText: {
+    ...type.labelMd,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.primary,
+    textAlign: 'center',
+    paddingVertical: 6,
+  },
+
+  /* Slide to get started */
+  slideTrack: {
+    width: '100%',
+    height: 58,
+    borderRadius: radii.pill,
+    // Two-tone at rest: the amber track with the deep amber fill cap under the
+    // thumb, which then follows the drag.
+    backgroundColor: colors.primaryContainer,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+    paddingHorizontal: THUMB_SIZE + TRACK_PADDING * 2,
+  },
+  // A pale trail, so the dark label stays readable as the fill passes under
+  // it. The dark thumb is the second colour at rest.
+  slideFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryFixed,
+  },
+  // Deep amber thumb on the amber track: two clearly different brand tones,
+  // and the same deep tone becomes the trail behind the drag.
+  slideThumb: {
+    position: 'absolute',
+    left: TRACK_PADDING,
+    top: TRACK_PADDING,
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#2a1700',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  slideLabelWrap: {
     position: 'absolute',
     top: 0,
     right: 0,
@@ -511,120 +825,22 @@ const styles = StyleSheet.create({
     left: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: THUMB_SIZE + TRACK_PADDING * 2,
+    // Above the thumb, so the centred closing line is never hidden by it.
+    zIndex: 2,
   },
-  previewCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  previewTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sessionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: radius.full,
-  },
-  sessionDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-  },
-  sessionText: {
-    ...typography.labelSm,
-    color: colors.textOnDark,
-    letterSpacing: 0.7,
-  },
-  sessionEnds: {
-    ...typography.bodySm,
-    color: colors.textLight,
-  },
-  previewTimer: {
-    fontFamily: typography.headlineLg.fontFamily,
-    fontSize: 25,
-    lineHeight: 30,
-    letterSpacing: -0.6,
-    color: colors.textOnDark,
-  },
-  previewTitle: {
-    ...typography.headlineSm,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.textOnDark,
-  },
-  previewCaption: {
-    ...typography.bodySm,
-    color: colors.textLight,
-  },
-
-  /* Actions */
-  actions: {
-    gap: spacing.md,
-  },
-  sliderTrack: {
-    width: '100%',
-    height: 60,
-    borderRadius: radius.full,
-    backgroundColor: colors.dark,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  sliderFill: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-  },
-  sliderThumb: {
-    position: 'absolute',
-    left: TRACK_PADDING,
-    width: THUMB_SIZE,
-    height: THUMB_SIZE,
-    borderRadius: radius.full,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sliderLabel: {
-    ...typography.labelLg,
+  slideLabel: {
+    fontFamily: 'PlusJakartaSans_800ExtraBold',
     fontSize: 15,
-    color: colors.textOnDark,
-  },
-  sliderHintIcon: {
-    position: 'absolute',
-    right: 20,
-    opacity: 0.6,
-  },
-  signinRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.xs,
-  },
-  signinPrompt: {
-    ...typography.bodyMd,
-    color: colors.textMuted,
-    flexShrink: 1,
+    lineHeight: 21,
+    letterSpacing: -0.1,
+    color: colors.onPrimaryFixed,
     textAlign: 'center',
   },
-  signinLink: {
-    ...typography.bodyMd,
-    fontFamily: typography.labelLg.fontFamily,
-    color: colors.text,
-    flexShrink: 0,
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.primary,
+  slideLabelAlt: {
+    position: 'absolute',
+    // Deep amber ink, matching the resting prompt, so the closing line stays
+    // readable over both the pale trail and the amber track.
+    color: colors.onPrimaryFixed,
   },
 });

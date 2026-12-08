@@ -1,0 +1,24 @@
+# Normalize commit author identities so `git shortlog`, `git log`, and the
+# contributors list group commits by person instead of by editor/device name.
+#
+# Format:
+#   Proper Name <proper@email> Commit Name <commit@email>
+#   Proper Name <proper@email>
+#
+# Note: GitHub's contributor graph does not read .mailmap. It groups commits by
+# the email attached to each commit and only shows a person when that email is
+# linked to their GitHub account. .mailmap keeps local/git output accurate.
+
+# Aditya Rana committed under two display names with the same email.
+Aditya Rana <adityarana3003@gmail.com> adityarana0310 <adityarana3003@gmail.com>
+Aditya Rana <adityarana3003@gmail.com>
+Aditya Rana <adityarana3003@gmail.com> <adityarana0310@users.noreply.github.com>
+
+# Yashfeen committed under the GitHub username as the display name.
+Yashfeen <yashfeen6343@gmail.com>
+
+# Arzoo / Daksh Dixit
+Arzoo <dixitdaksh21@gmail.com>
+
+# Organisation account used for the initial project import.
+Ujjwalit Technologies Pvt. Ltd. <ujjwalit.p@gmail.com>

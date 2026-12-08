@@ -15,6 +15,17 @@ import { parseOAuthTokens } from './oauthCallback';
 export const PASSWORD_RESET_PATH = 'reset-password';
 
 /**
+ * `myapp:///path` and `myapp://path` are the same deep link, but Supabase's
+ * allowlist and the router compare them as plain strings. Normalise to the
+ * single-slash form (what `Linking.createURL` produces on a build) so the URL
+ * we request, the URL we recognise, and the URL in Supabase all read the same.
+ */
+export function normalizeDeepLink(url) {
+  if (typeof url !== 'string' || !url) return url;
+  return url.replace(/^([a-z][a-z0-9+.-]*):\/\/\/+/i, '$1://');
+}
+
+/**
  * Where Supabase should send the user after they tap the recovery email.
  *
  * The detected value changes with the runtime (Expo Go gives `exp://`, a
@@ -34,7 +45,7 @@ export function getPasswordResetRedirectUri() {
     }
   }
 
-  return Linking.createURL(PASSWORD_RESET_PATH);
+  return normalizeDeepLink(Linking.createURL(PASSWORD_RESET_PATH));
 }
 
 /**
@@ -98,9 +109,10 @@ export function parseRecoveryLink(url, searchParams) {
 export function isPasswordRecoveryUrl(url) {
   if (typeof url !== 'string' || !url) return false;
 
-  const hasRecoveryType = /[#?&]type=recovery(?:&|$)/.test(url);
-  const hasToken = url.includes('access_token=');
-  const expiredLink = /error_code=(?:otp_expired|flow_state_expired)/.test(url);
+  const link = normalizeDeepLink(url);
+  const hasRecoveryType = /[#?&]type=recovery(?:&|$)/.test(link);
+  const hasToken = link.includes('access_token=');
+  const expiredLink = /error_code=(?:otp_expired|flow_state_expired)/.test(link);
 
   return (hasToken && hasRecoveryType) || expiredLink;
 }

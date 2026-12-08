@@ -1,7 +1,10 @@
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -73,6 +76,8 @@ export default function SettingsScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState('');
   const [deletionError, setDeletionError] = useState('');
+  const [updateStatus, setUpdateStatus] = useState('idle');
+  const [updateMessage, setUpdateMessage] = useState('');
 
   useEffect(() => {
     hydratePreferences();
@@ -100,6 +105,47 @@ export default function SettingsScreen() {
     : displayNameFor(session.user, profile);
   const profileRole = session.demo ? null : roleFor(session.user, profile);
   const profileInitial = initialFor(session.user, profile);
+  const appVersion = Constants.expoConfig?.version || '1.0.0';
+
+  // Manual OTA check. Expo applies downloaded updates on the next cold start by
+  // default; when the user asks explicitly we reload straight away.
+  const checkForUpdates = async () => {
+    if (updateStatus === 'checking' || updateStatus === 'downloading') return;
+
+    if (Platform.OS === 'web' || !Updates.isEnabled) {
+      setUpdateStatus('unavailable');
+      setUpdateMessage(
+        'Updates are available in the installed Android app, not in the browser or a development build.',
+      );
+      return;
+    }
+
+    setUpdateStatus('checking');
+    setUpdateMessage('Checking for updates…');
+
+    try {
+      const check = await Updates.checkForUpdateAsync();
+
+      if (!check.isAvailable) {
+        setUpdateStatus('current');
+        setUpdateMessage('You are on the latest version.');
+        return;
+      }
+
+      setUpdateStatus('downloading');
+      setUpdateMessage('Downloading the latest update…');
+      await Updates.fetchUpdateAsync();
+
+      setUpdateStatus('ready');
+      setUpdateMessage('Update downloaded. Restarting…');
+      await Updates.reloadAsync();
+    } catch (error) {
+      setUpdateStatus('error');
+      setUpdateMessage(
+        error?.message || 'Unable to check for updates right now.',
+      );
+    }
+  };
 
   const logOut = async () => {
     setSigningOut(true);
@@ -392,6 +438,40 @@ export default function SettingsScreen() {
               {preferences.dailyFocusMinutesGoal}m
             </Text>
           </Pressable>
+        </View>
+
+        <Text style={styles.groupLabel}>APP &amp; UPDATES</Text>
+        <View style={styles.group}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Check for updates"
+            accessibilityState={{
+              busy:
+                updateStatus === 'checking' || updateStatus === 'downloading',
+            }}
+            disabled={
+              updateStatus === 'checking' || updateStatus === 'downloading'
+            }
+            onPress={checkForUpdates}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Check for updates</Text>
+              <Text style={styles.rowMeta}>
+                {updateStatus === 'error'
+                  ? `Installed version ${appVersion}`
+                  : updateMessage || `Installed version ${appVersion}`}
+              </Text>
+            </View>
+            {updateStatus === 'checking' || updateStatus === 'downloading' ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Text style={styles.chevron}>›</Text>
+            )}
+          </Pressable>
+          {updateStatus === 'error' ? (
+            <Text style={styles.dataError}>{updateMessage}</Text>
+          ) : null}
         </View>
 
         <Text style={styles.groupLabel}>ACCOUNT</Text>

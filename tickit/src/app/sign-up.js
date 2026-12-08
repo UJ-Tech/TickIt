@@ -375,10 +375,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     justifyContent: 'center',
+    gap: 4,
   },
   signinPrompt: {
     ...typography.bodyMd,
     color: colors.textMuted,
+    flexShrink: 0,
   },
   signinLink: {
     ...typography.labelLg,

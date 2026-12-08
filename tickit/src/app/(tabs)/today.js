@@ -414,12 +414,29 @@ function TodayTaskCard({ task, saving, onToggleDone }) {
       <View style={[styles.taskFooter, palette.footer]}>
         <View style={styles.footerLeft}>
           {task.people ? (
-            <AvatarStack
-              people={task.people}
-              extra={task.extraPeople}
-              label={task.peopleLabel}
-              tone={task.variant}
-            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                task.peopleLabel
+                  ? `Assigned to ${task.peopleLabel}. Open collaborators.`
+                  : 'Open collaborators'
+              }
+              onPress={(event) => {
+                event?.stopPropagation?.();
+                router.push({
+                  pathname: '/task-focus',
+                  params: { id: task.id },
+                });
+              }}
+              style={({ pressed }) => pressed && { opacity: 0.7 }}
+            >
+              <AvatarStack
+                people={task.people}
+                extra={task.extraPeople}
+                label={task.peopleLabel}
+                tone={task.variant}
+              />
+            </Pressable>
           ) : (
             <Text style={[styles.footerLabel, palette.footerLabel]}>
               {task.footer || task.workspace}
@@ -574,6 +591,8 @@ function EmptyDay({ dayLabel, onAdd }) {
 }
 
 function WontFitCard({ open, onToggle, items = [] }) {
+  const router = useRouter();
+
   if (items.length === 0) return null;
 
   return (
@@ -612,7 +631,21 @@ function WontFitCard({ open, onToggle, items = [] }) {
           {items.map((item) => {
             const info = ordinalToDateInfo(item.ordinal);
             return (
-              <View key={item.id} style={styles.wontFitRow}>
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open carried over task ${item.title}`}
+                onPress={() =>
+                  router.push({
+                    pathname: '/task-focus',
+                    params: { id: item.id },
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.wontFitRow,
+                  pressed && styles.cardPressed,
+                ]}
+              >
                 <View style={styles.wontFitRowLeft}>
                   <View style={styles.wontFitDot} />
                   <Text style={styles.wontFitRowText} numberOfLines={1}>
@@ -622,7 +655,7 @@ function WontFitCard({ open, onToggle, items = [] }) {
                 <Text style={styles.wontFitWhen}>
                   {info.day} {info.monthShort}
                 </Text>
-              </View>
+              </Pressable>
             );
           })}
         </View>
