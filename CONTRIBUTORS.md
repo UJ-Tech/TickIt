@@ -4,7 +4,7 @@ Tickit is built by **Ujjwalit Technologies Pvt. Ltd.** with contributions from:
 
 | Contributor | Commits as | Areas |
 | --- | --- | --- |
-| **Arzoo** (Daksh Dixit) | `Arzoo <dixitdaksh21@gmail.com>` | App development, onboarding, release engineering |
+| **Daksh Dixit** | `Daksh-Dixit21` / `dixitdaksh21@gmail.com` | App development, onboarding, release engineering |
 | **Yashfeen** | `Yashfeen11 <yashfeen6343@gmail.com>` | App interface and screens |
 | **Aditya Rana** | `Aditya Rana / adityarana0310 <adityarana3003@gmail.com>` | Backend API and data layer |
 | **Ujjwalit Technologies Pvt. Ltd.** | `Ujjwalit Technologies Pvt. Ltd. <ujjwalit.p@gmail.com>` | Product direction, design, and maintenance |
