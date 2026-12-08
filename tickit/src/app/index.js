@@ -334,7 +334,7 @@ function SlideToStart({ onComplete }) {
         {...panResponder.panHandlers}
         style={[styles.slideThumb, { transform: [{ translateX: slideX }] }]}
       >
-        <Ionicons name="arrow-forward" size={20} color={colors.white} />
+        <Ionicons name="arrow-forward" size={20} color={colors.onPrimaryFixed} />
       </Animated.View>
     </View>
   );
@@ -799,8 +799,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.primaryFixed,
   },
-  // Deep amber thumb on the amber track: two clearly different brand tones,
-  // and the same deep tone becomes the trail behind the drag.
+  // Light thumb on the amber track: clearly separated from the track, and dark
+  // ink stays readable if the centred label passes over the thumb mid-drag.
   slideThumb: {
     position: 'absolute',
     left: TRACK_PADDING,
@@ -808,7 +808,7 @@ const styles = StyleSheet.create({
     width: THUMB_SIZE,
     height: THUMB_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#2a1700',
