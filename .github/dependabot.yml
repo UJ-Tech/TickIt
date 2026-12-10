@@ -1,11 +1,18 @@
 version: 2
 
+# Minor and patch updates are safe to review and merge. Majors (Expo SDK,
+# Express, native modules, GitHub Actions) change behavior and must be planned
+# with `npx expo install` / a release build, so Dependabot only reports them as
+# security alerts rather than opening PRs.
 updates:
   - package-ecosystem: npm
     directory: /tickit
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       expo:
         patterns:
@@ -17,15 +24,24 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /website
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
