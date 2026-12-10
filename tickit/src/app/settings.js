@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import * as Updates from 'expo-updates';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +21,10 @@ import {
   fetchAccountDeletion,
   scheduleAccountDeletion,
 } from '../api/client';
+import {
+  fetchLatestRelease,
+  isNewerRelease,
+} from '../api/releases';
 import { ScreenFade, SyncPill } from '../components/warm';
 import {
   getPreferencesSnapshot,
@@ -78,6 +83,7 @@ export default function SettingsScreen() {
   const [deletionError, setDeletionError] = useState('');
   const [updateStatus, setUpdateStatus] = useState('idle');
   const [updateMessage, setUpdateMessage] = useState('');
+  const [pendingRelease, setPendingRelease] = useState(null);
 
   useEffect(() => {
     hydratePreferences();
@@ -107,42 +113,96 @@ export default function SettingsScreen() {
   const profileInitial = initialFor(session.user, profile);
   const appVersion = Constants.expoConfig?.version || '1.0.0';
 
-  // Manual OTA check. Expo applies downloaded updates on the next cold start by
-  // default; when the user asks explicitly we reload straight away.
+  // Manual update check. First ask Expo Updates for a JavaScript bundle; if
+  // none exists, compare the installed native build with the published APK
+  // manifest, because a new native build can only arrive as a fresh install.
   const checkForUpdates = async () => {
     if (updateStatus === 'checking' || updateStatus === 'downloading') return;
 
-    if (Platform.OS === 'web' || !Updates.isEnabled) {
+    if (Platform.OS === 'web') {
       setUpdateStatus('unavailable');
       setUpdateMessage(
-        'Updates are available in the installed Android app, not in the browser or a development build.',
+        'Updates are available in the installed Android app, not in the browser.',
       );
       return;
     }
 
     setUpdateStatus('checking');
     setUpdateMessage('Checking for updates…');
+    setPendingRelease(null);
+
+    let otaError = null;
+
+    if (Updates.isEnabled) {
+      try {
+        const check = await Updates.checkForUpdateAsync();
+
+        if (check.isAvailable) {
+          setUpdateStatus('downloading');
+          setUpdateMessage('Downloading the latest update…');
+          await Updates.fetchUpdateAsync();
+
+          setUpdateStatus('ready');
+          setUpdateMessage('Update downloaded. Restarting…');
+          await Updates.reloadAsync();
+          return;
+        }
+      } catch (error) {
+        otaError = error;
+      }
+    }
+
+    let releaseError = null;
 
     try {
-      const check = await Updates.checkForUpdateAsync();
+      const release = await fetchLatestRelease();
 
-      if (!check.isAvailable) {
-        setUpdateStatus('current');
-        setUpdateMessage('You are on the latest version.');
+      if (isNewerRelease(release)) {
+        setPendingRelease(release);
+        setUpdateStatus('available');
+        setUpdateMessage(`Tickit ${release.version} is ready to download.`);
         return;
       }
-
-      setUpdateStatus('downloading');
-      setUpdateMessage('Downloading the latest update…');
-      await Updates.fetchUpdateAsync();
-
-      setUpdateStatus('ready');
-      setUpdateMessage('Update downloaded. Restarting…');
-      await Updates.reloadAsync();
     } catch (error) {
+      releaseError = error;
+    }
+
+    if (otaError && releaseError) {
       setUpdateStatus('error');
       setUpdateMessage(
-        error?.message || 'Unable to check for updates right now.',
+        otaError?.message ||
+          releaseError?.message ||
+          'Unable to check for updates right now.',
+      );
+      return;
+    }
+
+    if (!Updates.isEnabled) {
+      setUpdateStatus('unavailable');
+      setUpdateMessage(
+        'Update checks run in the installed Android app, not a development build.',
+      );
+      return;
+    }
+
+    setUpdateStatus('current');
+    setUpdateMessage('You are on the latest version.');
+  };
+
+  const openPendingDownload = async () => {
+    if (!pendingRelease) return;
+
+    setUpdateStatus('downloading');
+    setUpdateMessage('Opening the download page…');
+
+    try {
+      await WebBrowser.openBrowserAsync(pendingRelease.apkUrl);
+      setUpdateStatus('available');
+      setUpdateMessage(`Tickit ${pendingRelease.version} is ready to download.`);
+    } catch {
+      setUpdateStatus('error');
+      setUpdateMessage(
+        'Could not open the download page. Try again from tickit.ujjwalit.co.in.',
       );
     }
   };
@@ -444,7 +504,11 @@ export default function SettingsScreen() {
         <View style={styles.group}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Check for updates"
+            accessibilityLabel={
+              updateStatus === 'available'
+                ? 'Download the latest Tickit update'
+                : 'Check for updates'
+            }
             accessibilityState={{
               busy:
                 updateStatus === 'checking' || updateStatus === 'downloading',
@@ -452,11 +516,19 @@ export default function SettingsScreen() {
             disabled={
               updateStatus === 'checking' || updateStatus === 'downloading'
             }
-            onPress={checkForUpdates}
+            onPress={
+              updateStatus === 'available'
+                ? openPendingDownload
+                : checkForUpdates
+            }
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
             <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Check for updates</Text>
+              <Text style={styles.rowTitle}>
+                {updateStatus === 'available'
+                  ? 'Download update'
+                  : 'Check for updates'}
+              </Text>
               <Text style={styles.rowMeta}>
                 {updateStatus === 'error'
                   ? `Installed version ${appVersion}`
@@ -466,7 +538,9 @@ export default function SettingsScreen() {
             {updateStatus === 'checking' || updateStatus === 'downloading' ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Text style={styles.chevron}>›</Text>
+              <Text style={styles.chevron}>
+                {updateStatus === 'available' ? '↓' : '›'}
+              </Text>
             )}
           </Pressable>
           {updateStatus === 'error' ? (

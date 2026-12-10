@@ -7,10 +7,11 @@ let server;
 
 function start() {
   const config = loadConfig();
-  // Initialize base Supabase client to verify configuration at startup
-  createAnonClient(config);
+  // Initialize the base Supabase client once: it verifies configuration at
+  // startup and is reused by the database health probe.
+  const supabase = createAnonClient(config);
 
-  const app = createApp(config);
+  const app = createApp(config, { supabase });
 
   server = app.listen(config.port, () => {
     logger.info('TickIt backend server started', {

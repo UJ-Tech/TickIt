@@ -46,3 +46,9 @@ EXPO_TOKEN.txt
 
 # Supabase CLI scratch state
 supabase/.temp/
+
+# Website build output and FTP deploy staging
+website/dist/
+website/node_modules/
+dist-downloads/
+.ftp-deploy-*.json

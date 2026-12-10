@@ -40,7 +40,7 @@ function tagExists(ref) {
 
 const hasTag = tagExists(tag);
 const end = hasTag ? tag : 'HEAD';
-const isBeta = version.includes('-beta');
+const isPrerelease = version.includes('-');
 
 let previous = '';
 try {
@@ -53,11 +53,11 @@ try {
     .map((line) => line.trim())
     .filter((line) => line && line !== tag);
 
-  // Full releases compare against the previous full release; beta builds
-  // compare against the previous beta so their notes stay focused.
+  // Full releases compare against the previous full release; prereleases
+  // compare against the previous prerelease so their notes stay focused.
   previous =
     tags.find((candidate) =>
-      isBeta ? candidate.includes('-beta') : !candidate.includes('-beta'),
+      isPrerelease ? candidate.includes('-') : !candidate.includes('-'),
     ) || '';
 } catch {
   previous = '';

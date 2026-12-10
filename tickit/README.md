@@ -109,9 +109,11 @@ The five main screens share `MainNav`: Today, Timeline, Tray, Boards, and Me. Qu
 - Rules dry-run and a background worker; a rule run executes inside the request.
 - Crash reporting; production failures are not shipped anywhere yet.
 
-Operational prerequisites before a public release: deploy `backend/`, set
-`EXPO_PUBLIC_API_URL` per EAS profile, run `eas init` + `eas update:configure`, and
-schedule `backend` `npm run process-account-deletions` daily.
+Operational prerequisites before a public release are covered in the root
+[`SETUP.md`](../SETUP.md): deploy `backend/`, set `EXPO_PUBLIC_API_URL` per EAS
+profile, create the downloads host, and let the scheduled GitHub workflows run
+the account-deletion worker and keep the free Render service warm. Release and
+OTA details live in [`docs/OTA.md`](docs/OTA.md).
 
 ## Design and product references
 
@@ -129,7 +131,9 @@ The original screen references are in the sibling folders under `tickit_app/`. K
 
 ## Next steps
 
-1. Deploy `backend/` and point `EXPO_PUBLIC_API_URL` at it.
-2. Link the Expo project (`eas init`) so OTA channels resolve to a real URL.
-3. Schedule the account-deletion worker daily.
-4. Add crash reporting, then finish Timeline drag and conflict-feed breadth.
+1. Finish crash reporting, Timeline drag-to-reschedule, and broader conflict-feed
+   coverage.
+2. Continue shipping JavaScript changes over OTA; see
+   [`docs/OTA.md`](docs/OTA.md) for the checklist.
+3. Follow the launch checklist in [`SETUP.md`](../SETUP.md) before flipping the
+   repository private.

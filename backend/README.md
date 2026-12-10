@@ -69,14 +69,19 @@ succeeds in-app and the caller can show the invite code as a fallback.
 ## Account-deletion worker
 
 Run `npm run process-account-deletions` from a daily scheduler in the secure
-server environment that holds `SUPABASE_SECRET_KEY`. It runs outside the HTTP
-request that schedules deletion, deletes personal workspaces first so their
-data can cascade, then permanently deletes the Supabase Auth user. It
-intentionally fails an owned team workspace instead of silently erasing
-collaborators' data; transfer ownership or explicitly close that workspace
-before the next run.
+server environment that holds `SUPABASE_SECRET_KEY`. The repository runs it from
+`.github/workflows/account-deletions.yml` (daily + manual dispatch) because
+Render's free tier has no cron jobs. It runs outside the HTTP request that
+schedules deletion, deletes personal workspaces first so their data can cascade,
+then permanently deletes the Supabase Auth user. It intentionally fails an owned
+team workspace instead of silently erasing collaborators' data; transfer
+ownership or explicitly close that workspace before the next run.
 
-## Endpoints (Phase 3)
+## Endpoints
 
-- `GET /api/health` — Minimal health check returning `{ "status": "ok" }`
+- `GET /api/health` — Static health check returning `{ "status": "ok" }`; safe
+  for Render deploy health checks.
+- `GET /api/health/db` — Runs a tiny Supabase query (cached 10 s) and returns
+  `{ "status": "ok", "database": "reachable" }`, or `503` when the database is
+  unreachable or times out. Used by the keep-warm workflow and uptime monitors.
 

@@ -1,20 +1,18 @@
 name: Release APK
 
+# Releases are manual only. Either push a `v*` tag yourself:
+#   git tag v1.2.0 && git push origin v1.2.0
+# or run this workflow from the Actions tab and type the exact tag.
 on:
   push:
-    branches: [main]
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
-      release_type:
-        description: Release type for the current app.json version
+      tag:
+        description: "Exact tag to release, e.g. v1.2.0 or v1.2.0-beta.1"
         required: true
-        default: full
-        type: choice
-        options:
-          - full
-          - beta
+        type: string
 
 # Needed to create the tag, the release, and upload the APK asset.
 permissions:
@@ -59,47 +57,64 @@ jobs:
       - name: Determine release tag and name
         id: release
         shell: bash
+        env:
+          # Passed through env rather than interpolated into the script so a
+          # tag can never inject shell syntax.
+          TAG_INPUT: ${{ inputs.tag }}
         run: |
           set -euo pipefail
 
-          VERSION="$(node -p "require('./app.json').expo.version")"
+          APP_VERSION="$(node -p "require('./app.json').expo.version")"
           PRERELEASE=false
-          COMMIT_DOCS=false
+          COMMIT_DOCS=true
 
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             # Explicit tag push wins: release exactly that tag.
             TAG="$GITHUB_REF_NAME"
-            VERSION="${TAG#v}"
-            NAME="Tickit $VERSION"
-            if [[ "$TAG" == *-beta* ]]; then
-              NAME="Tickit ${VERSION%%-beta*} (Beta)"
-              PRERELEASE=true
-            else
-              COMMIT_DOCS=true
-            fi
+            TAG_FROM_PUSH=true
+          elif [[ -n "${TAG_INPUT// }" ]]; then
+            # Exact tag typed in the Actions UI.
+            TAG="$(echo "$TAG_INPUT" | tr -d '[:space:]')"
+            TAG_FROM_PUSH=false
           else
-            RELEASE_TYPE="${{ inputs.release_type }}"
-
-            # A plain push to main publishes an automatic beta. It gets a unique
-            # tag so the tag always exists on the dashboard and the release can
-            # never collide with an earlier build of the same app version.
-            if [[ -z "$RELEASE_TYPE" ]]; then
-              RELEASE_TYPE="beta"
-            fi
-
-            if [[ "$RELEASE_TYPE" == "beta" ]]; then
-              TAG="v${VERSION}-beta.${GITHUB_RUN_NUMBER}"
-              NAME="Tickit ${VERSION} beta.${GITHUB_RUN_NUMBER}"
-              PRERELEASE=true
-            else
-              TAG="v${VERSION}"
-              NAME="Tickit ${VERSION}"
-              COMMIT_DOCS=true
-            fi
+            echo "::error::No tag supplied. Type an exact tag such as v1.2.0."
+            exit 1
           fi
 
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::Invalid tag '$TAG'. Use vMAJOR.MINOR.PATCH, optionally with a suffix like -beta.1 or -rc.2."
+            exit 1
+          fi
+
+          # The APK's native version (and its runtimeVersion, which uses the
+          # appVersion policy) comes from app.json, so a tag that disagrees
+          # would ship a build labelled differently from its version.
+          BASE_VERSION="${TAG#v}"
+          BASE_VERSION="${BASE_VERSION%%-*}"
+          if [[ "$BASE_VERSION" != "$APP_VERSION" ]]; then
+            echo "::error::Tag '$TAG' implies app version '$BASE_VERSION' but tickit/app.json is '$APP_VERSION'. Bump app.json first."
+            exit 1
+          fi
+
+          # A manual run must never clobber an existing tag. On a tag push the
+          # tag obviously already exists, so the check is skipped there.
+          if [[ "$TAG_FROM_PUSH" == "false" ]] && git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "::error::Tag '$TAG' already exists on origin. Choose a new version."
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          if [[ "$TAG" == *-* ]]; then
+            PRERELEASE=true
+            COMMIT_DOCS=false
+            NAME="Tickit ${VERSION}"
+          else
+            NAME="Tickit ${VERSION}"
+          fi
+
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "commit_docs=$COMMIT_DOCS" >> "$GITHUB_OUTPUT"
@@ -123,15 +138,26 @@ jobs:
           const artifacts = Array.isArray(build.artifacts)
             ? build.artifacts[0]
             : build.artifacts;
-          const url = artifacts?.buildUrl ?? artifacts?.url ?? artifacts?.downloadUrl;
+          const url =
+            artifacts?.applicationArchiveUrl ??
+            artifacts?.buildArtifactsUrl ??
+            artifacts?.buildUrl ??
+            build.artifactUrl;
 
           if (!build?.id || !url) {
             throw new Error('EAS finished without returning a build ID and APK URL.');
           }
 
+          const versionCode =
+            build.appBuildVersion ??
+            build.metadata?.appBuildVersion ??
+            build.metadata?.android?.versionCode ??
+            build.versionCode ??
+            '';
+
           fs.appendFileSync(
             process.argv[3],
-            `build_id=${build.id}\nartifact_url=${url}\n`,
+            `build_id=${build.id}\nartifact_url=${url}\nversion_code=${versionCode}\n`,
           );
           NODE
 
@@ -141,17 +167,26 @@ jobs:
         run: curl --fail --location --retry 3 "$APK_URL" --output tickit-release.apk
 
       # Push the JavaScript bundle to Expo Updates so installed builds can pick
-      # it up through Settings > Check for updates. A failed OTA publish should
-      # not block the APK release.
+      # it up through Settings > Check for updates. `--environment production`
+      # makes EAS read the production environment variables; without it the
+      # bundle can be built without EXPO_PUBLIC_API_URL and fall back to
+      # localhost. A failed OTA publish should not block the APK release.
+      #
+      # Only stable tags publish to production: `runtimeVersion` uses the
+      # appVersion policy, so a `-beta` tag shares the stable build's runtime
+      # and would otherwise reach users who never asked for a beta.
       - name: Publish over-the-air update
+        if: steps.release.outputs.prerelease == 'false'
         continue-on-error: true
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_API_URL: https://tickit-n3pe.onrender.com
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           npx eas-cli@latest update \
             --platform android \
-            --branch production \
+            --channel production \
+            --environment production \
             --message "$TAG" \
             --non-interactive
 
@@ -163,6 +198,71 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           RELEASE_NAME: ${{ steps.release.outputs.name }}
         run: node scripts/release-notes.mjs
+
+      # A step-level `env` value is not available in that same step's `if:`.
+      # Capture whether the download host is configured into an output first.
+      - name: Check FTP configuration
+        id: ftp
+        shell: bash
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          if [[ -n "$FTP_SERVER" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::FTP secrets are not configured; skipping the public download upload."
+          fi
+
+      # Build the public download bundle: the APK plus the latest.json manifest
+      # the website and the in-app updater read. Skipped until FTP secrets are
+      # configured so the release still works before Hostinger is ready.
+      - name: Stage download files
+        id: stage
+        if: steps.ftp.outputs.configured == 'true'
+        working-directory: .
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          APP_VERSION: ${{ steps.release.outputs.app_version }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+        run: |
+          ARGS=(
+            --apk tickit/tickit-release.apk
+            --slug tickit
+            --tag "$TAG"
+            --app-version "$APP_VERSION"
+            --notes-file RELEASE_NOTES.md
+            --base-url "https://downloads.ujjwalit.co.in/tickit"
+            --out-dir dist-downloads
+          )
+
+          # EAS normally reports the remote versionCode; leave the flag out when
+          # it does not, so the script can fall back to app.json.
+          if [[ -n "$VERSION_CODE" ]]; then
+            ARGS+=(--version-code "$VERSION_CODE")
+          fi
+
+          node scripts/publish-downloads.mjs "${ARGS[@]}"
+
+      - name: Upload APK and manifest to Hostinger
+        if: steps.stage.outcome == 'success'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: ${{ secrets.FTP_PORT || 21 }}
+          # FTPS is the default; set FTP_PROTOCOL=ftp only if the host does not
+          # offer it (credentials then travel unencrypted).
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist-downloads/
+          server-dir: ${{ secrets.FTP_REMOTE_DIR }}/
+          # A unique state file per tag makes every release an additive upload.
+          # With the default shared state the action would treat last release's
+          # APK as deleted locally and remove it from the host.
+          state-name: .ftp-deploy-state-${{ steps.release.outputs.tag }}.json
+          log-level: minimal
 
       - name: Commit changelog to main
         if: steps.release.outputs.commit_docs == 'true'
@@ -181,7 +281,7 @@ jobs:
             exit 0
           fi
 
-          # [skip ci] prevents this docs commit from starting another release run.
+          # [skip ci] keeps this docs commit from starting a CI run.
           git commit -m "chore(release): ${TAG} [skip ci]"
           git push origin HEAD:main \
             || echo "::warning::Could not push CHANGELOG.md to main; the release notes are still attached to the GitHub release."

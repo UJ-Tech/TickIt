@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tickit — a calmer way to run your day</title>
+    <meta
+      name="description"
+      content="Tickit keeps personal and team work in separate, connected spaces. Capture, plan, focus and finish — offline first, built for Android."
+    />
+    <meta name="theme-color" content="#faf8f5" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Tickit — a calmer way to run your day" />
+    <meta
+      property="og:description"
+      content="Personal and team work in separate, connected spaces. Download the Android app."
+    />
+    <meta property="og:image" content="/icon.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+
+  <body class="min-h-screen">
+    <header
+      class="sticky top-0 z-40 border-b border-line/70 bg-cream/85 backdrop-blur"
+    >
+      <div
+        class="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5"
+      >
+        <a href="/" class="flex items-center gap-2.5" aria-label="Tickit home">
+          <img
+            src="/icon.png"
+            alt=""
+            width="32"
+            height="32"
+            class="h-8 w-8 rounded-xl"
+          />
+          <span class="text-base font-extrabold tracking-tight">Tickit</span>
+        </a>
+        <nav class="flex items-center gap-1 text-sm text-muted">
+          <a class="nav-link" href="/#download">Download</a>
+          <a class="nav-link" href="/privacy">Privacy</a>
+          <a class="nav-link hidden sm:inline-block" href="/terms">Terms</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section class="relative overflow-hidden">
+        <div
+          class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] bg-linear-to-b from-amber-soft/50 via-cream to-cream"
+          aria-hidden="true"
+        ></div>
+
+        <div
+          class="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-16 pt-14 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24"
+        >
+          <div>
+            <p data-hero-item class="eyebrow">
+              <span
+                class="h-1.5 w-1.5 rounded-full bg-emerald"
+                aria-hidden="true"
+              ></span>
+              Android · early access
+            </p>
+
+            <h1
+              data-hero-item
+              class="mt-5 text-[42px] font-extrabold leading-[1.05] tracking-[-0.03em] text-ink sm:text-6xl"
+            >
+              A calmer way<br class="hidden sm:block" />
+              to run your day.
+            </h1>
+
+            <p
+              data-hero-item
+              class="mt-5 max-w-xl text-lg leading-8 text-muted"
+            >
+              Tickit keeps personal and team work in separate, connected
+              spaces. Capture what matters, plan it, focus on one thing, and
+              finish — without the noise.
+            </p>
+
+            <div data-hero-item class="mt-8 flex flex-wrap items-center gap-3">
+              <a href="#download" class="btn-primary">
+                Download for Android
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 4v12" />
+                  <path d="m6 10 6 6 6-6" />
+                  <path d="M5 20h14" />
+                </svg>
+              </a>
+              <a href="#features" class="btn-secondary">See what's inside</a>
+            </div>
+
+            <p data-hero-item class="mt-4 text-sm text-faint">
+              Signed APK · no Play Store required · free to try
+            </p>
+          </div>
+
+          <!-- Product visual -->
+          <div
+            data-hero-visual
+            class="relative mx-auto w-full max-w-md lg:max-w-none"
+            aria-hidden="true"
+          >
+            <div
+              class="absolute -inset-8 -z-10 rounded-[48px] bg-linear-to-br from-amber-soft via-cream to-emerald-soft opacity-80 blur-2xl"
+            ></div>
+
+            <div data-float class="card relative p-5 sm:p-6">
+              <div class="flex items-center justify-between">
+                <span class="chip bg-amber-soft text-amber-deep">Today</span>
+                <span class="text-xs font-semibold text-faint">Wed, 10 Dec</span>
+              </div>
+
+              <div class="mt-4 space-y-2.5">
+                <div
+                  class="flex items-center gap-3 rounded-2xl bg-cream/80 px-3.5 py-3"
+                >
+                  <span
+                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald text-[10px] font-bold text-white"
+                    >✓</span
+                  >
+                  <span
+                    class="flex-1 text-sm font-semibold text-ink line-through decoration-faint/60"
+                    >Send the launch checklist</span
+                  >
+                  <span class="chip bg-emerald-soft text-emerald">Done</span>
+                </div>
+
+                <div
+                  class="flex items-center gap-3 rounded-2xl border border-amber/30 bg-amber-soft/40 px-3.5 py-3"
+                >
+                  <span
+                    class="h-5 w-5 shrink-0 rounded-full border-2 border-amber"
+                  ></span>
+                  <div class="flex-1">
+                    <p class="text-sm font-semibold text-ink">
+                      Write the release notes
+                    </p>
+                    <p class="mt-0.5 text-xs text-muted">Personal · 25 min</p>
+                  </div>
+                  <span class="chip bg-paper text-amber-deep">Focus</span>
+                </div>
+
+                <div
+                  class="flex items-center gap-3 rounded-2xl bg-cream/80 px-3.5 py-3"
+                >
+                  <span
+                    class="h-5 w-5 shrink-0 rounded-full border-2 border-line"
+                  ></span>
+                  <div class="flex-1">
+                    <p class="text-sm font-semibold text-ink">
+                      Review the team board
+                    </p>
+                    <p class="mt-0.5 text-xs text-muted">Design team · #today</p>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="mt-4 flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-cream"
+              >
+                <span class="text-xs font-semibold uppercase tracking-wider"
+                  >Focus timer</span
+                >
+                <span class="font-mono text-lg font-bold text-amber-light"
+                  >18:42</span
+                >
+              </div>
+            </div>
+
+            <div
+              data-float
+              class="card absolute -bottom-8 -left-3 w-48 rotate-[-4deg] p-4 sm:-left-8"
+            >
+              <p class="text-[10px] font-bold uppercase tracking-wider text-faint">
+                Workspaces
+              </p>
+              <p class="mt-2 text-sm font-bold text-ink">Personal</p>
+              <p class="text-xs text-muted">Just you</p>
+              <div class="mt-3 h-1.5 w-full rounded-full bg-sand">
+                <div class="h-1.5 w-2/3 rounded-full bg-amber"></div>
+              </div>
+              <p class="mt-3 text-sm font-bold text-ink">Design team</p>
+              <p class="text-xs text-muted">4 people · shared</p>
+            </div>
+
+            <div
+              data-float
+              class="card absolute -right-2 -top-7 hidden w-40 rotate-[5deg] p-4 sm:block"
+            >
+              <p class="text-[10px] font-bold uppercase tracking-wider text-faint">
+                Streak
+              </p>
+              <p class="mt-1 text-2xl font-extrabold text-ink">12 days</p>
+              <p class="text-xs text-emerald">Focus kept steady</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download -->
+      <section id="download" class="scroll-mt-24 px-5">
+        <div class="mx-auto max-w-6xl">
+          <div data-reveal class="card overflow-hidden">
+            <div class="grid lg:grid-cols-[1.05fr_0.95fr]">
+              <div class="p-7 sm:p-10">
+                <p class="eyebrow">Latest build</p>
+                <h2
+                  class="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl"
+                >
+                  Download Tickit
+                </h2>
+                <p class="mt-3 max-w-md text-[15px] leading-7 text-muted">
+                  Tickit is distributed directly, so you always get the newest
+                  build. Android 8 or newer. Your data stays in your workspace.
+                </p>
+
+                <div class="mt-7 flex flex-wrap items-center gap-3">
+                  <a
+                    id="download-button"
+                    class="btn-primary"
+                    aria-disabled="true"
+                    >Checking for the latest build…</a
+                  >
+                  <a href="#install" class="btn-secondary">How to install</a>
+                </div>
+
+                <p id="download-status" class="mt-4 text-sm text-muted">
+                  Checking the release manifest…
+                </p>
+
+                <p
+                  id="download-fallback"
+                  hidden
+                  class="mt-3 rounded-2xl border border-amber/30 bg-amber-soft/40 px-4 py-3 text-sm leading-6 text-amber-deep"
+                >
+                  The download link activates as soon as the first public APK is
+                  published. Already have Tickit installed? It will offer the
+                  update automatically.
+                </p>
+
+                <p class="mt-6 text-xs leading-5 text-faint">
+                  Android may warn that this app is from an unknown source.
+                  That is expected for direct downloads — you can verify the
+                  file with the SHA-256 shown here.
+                </p>
+              </div>
+
+              <div
+                class="border-t border-line/70 bg-cream/70 p-7 sm:p-10 lg:border-l lg:border-t-0"
+              >
+                <dl class="grid grid-cols-2 gap-x-6 gap-y-5 text-sm">
+                  <div>
+                    <dt
+                      class="text-[10px] font-bold uppercase tracking-wider text-faint"
+                    >
+                      Version
+                    </dt>
+                    <dd id="release-version" class="mt-1 font-bold text-ink">
+                      —
+                    </dd>
+                  </div>
+                  <div>
+                    <dt
+                      class="text-[10px] font-bold uppercase tracking-wider text-faint"
+                    >
+                      Published
+                    </dt>
+                    <dd id="release-date" class="mt-1 font-bold text-ink">—</dd>
+                  </div>
+                  <div>
+                    <dt
+                      class="text-[10px] font-bold uppercase tracking-wider text-faint"
+                    >
+                      Size
+                    </dt>
+                    <dd id="release-size" class="mt-1 font-bold text-ink">—</dd>
+                  </div>
+                  <div>
+                    <dt
+                      class="text-[10px] font-bold uppercase tracking-wider text-faint"
+                    >
+                      Platform
+                    </dt>
+                    <dd class="mt-1 font-bold text-ink">Android</dd>
+                  </div>
+                </dl>
+
+                <div class="mt-7">
+                  <p
+                    class="text-[10px] font-bold uppercase tracking-wider text-faint"
+                  >
+                    SHA-256
+                  </p>
+                  <code
+                    id="release-sha"
+                    class="mt-1.5 block break-all rounded-xl bg-paper px-3 py-2.5 font-mono text-[11px] leading-5 text-muted"
+                    >—</code
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div class="border-t border-line/70 px-7 py-5 sm:px-10">
+              <details class="group">
+                <summary
+                  class="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-ink"
+                >
+                  Release notes
+                  <span
+                    class="text-muted transition group-open:rotate-180"
+                    aria-hidden="true"
+                    >⌄</span
+                  >
+                </summary>
+                <pre
+                  id="release-notes"
+                  class="mt-3 whitespace-pre-wrap font-sans text-sm leading-6 text-muted"
+                  >Release notes appear once a build is published.</pre
+                >
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Install steps -->
+      <section id="install" class="scroll-mt-24 px-5 py-16 sm:py-20">
+        <div class="mx-auto max-w-6xl">
+          <div data-reveal class="max-w-2xl">
+            <p class="eyebrow">Install</p>
+            <h2 class="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Three taps and you're in.
+            </h2>
+          </div>
+
+          <div class="mt-8 grid gap-4 md:grid-cols-3">
+            <div data-reveal class="card p-6">
+              <span
+                class="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-sm font-bold text-cream"
+                >1</span
+              >
+              <h3 class="mt-4 text-base font-bold">Download the APK</h3>
+              <p class="mt-2 text-sm leading-6 text-muted">
+                Tap the download button above and open the file when it
+                finishes.
+              </p>
+            </div>
+            <div data-reveal class="card p-6">
+              <span
+                class="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-sm font-bold text-cream"
+                >2</span
+              >
+              <h3 class="mt-4 text-base font-bold">Allow this source</h3>
+              <p class="mt-2 text-sm leading-6 text-muted">
+                Android will ask for permission to install apps from your
+                browser. Allow it for this one file.
+              </p>
+            </div>
+            <div data-reveal class="card p-6">
+              <span
+                class="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-sm font-bold text-cream"
+                >3</span
+              >
+              <h3 class="mt-4 text-base font-bold">Open Tickit</h3>
+              <p class="mt-2 text-sm leading-6 text-muted">
+                If Play Protect warns you, choose “Install anyway”. Then sign
+                in and pick your workspace.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- What's inside -->
+      <section id="features" class="scroll-mt-24 px-5 pb-16 sm:pb-20">
+        <div class="mx-auto max-w-6xl">
+          <div class="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+            <div data-reveal>
+              <p class="eyebrow">Built for real days</p>
+              <h2
+                class="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl"
+              >
+                One loop, from capture to done.
+              </h2>
+              <p class="mt-4 text-[15px] leading-7 text-muted">
+                Capture → Triage → Plan → Focus → Finish → Learn. Tickit keeps
+                that loop short, so the app helps you decide instead of asking
+                you to organize everything first.
+              </p>
+
+              <ul class="mt-6 space-y-3 text-sm text-muted">
+                <li class="flex gap-3">
+                  <span class="mt-0.5 text-emerald" aria-hidden="true">✓</span>
+                  Separate personal and team spaces, connected on purpose.
+                </li>
+                <li class="flex gap-3">
+                  <span class="mt-0.5 text-emerald" aria-hidden="true">✓</span>
+                  Boards, notes, checklists and focus sessions in one place.
+                </li>
+                <li class="flex gap-3">
+                  <span class="mt-0.5 text-emerald" aria-hidden="true">✓</span>
+                  Works offline first and syncs when you are back.
+                </li>
+                <li class="flex gap-3">
+                  <span class="mt-0.5 text-emerald" aria-hidden="true">✓</span>
+                  Export or delete your data whenever you want.
+                </li>
+              </ul>
+            </div>
+
+            <div data-reveal class="card p-7 sm:p-9">
+              <h3 class="text-base font-bold">Common questions</h3>
+              <div class="mt-5 divide-y divide-line/70">
+                <details class="group py-4 first:pt-0">
+                  <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink"
+                  >
+                    Is Tickit on the Play Store?
+                    <span
+                      class="text-muted transition group-open:rotate-45"
+                      aria-hidden="true"
+                      >+</span
+                    >
+                  </summary>
+                  <p class="mt-3 text-sm leading-6 text-muted">
+                    Not yet. Tickit is distributed here as a signed APK while
+                    the app is in early access.
+                  </p>
+                </details>
+                <details class="group py-4">
+                  <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink"
+                  >
+                    How do updates work?
+                    <span
+                      class="text-muted transition group-open:rotate-45"
+                      aria-hidden="true"
+                      >+</span
+                    >
+                  </summary>
+                  <p class="mt-3 text-sm leading-6 text-muted">
+                    Small fixes arrive inside the app automatically. When a
+                    change needs a new native build, Tickit tells you and links
+                    to the new APK.
+                  </p>
+                </details>
+                <details class="group py-4">
+                  <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink"
+                  >
+                    What data do you collect?
+                    <span
+                      class="text-muted transition group-open:rotate-45"
+                      aria-hidden="true"
+                      >+</span
+                    >
+                  </summary>
+                  <p class="mt-3 text-sm leading-6 text-muted">
+                    Account details and the work you create, so it can sync
+                    between your devices. Read the
+                    <a
+                      class="font-semibold text-amber-deep underline underline-offset-2"
+                      href="/privacy"
+                      >privacy policy</a
+                    >, or delete your account from Settings at any time.
+                  </p>
+                </details>
+                <details class="group py-4 last:pb-0">
+                  <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-ink"
+                  >
+                    Which Android versions work?
+                    <span
+                      class="text-muted transition group-open:rotate-45"
+                      aria-hidden="true"
+                      >+</span
+                    >
+                  </summary>
+                  <p class="mt-3 text-sm leading-6 text-muted">
+                    Android 8.0 and newer. Phones and tablets are both
+                    supported.
+                  </p>
+                </details>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-line/70">
+      <div
+        class="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p>© 2026 Ujjwalit Technologies Pvt Ltd</p>
+        <div class="flex flex-wrap gap-4">
+          <a class="transition hover:text-ink" href="/privacy">Privacy</a>
+          <a class="transition hover:text-ink" href="/terms">Terms</a>
+          <a class="transition hover:text-ink" href="mailto:support@ujjwalit.co.in"
+            >Contact</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

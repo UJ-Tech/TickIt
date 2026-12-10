@@ -1,9 +1,14 @@
 const express = require('express');
-const { getHealth } = require('../controllers/health.controller');
+const { createHealthController } = require('../controllers/health.controller');
 
-const router = express.Router();
+function createHealthRouter({ supabase } = {}) {
+  const router = express.Router();
+  const controller = createHealthController({ supabase });
 
-router.get('/', getHealth);
+  router.get('/', controller.getHealth);
+  router.get('/db', controller.getDatabaseHealth);
 
-module.exports = router;
+  return router;
+}
 
+module.exports = { createHealthRouter };

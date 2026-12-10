@@ -24,7 +24,11 @@ export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE
 ).replace(/\/+$/, '');
 
-const TIMEOUT_MS = 15000;
+// Render's free tier can pause the API after ~15 minutes idle. Waking up can
+// take most of a minute, so the timeout is deliberately generous and a single
+// safe read is retried below.
+const TIMEOUT_MS = 35000;
+const WAKE_RETRY_DELAY_MS = 1500;
 
 // A short 429 is worth absorbing for a safe read; anything longer is surfaced
 // so the UI can say "try again in N minutes" instead of freezing.
@@ -167,14 +171,32 @@ async function request(
   } catch (error) {
     if (error instanceof ApiError) throw error;
 
-    if (error?.name === 'AbortError') {
-      throw new ApiError('The Tickit server took too long to respond.', {
-        code: 'timeout',
+    // A GET/HEAD has no side effects, so waking the server is worth one more
+    // attempt. Writes are never retried: a duplicate is worse than a timeout.
+    const safeToRetry = (method === 'GET' || method === 'HEAD') && !retried;
+
+    if (safeToRetry) {
+      await sleep(WAKE_RETRY_DELAY_MS);
+      return request(path, {
+        method,
+        body,
+        token,
+        auth,
+        timeout,
+        retried: true,
+        rateAttempt,
       });
     }
 
+    if (error?.name === 'AbortError') {
+      throw new ApiError(
+        'The Tickit server is taking longer than usual to respond. It may be waking up — please try again in a moment.',
+        { code: 'timeout' },
+      );
+    }
+
     throw new ApiError(
-      `Cannot reach the Tickit server at ${API_BASE_URL}. Is the backend running?`,
+      `Cannot reach the Tickit server at ${API_BASE_URL}. It may be waking up; please try again in a moment.`,
       { code: 'network_error' },
     );
   } finally {

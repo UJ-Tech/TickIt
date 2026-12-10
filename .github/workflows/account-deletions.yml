@@ -1,0 +1,47 @@
+name: Process account deletions
+
+# Render's free tier has no cron jobs, so the due-account-deletion worker runs
+# here instead. It needs the Supabase secret key and must never run in the API.
+on:
+  schedule:
+    # 02:17 UTC every day; off the hour so GitHub's scheduler is less busy.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-deletions
+  cancel-in-progress: false
+
+jobs:
+  process:
+    name: Delete due accounts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Run the deletion worker
+        env:
+          NODE_ENV: production
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: npm run process-account-deletions

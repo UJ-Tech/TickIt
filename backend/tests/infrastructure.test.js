@@ -120,6 +120,45 @@ describe('Express app infrastructure', () => {
     }
   });
 
+  it('reports the database as reachable when the probe succeeds', async () => {
+    const config = loadConfig(VALID_ENV);
+    const builder = {
+      select: () => builder,
+      limit: () => builder,
+      abortSignal: async () => ({ error: null }),
+    };
+    const app = createApp(config, { supabase: { from: () => builder } });
+    const server = app.listen(0);
+    try {
+      const res = await request(server, { path: '/api/health/db' });
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body, { status: 'ok', database: 'reachable' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('reports 503 when the database probe fails', async () => {
+    const config = loadConfig(VALID_ENV);
+    const builder = {
+      select: () => builder,
+      limit: () => builder,
+      abortSignal: async () => ({ error: { message: 'database unavailable' } }),
+    };
+    const app = createApp(config, { supabase: { from: () => builder } });
+    const server = app.listen(0);
+    try {
+      const res = await request(server, { path: '/api/health/db' });
+      assert.equal(res.status, 503);
+      assert.deepEqual(res.body, {
+        status: 'degraded',
+        database: 'unreachable',
+      });
+    } finally {
+      server.close();
+    }
+  });
+
   it('rejects disallowed CORS origins with 403', async () => {
     const config = loadConfig(VALID_ENV);
     const app = createApp(config);

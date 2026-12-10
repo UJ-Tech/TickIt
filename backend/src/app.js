@@ -1,7 +1,8 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const healthRoutes = require('./routes/health.routes');
+const { createHealthRouter } = require('./routes/health.routes');
+const { createAnonClient } = require('./config/supabase');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createMeRouter } = require('./routes/me.routes');
 const { createWorkspaceRouter } = require('./routes/workspace.routes');
@@ -75,8 +76,10 @@ function createApp(config, options = {}) {
   app.use(express.json({ limit: '100kb' }));
 
   // Health checks must not consume a client's budget: an uptime probe behind
-  // the same address would otherwise starve real users.
-  app.use('/api/health', healthRoutes);
+  // the same address would otherwise starve real users. `/api/health` is static
+  // so deploys stay up; `/api/health/db` confirms the database is reachable.
+  const supabase = options.supabase || createAnonClient(config);
+  app.use('/api/health', createHealthRouter({ supabase }));
 
   // 100 requests per 15 minutes was low enough that one app bootstrap plus a
   // few screens of traffic could lock an account out, and the shared-IP key

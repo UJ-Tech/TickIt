@@ -1,0 +1,29 @@
+# Public downloads for every app hosted on downloads.ujjwalit.co.in.
+# Layout: <app>/<app>-<version>.apk and <app>/latest.json
+Options -Indexes
+
+# Hide dotfiles such as the FTP deploy state that is uploaded next to the
+# public files.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  # The website fetches the manifest cross-origin; manifests must never be
+  # cached or users would keep seeing an old version.
+  <FilesMatch "latest\.json$">
+    Header set Access-Control-Allow-Origin "*"
+    Header set Cache-Control "no-store, max-age=0"
+  </FilesMatch>
+
+  # APKs are immutable once published, so they can be cached for a year.
+  <FilesMatch "\.apk$">
+    Header set Content-Type "application/vnd.android.package-archive"
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/vnd.android.package-archive .apk
+  AddType application/json .json
+</IfModule>

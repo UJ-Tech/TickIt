@@ -12,8 +12,11 @@ This repository holds everything for Tickit: the mobile app, the clickable proto
 
 | Folder | What it is |
 | --- | --- |
-| [`tickit/`](tickit/) | The **mobile app** built with Expo / React Native. All 19 screens exist as routes with wireframe styling. |
-| [`tickit_app/`](tickit_app/) | The **product and design references**: clickable HTML prototype, original screen designs, workflow and backend documents, and design tokens. |
+| [`tickit/`](tickit/) | The **Android app** built with Expo / React Native, with every screen wired to the API. |
+| [`backend/`](backend/) | The **Express API** for auth, workspaces, tasks, sync, exports and account deletion. |
+| [`website/`](website/) | The **public download site** (Vite + Tailwind CSS + GSAP), deployed to Netlify. |
+| [`supabase/`](supabase/) | Database migrations and schema notes. |
+| [`tickit_app/`](tickit_app/) | The **product and design references**: clickable HTML prototype, original screen designs, and design tokens. |
 
 ## How to use
 
@@ -62,63 +65,101 @@ Other useful commands (run inside `tickit/`):
 | `npm run lint` | Check the code with ESLint |
 | `npx expo-doctor` | Check the project setup |
 
+### 3. Run the API and the website
+
+```powershell
+cd backend
+npm install
+npm run dev        # http://localhost:4000
+
+cd ../website
+npm install
+npm run dev        # Vite dev server
+```
+
+The app reads the API base from `EXPO_PUBLIC_API_URL` (see
+`tickit/.env.example`). Without it, the Android emulator uses
+`http://10.0.2.2:4000`.
+
 ## Read the docs (start here)
 
 - [`tickit/design.md`](tickit/design.md) — **Start here.** Tickit explained in very simple language, with a complete story of Ujjwal setting up a team and using every screen.
 - [`tickit/README.md`](tickit/README.md) — how the app is built, the project structure, and the 19-screen route map.
+- [`tickit/docs/OTA.md`](tickit/docs/OTA.md) — OTA vs. new-APK releases, publishing, testing, and rollback.
+- [`SETUP.md`](SETUP.md) — the production runbook: Hostinger, Netlify, secrets, Render mitigations, and going private.
 - [`tickit_app/prototype/README.md`](tickit_app/prototype/README.md) — how to use the clickable prototype.
 - [`tickit_app/prototype/WORKFLOW.md`](tickit_app/prototype/WORKFLOW.md) — the complete screen-by-screen workflow.
 - [`tickit_app/prototype/BACKEND_WIRING.md`](tickit_app/prototype/BACKEND_WIRING.md) — how the UI will connect to a backend (API, data model, sync, permissions).
-- [`tickit_app/warm_pill_productivity/DESIGN.md`](tickit_app/warm_pill_productivity/DESIGN.md) — future visual design tokens (not applied to the app yet).
+- [`tickit_app/warm_pill_productivity/DESIGN.md`](tickit_app/warm_pill_productivity/DESIGN.md) — the visual design tokens the app uses.
 
 The other folders in `tickit_app/` (for example `splash_welcome_to_tickit/`, `today_clean_timeline_hourly_tasks/`) hold the original screen designs (`code.html` and `screen.png`) used as references.
 
 ## Current status
 
-Tickit is a **navigation and component scaffold**, not a finished product:
+Tickit runs on real data. Every screen is wired to the Express API in
+`backend/`, and the app is distributed directly as a signed Android APK:
 
-- all 19 screens exist as routes with working navigation;
-- components and actions are labeled placeholders (`[COMPONENT]`, `[ACTION] ... placeholder`);
-- wireframe-only styles (borders, padding, the yellow `+` button) are temporary and marked *remove before production*;
-- there is no backend, login, saved data, or final visual design yet.
+- **Auth:** email/password, Google OAuth, password reset, change password, and
+  a 14-day account deletion flow with data export.
+- **Work:** tasks, repeats, Today, Timeline, Boards, notes, checklists,
+  comments, approvals, channels, and team permissions.
+- **Offline:** optimistic writes, a persisted outbox, pull-based sync, and
+  conflict review.
+- **Focus:** timer, session history, streak, and daily goal.
+- **Platform:** push registration, reminders, OTA JavaScript updates, and a
+  native update check for new APKs.
 
-The prototype and the documents are the source of truth for how Tickit should behave.
+Releases are manual and documented in [`SETUP.md`](SETUP.md). The app is not on
+Google Play; the public download lives at
+`https://tickit.ujjwalit.co.in` and the APK/manifest host is
+`https://downloads.ujjwalit.co.in`.
 
 ## Repository layout
 
 ```text
 .
 ├── README.md                       ← this file
+├── SETUP.md                        ← production runbook
 ├── LICENSE                         ← MIT license, Ujjwalit Technologies Private Limited
-├── tickit/                         ← Expo mobile app
+├── tickit/                         ← Expo Android app
 │   ├── design.md                   plain-language design and flow
+│   ├── docs/OTA.md                 OTA vs. APK release guide
 │   ├── README.md                   app docs and screen map
-│   ├── src/app/                    19 screens (Expo Router routes)
-│   ├── src/components/             shared scaffold components
-│   ├── src/styles/                 temporary wireframe styles
+│   ├── src/app/                    Expo Router screens
+│   ├── src/components/             shared components
 │   └── LICENSES/Expo-MIT.txt       Expo third-party attribution
+├── backend/                        ← Express API and scheduled workers
+├── website/                        ← Netlify download site (Vite + Tailwind + GSAP)
+├── deploy/hostinger/               ← downloads host .htaccess
+├── scripts/                        ← release notes + download bundle staging
+├── supabase/                       ← database migrations
 └── tickit_app/                     ← product and design references
-    ├── prototype/                  clickable HTML prototype + workflow/backend docs
-    ├── warm_pill_productivity/     design tokens
-    └── <screen folders>/           original screen designs (code.html, screen.png)
 ```
 
 ## Releases and updates
 
-Android builds are produced by the `Release APK` GitHub Actions workflow using
-the EAS `production` profile and published to **GitHub Releases**:
+Android builds are produced by the **Release APK** GitHub Actions workflow with
+the EAS `production` profile. Releases are **manual only** — there is no build
+on every push to `main`.
 
-- Every push to `main` publishes an automatic **beta** APK as a prerelease with
-  a unique tag such as `v1.0.0-beta.42`.
-- Run the workflow manually and choose `full` to publish `v1.0.0`, or push a
-  `v*` tag to release that exact tag.
-- The signed `.apk` is attached to the release and the release body is generated
-  from the commits since the previous tag.
+- Push a tag (`git tag v1.0.1 && git push origin v1.0.1`) or run the workflow
+  manually and type the exact tag (`v1.0.1`, `v1.0.1-beta.1`, …).
+- The workflow checks that the tag matches `tickit/app.json`, builds the signed
+  APK, writes the changelog and release notes, and attaches the APK to a
+  GitHub Release.
+- It also stages `latest.json` (version, versionCode, APK URL, SHA-256, notes)
+  and uploads it with the APK to `https://downloads.ujjwalit.co.in/tickit/`.
+- Each **stable** release publishes an Expo Updates bundle to the `production`
+  channel, so installed builds receive JavaScript changes without reinstalling.
+  Prerelease tags skip the production OTA. Settings → **Check for updates** runs
+  an OTA check and, if a new native build exists, offers the APK download.
 
-Each release also publishes an Expo Updates bundle to the `production` branch,
-so installed builds can pick up JavaScript changes without reinstalling. The app
-checks Expo Updates on launch, and Settings includes a **Check for updates**
-action for a manual OTA check.
+The public download page is `https://tickit.ujjwalit.co.in` (source in
+[`website/`](website/), deployed by Netlify). Old APKs stay online at their
+versioned URLs, so rolling back is a manifest edit.
+
+See [`tickit/docs/OTA.md`](tickit/docs/OTA.md) for the full release and rollback
+procedure, and [`SETUP.md`](SETUP.md) for secrets and hosting.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the contributor list.
 
