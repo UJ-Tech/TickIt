@@ -287,7 +287,7 @@ jobs:
             || echo "::warning::Could not push CHANGELOG.md to main; the release notes are still attached to the GitHub release."
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           target_commitish: ${{ github.sha }}
