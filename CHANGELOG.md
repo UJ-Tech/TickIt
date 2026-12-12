@@ -5,9 +5,11 @@ All notable changes to Tickit are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Release automation prepends a new `## [version]` section below `## [Unreleased]`
-and writes `RELEASE_NOTES.md` from the commits since the previous tag. Do not
-renumber existing sections by hand; edit the wording in place instead.
+Release automation used to prepend a new `## [version]` section below
+`## [Unreleased]` and commit it. That stopped with the move to a private
+repository: the published **GitHub Release** is now the source of truth for
+what changed, and this file is a historical record up to 1.0.0. Do not renumber
+existing sections by hand; edit the wording in place instead.
 
 ## [Unreleased]
 

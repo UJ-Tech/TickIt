@@ -83,5 +83,6 @@ ownership or explicitly close that workspace before the next run.
   for Render deploy health checks.
 - `GET /api/health/db` — Runs a tiny Supabase query (cached 10 s) and returns
   `{ "status": "ok", "database": "reachable" }`, or `503` when the database is
-  unreachable or times out. Used by the keep-warm workflow and uptime monitors.
+  unreachable or times out. Used by the uptime monitor that keeps Render and
+  Supabase awake.
 

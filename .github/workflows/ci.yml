@@ -6,6 +6,8 @@ on:
   pull_request:
 
 jobs:
+  # Keep these commands in sync with the `verify` job in release.yml: a tag
+  # build runs that job before spending an EAS build.
   app:
     name: App lint and tests
     runs-on: ubuntu-latest
@@ -22,6 +24,21 @@ jobs:
       - run: npm ci
       - run: npx eslint src --max-warnings=0
       - run: npx jest --runInBand --ci
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so a secret added and later "removed" is still caught.
+          fetch-depth: 0
+      # GitHub secret scanning needs a paid plan for private repositories, so
+      # gitleaks does the job here instead. No license is required for a
+      # repository owned by a personal account.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   backend:
     name: Backend tests

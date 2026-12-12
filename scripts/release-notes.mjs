@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Update CHANGELOG.md and RELEASE_NOTES.md for a release.
+ * Build the release notes for the GitHub Release body.
  *
- * Run from the repository root by the release workflow, after the tag has been
- * fetched. Everything is derived from git history so the release notes match
- * exactly what shipped.
+ * The workflow runs this from the repository root after the tag has been
+ * fetched. Everything is derived from git history so the notes match exactly
+ * what shipped. CHANGELOG.md is still updated in the runner for local use, but
+ * it is no longer committed: the published GitHub Release is the changelog.
  *
  * Environment:
  *   TAG           required, e.g. v1.2.0
@@ -108,7 +109,7 @@ function writeReleaseNotes() {
       '',
       commits,
       '',
-      '**Full changelog:** see [CHANGELOG.md](./CHANGELOG.md).',
+      '**Full changelog:** see the [GitHub releases](https://github.com/UJ-Tech/TickIt/releases).',
       '',
     ].join('\n'),
     'utf8',

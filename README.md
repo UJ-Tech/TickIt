@@ -87,6 +87,7 @@ The app reads the API base from `EXPO_PUBLIC_API_URL` (see
 - [`tickit/README.md`](tickit/README.md) — how the app is built, the project structure, and the 19-screen route map.
 - [`tickit/docs/OTA.md`](tickit/docs/OTA.md) — OTA vs. new-APK releases, publishing, testing, and rollback.
 - [`SETUP.md`](SETUP.md) — the production runbook: Hostinger, Netlify, secrets, Render mitigations, and going private.
+- [`RELEASING.md`](RELEASING.md) - the one-page release checklist for the team.
 - [`tickit_app/prototype/README.md`](tickit_app/prototype/README.md) — how to use the clickable prototype.
 - [`tickit_app/prototype/WORKFLOW.md`](tickit_app/prototype/WORKFLOW.md) — the complete screen-by-screen workflow.
 - [`tickit_app/prototype/BACKEND_WIRING.md`](tickit_app/prototype/BACKEND_WIRING.md) — how the UI will connect to a backend (API, data model, sync, permissions).
@@ -144,9 +145,9 @@ on every push to `main`.
 
 - Push a tag (`git tag v1.0.1 && git push origin v1.0.1`) or run the workflow
   manually and type the exact tag (`v1.0.1`, `v1.0.1-beta.1`, …).
-- The workflow checks that the tag matches `tickit/app.json`, builds the signed
-  APK, writes the changelog and release notes, and attaches the APK to a
-  GitHub Release.
+- The workflow runs lint and tests first, checks that the tag matches
+  `tickit/app.json`, builds the signed APK, writes the release notes, and
+  attaches the APK to a GitHub Release.
 - It also stages `latest.json` (version, versionCode, APK URL, SHA-256, notes)
   and uploads it with the APK to `https://downloads.ujjwalit.co.in/tickit/`.
 - Each **stable** release publishes an Expo Updates bundle to the `production`

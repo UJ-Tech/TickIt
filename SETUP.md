@@ -67,9 +67,6 @@ Repository → **Settings → Secrets and variables → Actions**:
 | `SUPABASE_URL` | Deletion worker | Project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Deletion worker | Required by config validation |
 | `SUPABASE_SECRET_KEY` | Deletion worker | Service-role key; never put it in the app |
-| `API_BASE_URL` | Keep-warm workflow | Optional; defaults to `https://tickit-n3pe.onrender.com` |
-| `NETLIFY_AUTH_TOKEN` | Netlify CLI deploy | Only if not connecting the repo |
-| `NETLIFY_SITE_ID` | Netlify CLI deploy | Only if not connecting the repo |
 
 The Hostinger upload step is skipped automatically while `FTP_SERVER` is unset,
 so a release still succeeds before the downloads host is ready.
@@ -128,18 +125,6 @@ GSAP. Root [`netlify.toml`](netlify.toml) sets `base = "website"` and publishes
 Because the repository goes private, make sure Netlify's GitHub App still has
 access to it after the visibility change.
 
-### Option B — deploy from GitHub Actions
-
-Store `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`, then run:
-
-```bash
-cd website
-npm ci
-npm run build
-npx netlify-cli@latest deploy --prod --dir=dist \
-  --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-```
-
 The manifest URL can be overridden at build time with
 `VITE_RELEASE_MANIFEST_URL` (useful for previews).
 
@@ -147,17 +132,24 @@ The manifest URL can be overridden at build time with
 
 ## 4. Releases
 
-Releases are manual only. See [OTA.md](tickit/docs/OTA.md#5-publishing-a-new-apk)
-for the full steps. Short version:
+Releases are manual only. The one-page checklist for the team is
+[`RELEASING.md`](RELEASING.md); full context is in
+[OTA.md](tickit/docs/OTA.md#5-publishing-a-new-apk). Short version:
 
 1. Bump `version` and `android.versionCode` in `tickit/app.json`.
 2. Commit and push to `main`.
 3. Either push a tag (`git tag v1.2.0 && git push origin v1.2.0`) or run
    **Actions → Release APK** and type `v1.2.0`.
 
-The workflow validates the tag, builds the production APK, publishes the OTA
-bundle, writes the changelog, stages `latest.json`, uploads to Hostinger, and
-creates/updates the GitHub Release with the APK attached.
+The workflow first runs the same lint and tests as CI, then validates the tag,
+builds the production APK, publishes the OTA bundle, writes the release notes,
+stages `latest.json`, uploads to Hostinger, and creates the GitHub Release with
+the APK attached. It never pushes to `main`, so a release cannot fail on a docs
+commit.
+
+Prerelease tags (`v1.0.1-beta.1`) build and create a prerelease on GitHub, but
+they do **not** publish the OTA bundle or `latest.json`: a beta shares the
+stable runtime, so advertising it would push beta code to stable users.
 
 ---
 
@@ -167,9 +159,11 @@ Render pauses a free web service after ~15 minutes idle. Tickit keeps one free
 service inside the 750-hour monthly allowance and mitigates the pause rather
 than upgrading:
 
-- **Keep-warm:** [`.github/workflows/keep-warm.yml`](.github/workflows/keep-warm.yml)
-  pings `/api/health/db` every 10 minutes. GitHub cron is best-effort, so it can
-  start late.
+- **UptimeRobot keep-warm:** a 5-minute HTTPS monitor on
+  `https://tickit-n3pe.onrender.com/api/health/db` keeps Render awake and keeps
+  Supabase active. Use `/api/health/db`, not `/api/health`: the static endpoint
+  never touches the database, so it would let the free Supabase project pause
+  after a week. Add a keyword check for `"database":"reachable"`.
 - **DB keep-alive:** `/api/health/db` runs a tiny Supabase query (cached for
   10 seconds), which also stops Supabase's free project pausing after a week of
   inactivity. `/api/health` stays static so Render health checks never depend on
@@ -180,8 +174,10 @@ than upgrading:
 - **Deletion worker:** [`.github/workflows/account-deletions.yml`](.github/workflows/account-deletions.yml)
   runs daily at 02:17 UTC (and on demand) with the Supabase secret key.
 
-Optional: point UptimeRobot at `/api/health/db` for alerting if you want email
-when the API or database is down.
+The keep-warm ping used to be a GitHub Actions cron every 10 minutes. It was
+removed because a private repository on GitHub Free only gets 2,000 Actions
+minutes a month, and 144 runs a day would have consumed more than twice that —
+blocking releases once the quota ran out. An external monitor costs no minutes.
 
 ---
 
@@ -200,22 +196,46 @@ the expected path for permissions, native libraries, and icon changes.
 
 ---
 
-## 7. Going private
+## 7. Private repository on GitHub Free
+
+The repository is private. That changes three things worth knowing:
+
+| | Private, GitHub Free | Consequence here |
+|---|---|---|
+| Actions minutes | 2,000/month (Linux 1×) | CI ~6 min, a release ~25 min, deletions ~1 min/day. ~450/month used. Never add a high-frequency GH cron. |
+| Branch protection | Not available | `release.yml` has a `verify` job (lint + tests) so a tag can never build from broken code. Merge discipline is by convention. |
+| Secret scanning / push protection | Not available | `ci.yml` runs gitleaks instead, and it catches secrets added and later removed because it scans full history. |
+
+Dependabot, Actions secrets, environments, and `workflow_dispatch` all work
+normally on the free tier. Only the repository owner would need GitHub Pro
+($4/month) if you ever want real protected branches; it applies repo-wide, so
+collaborators do not need it.
 
 Before flipping the repository to private:
 
 - [ ] Run a secret scan (`gitleaks git` or `gitleaks detect`) and rotate
       anything exposed.
-- [ ] Confirm Render's GitHub App can still read the private repository
-      (GitHub → Settings → Applications → Render → Configure).
-- [ ] Confirm Netlify can still deploy (repo connection) or use the CLI secrets.
+- [ ] Confirm Render can still deploy (GitHub → Settings → Applications → Render
+      → Configure) and has access to this repository.
+- [ ] Confirm Netlify can still deploy — connect it *before* the visibility
+      change so a private-repo permission problem cannot be confused with a
+      build problem. If the GitHub App was granted "all repositories" it keeps
+      working; if it was granted a single repo, the grant survives the change.
 - [ ] Back up the Android keystore: `cd tickit && npx eas-cli credentials -p android`.
-- [ ] Enable branch protection on `main` (require PR + CI, no force pushes).
-- [ ] Enable Dependabot and secret scanning / push protection.
 - [ ] Keep every key in Actions secrets; `.gitignore` already excludes `.env`,
       keystores, and `EXPO_TOKEN.txt`.
+- [ ] Add the Supabase secrets and run **Process account deletions** once, so a
+      broken worker is discovered the same day instead of at a deletion deadline.
 
 Then GitHub → **Settings → General → Danger Zone → Change visibility → Private**.
+
+After flipping, verify in this order: next push runs CI → Netlify deploy
+succeeds → Render redeploys → Dependabot still opens PRs → Actions secrets are
+still listed.
+
+`gitleaks` in CI assumes a repository owned by a personal account, where the
+action needs no license. An organisation-owned repository would need a
+`GITLEAKS_LICENSE` secret, or the job will fail.
 
 ---
 
@@ -230,7 +250,7 @@ Then GitHub → **Settings → General → Danger Zone → Change visibility →
 - [ ] Settings shows **Download update** when the manifest is newer.
 - [ ] `/api/health` returns `{ "status": "ok" }`; `/api/health/db` returns
       `{ "status": "ok", "database": "reachable" }`.
-- [ ] Keep-warm and account-deletion workflows succeed.
+- [ ] Account-deletion workflow succeeds; the UptimeRobot monitor is green.
 - [ ] Privacy and Terms pages are live.
-- [ ] Keystore backed up and secret scan clean.
+- [ ] Keystore backed up and the gitleaks job is clean.
 - [ ] Repository private, with Render and Netlify still deploying.

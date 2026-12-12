@@ -23,8 +23,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Mirrors the `app` job in ci.yml. Private repositories on GitHub Free have no
+  # branch protection, so this is the gate that matters: a broken `main` can
+  # still be merged, but it can never produce an APK or publish a tag.
+  verify:
+    name: Verify before build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tickit
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tickit/package-lock.json
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint src --max-warnings=0
+
+      - name: Test
+        run: npx jest --runInBand --ci
+
   build-and-release:
     name: Build and release APK
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -66,7 +100,6 @@ jobs:
 
           APP_VERSION="$(node -p "require('./app.json').expo.version")"
           PRERELEASE=false
-          COMMIT_DOCS=true
 
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             # Explicit tag push wins: release exactly that tag.
@@ -106,7 +139,6 @@ jobs:
           VERSION="${TAG#v}"
           if [[ "$TAG" == *-* ]]; then
             PRERELEASE=true
-            COMMIT_DOCS=false
             NAME="Tickit ${VERSION}"
           else
             NAME="Tickit ${VERSION}"
@@ -117,7 +149,6 @@ jobs:
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-          echo "commit_docs=$COMMIT_DOCS" >> "$GITHUB_OUTPUT"
 
       - name: Build production APK with EAS
         id: build
@@ -190,7 +221,7 @@ jobs:
             --message "$TAG" \
             --non-interactive
 
-      - name: Generate changelog and release notes
+      - name: Generate release notes
         working-directory: .
         shell: bash
         env:
@@ -216,10 +247,13 @@ jobs:
 
       # Build the public download bundle: the APK plus the latest.json manifest
       # the website and the in-app updater read. Skipped until FTP secrets are
-      # configured so the release still works before Hostinger is ready.
+      # configured so the release still works before Hostinger is ready, and
+      # skipped for prereleases: `runtimeVersion` uses the appVersion policy, so
+      # a beta shares the stable runtime and advertising it here would offer the
+      # beta APK to everyone checking for updates.
       - name: Stage download files
         id: stage
-        if: steps.ftp.outputs.configured == 'true'
+        if: steps.ftp.outputs.configured == 'true' && steps.release.outputs.prerelease == 'false'
         working-directory: .
         shell: bash
         env:
@@ -264,28 +298,8 @@ jobs:
           state-name: .ftp-deploy-state-${{ steps.release.outputs.tag }}.json
           log-level: minimal
 
-      - name: Commit changelog to main
-        if: steps.release.outputs.commit_docs == 'true'
-        working-directory: .
-        shell: bash
-        env:
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add CHANGELOG.md RELEASE_NOTES.md
-          if git diff --cached --quiet; then
-            echo "Changelog already up to date for ${TAG}."
-            exit 0
-          fi
-
-          # [skip ci] keeps this docs commit from starting a CI run.
-          git commit -m "chore(release): ${TAG} [skip ci]"
-          git push origin HEAD:main \
-            || echo "::warning::Could not push CHANGELOG.md to main; the release notes are still attached to the GitHub release."
-
+      # The GitHub Release is the changelog. Tag builds never push to main, so a
+      # release cannot fail (or conflict) on a docs commit.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
