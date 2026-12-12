@@ -33,12 +33,18 @@ jobs:
         with:
           # Full history so a secret added and later "removed" is still caught.
           fetch-depth: 0
-      # GitHub secret scanning needs a paid plan for private repositories, so
-      # gitleaks does the job here instead. No license is required for a
-      # repository owned by a personal account.
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub secret scanning needs a paid plan for private repositories, and
+      # the gitleaks *action* now requires a licence too. The gitleaks CLI is
+      # MIT, so download the pinned release binary and run it directly.
+      - name: Install gitleaks
+        run: |
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+
+      - name: Scan git history
+        run: gitleaks git --no-banner --redact --verbose .
 
   backend:
     name: Backend tests

@@ -233,9 +233,11 @@ After flipping, verify in this order: next push runs CI → Netlify deploy
 succeeds → Render redeploys → Dependabot still opens PRs → Actions secrets are
 still listed.
 
-`gitleaks` in CI assumes a repository owned by a personal account, where the
-action needs no license. An organisation-owned repository would need a
-`GITLEAKS_LICENSE` secret, or the job will fail.
+CI runs the pinned `gitleaks` CLI binary rather than `gitleaks/gitleaks-action`,
+because the action now requires a paid licence while the CLI is MIT. False
+positives are allowlisted in `.gitleaks.toml` (currently the idempotency-key
+fixtures in `backend/tests/sync.test.js`). Add entries there rather than
+weakening the scan.
 
 ---
 

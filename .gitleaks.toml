@@ -1,0 +1,10 @@
+# CI scans the full git history with the gitleaks CLI (`ci.yml`).
+#
+# Extend the default ruleset and allowlist the only known false positive:
+# idempotency keys in the sync tests are fixtures, not credentials.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Idempotency fixtures in backend tests"
+regexes = ['''idem-(key|approval-decide)-[a-z0-9-]+''']
